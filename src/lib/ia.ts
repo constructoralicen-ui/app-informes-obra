@@ -1,0 +1,114 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import OpenAI, { toFile } from "openai";
+import { z } from "zod/v4";
+
+const MODELO_CLAUDE = process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
+const MODELO_TRANSCRIPCION = process.env.TRANSCRIPTION_MODEL ?? "gpt-4o-transcribe";
+
+/** Transcribe un audio a texto (español). */
+export async function transcribirAudio(datos: ArrayBuffer, nombre: string, mime: string) {
+  const openai = new OpenAI(); // usa OPENAI_API_KEY
+  const archivo = await toFile(Buffer.from(datos), nombre, { type: mime });
+  const res = await openai.audio.transcriptions.create({
+    file: archivo,
+    model: MODELO_TRANSCRIPCION,
+    language: "es",
+  });
+  return res.text;
+}
+
+const PrioridadSchema = z.enum(["urgente", "alta", "normal", "baja"]);
+
+export const ResultadoSchema = z.object({
+  informe: z.object({
+    titulo: z.string(),
+    resumen: z.string(),
+    avance_general: z.string(),
+    hallazgos: z.array(
+      z.object({
+        rubro: z.string(),
+        descripcion: z.string(),
+        severidad: z.enum(["info", "atencion", "critico"]),
+      }),
+    ),
+    pendientes_y_riesgos: z.array(z.string()),
+    observaciones_fotos: z.array(z.object({ foto: z.number(), descripcion: z.string() })),
+    proximos_pasos: z.array(z.string()),
+  }),
+  tareas: z.array(
+    z.object({
+      titulo: z.string(),
+      descripcion: z.string(),
+      rubro: z.string(),
+      proveedor: z.string(),
+      encargado: z.string(),
+      prioridad: PrioridadSchema,
+      fecha_limite: z.string().describe("YYYY-MM-DD, o cadena vacía si no se mencionó"),
+    }),
+  ),
+});
+export type Resultado = z.infer<typeof ResultadoSchema>;
+
+const SISTEMA = `Sos un asistente técnico de dirección de obra en Argentina.
+Recibís audios transcriptos y fotos cargados por personal en obra.
+Tu trabajo:
+1. Redactar un informe de obra claro y profesional, en español rioplatense neutro.
+2. Extraer TODAS las tareas concretas que hay que ejecutar para cumplir lo pedido o resolver lo observado.
+
+Reglas para las tareas:
+- Una tarea = una acción concreta y verificable, empezando con un verbo ("Reparar...", "Pedir cotización...").
+- "rubro": el rubro de obra (ej. Albañilería, Electricidad, Sanitarios, Pintura, Herrería, Estructura, Carpintería, Instalaciones, Limpieza, Seguridad e higiene, Administración). Si no es claro, el más probable.
+- "proveedor": empresa o gremio que la ejecuta si se menciona o se deduce; si no, cadena vacía.
+- "encargado": persona responsable si se menciona; si no, cadena vacía. Si coincide con un usuario de la lista, usá ese nombre exacto.
+- "prioridad": urgente (riesgo de seguridad o frena la obra), alta (esta semana), normal, baja.
+- "fecha_limite": solo si se menciona o se deduce de una fecha concreta (hoy es {HOY}). Formato YYYY-MM-DD.
+- No inventes datos que no estén en los audios, las notas o las fotos.
+- En "observaciones_fotos" referenciá cada foto por su número (empezando en 1).`;
+
+export async function generarInforme(params: {
+  obra: string;
+  transcripciones: string[];
+  notas: string | null;
+  fotos: { media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string }[];
+  usuarios: string[];
+}): Promise<Resultado> {
+  const client = new Anthropic(); // usa ANTHROPIC_API_KEY
+  const hoy = new Date().toISOString().slice(0, 10);
+
+  const contenido: Anthropic.Beta.BetaContentBlockParam[] = [];
+  params.fotos.forEach((f, i) => {
+    contenido.push({ type: "text", text: `Foto ${i + 1}:` });
+    contenido.push({ type: "image", source: { type: "base64", media_type: f.media_type, data: f.data } });
+  });
+  contenido.push({
+    type: "text",
+    text: [
+      `Obra: ${params.obra}`,
+      `Usuarios del equipo: ${params.usuarios.join(", ") || "(sin datos)"}`,
+      params.notas ? `Notas escritas:\n${params.notas}` : "",
+      params.transcripciones.length
+        ? params.transcripciones.map((t, i) => `Audio ${i + 1}:\n${t}`).join("\n\n")
+        : "No hay audios.",
+      "Generá el informe y el listado de tareas.",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+  });
+
+  const stream = client.beta.messages.stream({
+    model: MODELO_CLAUDE,
+    max_tokens: 32000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "high", format: betaZodOutputFormat(ResultadoSchema) },
+    system: SISTEMA.replace("{HOY}", hoy),
+    messages: [{ role: "user", content: contenido }],
+  });
+  const msg = await stream.finalMessage();
+
+  if (msg.stop_reason === "refusal") throw new Error("La IA no pudo procesar este contenido.");
+  if (msg.stop_reason === "max_tokens") throw new Error("La respuesta de la IA quedó cortada.");
+  const texto = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+  return ResultadoSchema.parse(JSON.parse(texto));
+}

@@ -1,0 +1,172 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { actualizarTarea, agregarTarea, borrarTarea } from "@/app/acciones";
+import { PRIORIDADES, type Prioridad, type Tarea } from "@/lib/tipos";
+
+const COLOR_PRIORIDAD: Record<Prioridad, string> = {
+  urgente: "bg-red-600 text-white",
+  alta: "bg-orange-500 text-white",
+  normal: "bg-sky-100 text-sky-800",
+  baja: "bg-slate-100 text-slate-600",
+};
+
+function fmt(f: string | null) {
+  return f ? new Date(`${f}T12:00:00`).toLocaleDateString("es-AR") : "-";
+}
+
+export function TareasEditor(props: {
+  informeId: string;
+  obraId: string;
+  obraNombre: string;
+  tareasIniciales: Tarea[];
+  perfiles: { id: string; nombre: string }[];
+  puedeEditar: boolean;
+}) {
+  const [tareas, setTareas] = useState(props.tareasIniciales);
+  const [, startTransition] = useTransition();
+
+  function cambiar(id: string, cambios: Partial<Tarea>, guardar = true) {
+    setTareas((ts) => ts.map((t) => (t.id === id ? { ...t, ...cambios } : t)));
+    if (guardar) startTransition(() => actualizarTarea(id, cambios as Parameters<typeof actualizarTarea>[1]));
+  }
+
+  async function nueva() {
+    const t = await agregarTarea(props.informeId, props.obraId);
+    setTareas((ts) => [...ts, t as Tarea]);
+  }
+
+  if (!tareas.length && !props.puedeEditar) return <p className="text-sm text-slate-500">Sin tareas.</p>;
+
+  return (
+    <div className="space-y-3">
+      {/* Vista para imprimir / PDF */}
+      <table className="hidden w-full text-left text-xs print:table">
+        <thead>
+          <tr className="border-b">
+            {["Tarea", "Obra", "Rubro", "Proveedor", "Encargado", "Prioridad", "Creación", "Límite"].map((h) => (
+              <th key={h} className="py-1 pr-2">{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {tareas.filter((t) => t.incluir).map((t) => (
+            <tr key={t.id} className="border-b align-top">
+              <td className="py-1 pr-2"><b>{t.titulo}</b><br />{t.descripcion}</td>
+              <td className="pr-2">{props.obraNombre}</td>
+              <td className="pr-2">{t.rubro}</td>
+              <td className="pr-2">{t.proveedor}</td>
+              <td className="pr-2">{t.encargado}</td>
+              <td className="pr-2 capitalize">{t.prioridad}</td>
+              <td className="pr-2">{fmt(t.fecha_creacion)}</td>
+              <td>{fmt(t.fecha_limite)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="space-y-3 print:hidden">
+        {tareas.map((t) => {
+          const enviada = !!t.clickup_task_id;
+          const bloqueada = enviada || !props.puedeEditar;
+          return (
+            <div key={t.id} className={`rounded-xl border p-3 ${t.incluir ? "border-slate-200" : "border-dashed border-slate-300 opacity-60"}`}>
+              <div className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-2 h-4 w-4 accent-orange-600"
+                  checked={t.incluir}
+                  disabled={bloqueada}
+                  onChange={(e) => cambiar(t.id, { incluir: e.target.checked })}
+                  title="Incluir al enviar a ClickUp"
+                />
+                <input
+                  className="input font-semibold"
+                  value={t.titulo}
+                  disabled={bloqueada}
+                  onChange={(e) => cambiar(t.id, { titulo: e.target.value }, false)}
+                  onBlur={(e) => cambiar(t.id, { titulo: e.target.value })}
+                />
+                <span className={`mt-1.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${COLOR_PRIORIDAD[t.prioridad]}`}>
+                  {t.prioridad}
+                </span>
+              </div>
+              <textarea
+                className="input mt-2 min-h-16"
+                placeholder="Descripción"
+                value={t.descripcion ?? ""}
+                disabled={bloqueada}
+                onChange={(e) => cambiar(t.id, { descripcion: e.target.value }, false)}
+                onBlur={(e) => cambiar(t.id, { descripcion: e.target.value })}
+              />
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Campo label="Rubro">
+                  <input className="input" value={t.rubro ?? ""} disabled={bloqueada}
+                    onChange={(e) => cambiar(t.id, { rubro: e.target.value }, false)}
+                    onBlur={(e) => cambiar(t.id, { rubro: e.target.value })} />
+                </Campo>
+                <Campo label="Proveedor">
+                  <input className="input" value={t.proveedor ?? ""} disabled={bloqueada}
+                    onChange={(e) => cambiar(t.id, { proveedor: e.target.value }, false)}
+                    onBlur={(e) => cambiar(t.id, { proveedor: e.target.value })} />
+                </Campo>
+                <Campo label="Encargado">
+                  <select
+                    className="input"
+                    disabled={bloqueada}
+                    value={t.encargado_id ?? ""}
+                    onChange={(e) => {
+                      const p = props.perfiles.find((x) => x.id === e.target.value);
+                      cambiar(t.id, { encargado_id: p?.id ?? null, encargado: p?.nombre ?? t.encargado });
+                    }}
+                  >
+                    <option value="">{t.encargado && !t.encargado_id ? `${t.encargado} (sin usuario)` : "Sin asignar"}</option>
+                    {props.perfiles.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                  </select>
+                </Campo>
+                <Campo label="Prioridad">
+                  <select className="input capitalize" value={t.prioridad} disabled={bloqueada}
+                    onChange={(e) => cambiar(t.id, { prioridad: e.target.value as Prioridad })}>
+                    {PRIORIDADES.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </Campo>
+                <Campo label="Obra"><p className="py-2 text-sm text-slate-600">{props.obraNombre}</p></Campo>
+                <Campo label="Fecha de creación"><p className="py-2 text-sm text-slate-600">{fmt(t.fecha_creacion)}</p></Campo>
+                <Campo label="Fecha límite">
+                  <input type="date" className="input" value={t.fecha_limite ?? ""} disabled={bloqueada}
+                    onChange={(e) => cambiar(t.id, { fecha_limite: e.target.value || null })} />
+                </Campo>
+                <div className="flex items-end justify-end gap-2">
+                  {enviada ? (
+                    <a href={t.clickup_url ?? "#"} target="_blank" className="text-sm font-semibold text-violet-700 underline">
+                      Ver en ClickUp ↗
+                    </a>
+                  ) : (
+                    props.puedeEditar && (
+                      <button className="text-sm text-red-600" onClick={() => {
+                        setTareas((ts) => ts.filter((x) => x.id !== t.id));
+                        startTransition(() => borrarTarea(t.id));
+                      }}>Eliminar</button>
+                    )
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        {props.puedeEditar && (
+          <button className="btn-secondary" onClick={nueva}>+ Agregar tarea</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Campo({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <span className="label">{label}</span>
+      {children}
+    </div>
+  );
+}

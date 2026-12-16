@@ -1,0 +1,165 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requerirUsuario } from "@/lib/auth";
+import type { ContenidoInforme, Tarea } from "@/lib/tipos";
+import { EstadoBadge } from "@/components/EstadoBadge";
+import { AccionesInforme } from "@/components/AccionesInforme";
+import { TareasEditor } from "@/components/TareasEditor";
+
+const SEVERIDAD: Record<string, string> = {
+  info: "border-sky-200 bg-sky-50",
+  atencion: "border-amber-200 bg-amber-50",
+  critico: "border-red-200 bg-red-50",
+};
+
+export default async function InformePage({ params }: PageProps<"/informes/[id]">) {
+  const { id } = await params;
+  const { supabase } = await requerirUsuario();
+  const { data: informe } = await supabase
+    .from("informes")
+    .select("*, obras(id, nombre, direccion, clickup_list_id), profiles(nombre, email)")
+    .eq("id", id)
+    .single();
+  if (!informe) notFound();
+
+  const obra = informe.obras as { id: string; nombre: string; direccion: string | null; clickup_list_id: string | null };
+  const autor = informe.profiles as { nombre: string | null; email: string };
+  const c = informe.contenido as ContenidoInforme | null;
+
+  const [{ data: archivos }, { data: tareas }, { data: perfiles }, { data: puede }] = await Promise.all([
+    supabase.from("archivos").select("*").eq("informe_id", id).order("created_at"),
+    supabase.from("tareas").select("*").eq("informe_id", id).order("created_at").returns<Tarea[]>(),
+    supabase.from("profiles").select("id, nombre, email"),
+    supabase.rpc("puede_editar", { o: obra.id }),
+  ]);
+
+  const fotosArch = (archivos ?? []).filter((a) => a.tipo === "foto");
+  const { data: firmadas } = fotosArch.length
+    ? await supabase.storage.from("evidencias").createSignedUrls(fotosArch.map((f) => f.storage_path), 3600)
+    : { data: [] };
+  const fotos = (firmadas ?? []).map((f) => f.signedUrl ?? "");
+  const audios = (archivos ?? []).filter((a) => a.tipo === "audio");
+
+  return (
+    <div className="space-y-5">
+      <div className="no-print">
+        <Link href={`/obras/${obra.id}`} className="text-sm text-slate-500 hover:underline">← {obra.nombre}</Link>
+      </div>
+
+      <header className="card bg-gradient-to-br from-slate-900 to-slate-700 text-white">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs uppercase tracking-widest text-orange-300">Informe de obra</p>
+            <h1 className="mt-1 text-2xl font-bold">{c?.titulo ?? informe.titulo ?? "Informe sin procesar"}</h1>
+            <p className="mt-1 text-sm text-slate-300">
+              {obra.nombre}{obra.direccion ? ` · ${obra.direccion}` : ""}
+            </p>
+            <p className="text-sm text-slate-300">
+              {new Date(informe.created_at).toLocaleString("es-AR", { dateStyle: "long", timeStyle: "short" })} ·{" "}
+              {autor?.nombre ?? autor?.email}
+            </p>
+          </div>
+          <EstadoBadge estado={informe.estado} />
+        </div>
+      </header>
+
+      <AccionesInforme
+        informeId={id}
+        estado={informe.estado}
+        puedeEditar={!!puede}
+        tieneLista={!!obra.clickup_list_id}
+        pendientes={(tareas ?? []).filter((t) => t.incluir && !t.clickup_task_id).length}
+      />
+
+      {informe.estado === "error" && (
+        <div className="card border-red-200 bg-red-50 text-sm text-red-700">Error al procesar: {informe.error}</div>
+      )}
+
+      {c && (
+        <>
+          <section className="card space-y-2">
+            <h2 className="text-lg font-semibold">Resumen</h2>
+            <p className="whitespace-pre-line text-slate-700">{c.resumen}</p>
+            {c.avance_general && (
+              <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><b>Avance general:</b> {c.avance_general}</p>
+            )}
+          </section>
+
+          {c.hallazgos.length > 0 && (
+            <section className="card space-y-3">
+              <h2 className="text-lg font-semibold">Hallazgos por rubro</h2>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {c.hallazgos.map((h, i) => (
+                  <div key={i} className={`rounded-xl border p-3 ${SEVERIDAD[h.severidad] ?? ""}`}>
+                    <p className="text-xs font-bold uppercase tracking-wide text-slate-600">{h.rubro}</p>
+                    <p className="text-sm text-slate-800">{h.descripcion}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {c.pendientes_y_riesgos.length > 0 && (
+            <section className="card">
+              <h2 className="mb-2 text-lg font-semibold">Pendientes y riesgos</h2>
+              <ul className="list-disc space-y-1 pl-5 text-slate-700">
+                {c.pendientes_y_riesgos.map((p, i) => <li key={i}>{p}</li>)}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+
+      {fotos.length > 0 && (
+        <section className="card space-y-3">
+          <h2 className="text-lg font-semibold">Registro fotográfico</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {fotos.map((url, i) => {
+              const obs = c?.observaciones_fotos.find((o) => o.foto === i + 1);
+              return (
+                <figure key={i} className="overflow-hidden rounded-xl border border-slate-200">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={url} alt={`Foto ${i + 1}`} className="aspect-video w-full object-cover" />
+                  <figcaption className="p-2 text-sm text-slate-600"><b>Foto {i + 1}.</b> {obs?.descripcion}</figcaption>
+                </figure>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className="card space-y-3">
+        <h2 className="text-lg font-semibold">Tareas a ejecutar</h2>
+        <TareasEditor
+          informeId={id}
+          obraId={obra.id}
+          obraNombre={obra.nombre}
+          tareasIniciales={tareas ?? []}
+          perfiles={(perfiles ?? []).map((p) => ({ id: p.id, nombre: p.nombre ?? p.email }))}
+          puedeEditar={!!puede}
+        />
+      </section>
+
+      {c && c.proximos_pasos.length > 0 && (
+        <section className="card">
+          <h2 className="mb-2 text-lg font-semibold">Próximos pasos</h2>
+          <ol className="list-decimal space-y-1 pl-5 text-slate-700">
+            {c.proximos_pasos.map((p, i) => <li key={i}>{p}</li>)}
+          </ol>
+        </section>
+      )}
+
+      {(audios.length > 0 || informe.notas) && (
+        <details className="card no-print">
+          <summary className="cursor-pointer font-semibold">Material original (transcripciones y notas)</summary>
+          <div className="mt-3 space-y-3 text-sm text-slate-700">
+            {informe.notas && <p><b>Notas:</b> {informe.notas}</p>}
+            {audios.map((a, i) => (
+              <p key={a.id} className="whitespace-pre-line"><b>Audio {i + 1}:</b> {a.transcripcion ?? "(sin transcribir)"}</p>
+            ))}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}

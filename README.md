@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Informes de obra
 
-## Getting Started
+App web (instalable en el celular) para cargar audios y fotos desde la obra. La IA transcribe los audios,
+analiza las fotos y arma un **informe** y un **listado de tareas**, que se revisan y se envían a la
+**lista de ClickUp de cada obra**.
 
-First, run the development server:
+## Qué hace
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Usuarios y permisos**: el administrador crea obras y usuarios, y define quién puede cargar informes
+  (editor) o solo verlos (lector) en cada obra. Los administradores ven todo.
+- **Carga en obra**: grabar audio desde el celular o subir audios, sacar fotos o elegirlas de la galería,
+  y agregar notas escritas.
+- **IA**: transcripción de audios (OpenAI) + informe y tareas con Claude (`claude-opus-5-5`).
+- **Tareas** con OBRA, RUBRO, PROVEEDOR, FECHA DE CREACIÓN, FECHA LÍMITE, DESCRIPCIÓN, ENCARGADO y PRIORIDAD,
+  editables antes de enviarlas.
+- **ClickUp**: cada obra tiene su ID de lista. Al enviar, se crea una tarea por fila con prioridad,
+  fechas, responsable (si el usuario tiene ID de ClickUp), etiquetas de rubro y proveedor, y todos los
+  metadatos en la descripción.
+- **Informe** moderno en pantalla, con botón para descargar en PDF.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Puesta en marcha
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. **Supabase** (base de datos, usuarios y archivos): crear un proyecto en supabase.com, abrir
+   *SQL Editor* y ejecutar `supabase/schema.sql` completo.
+2. **Claves**: copiar `.env.example` a `.env.local` y completar las variables.
+3. **Instalar y correr**:
+   ```bash
+   npm install
+   npm run dev
+   ```
+4. Entrar a `http://localhost:3000/login` y usar *“Primera vez: crear la cuenta del administrador”*.
+   El primer usuario queda como administrador. Después conviene desactivar los registros abiertos en
+   Supabase (*Authentication > Sign In / Providers > Allow new users to sign up*), ya que los demás
+   usuarios los crea el administrador desde la app.
+5. En **Administración**: crear las obras (con su ID de lista de ClickUp), crear usuarios y asignarlos.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Dónde encontrar cada ID de ClickUp
 
-## Learn More
+- **ID de lista**: abrir la lista en ClickUp; en la URL `.../v/li/901234567` el número final es el ID.
+- **ID de usuario**: en ClickUp, *Settings > People*, o pedirlo con la API (`GET /api/v2/team`).
+- **Token**: *Settings > Apps > API Token* (empieza con `pk_`).
 
-To learn more about Next.js, take a look at the following resources:
+## Publicación
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Se puede publicar gratis en Vercel conectando este repositorio y cargando las mismas variables de entorno.
+El procesamiento con IA puede tardar 1 a 2 minutos; la ruta tiene `maxDuration = 300`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Estructura
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `supabase/schema.sql`: tablas, permisos (RLS) y almacenamiento de archivos.
+- `src/lib/ia.ts`: transcripción y generación del informe con Claude.
+- `src/lib/clickup.ts`: creación de tareas en ClickUp.
+- `src/app/api/informes/[id]/procesar`: procesa audios y fotos de un informe.
+- `src/app/api/informes/[id]/clickup`: envía las tareas a la lista de la obra.
+- `src/components/CargaInforme.tsx`: pantalla de carga en obra.

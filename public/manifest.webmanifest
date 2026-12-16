@@ -1,0 +1,9 @@
+{
+  "name": "Informes de obra",
+  "short_name": "Informes",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f6f8",
+  "theme_color": "#ea580c",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

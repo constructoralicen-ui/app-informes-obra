@@ -1,0 +1,66 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+export function AccionesInforme(props: {
+  informeId: string;
+  estado: string;
+  puedeEditar: boolean;
+  tieneLista: boolean;
+  pendientes: number;
+}) {
+  const router = useRouter();
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
+
+  async function llamar(ruta: "procesar" | "clickup") {
+    setOcupado(ruta);
+    setMensaje(null);
+    const res = await fetch(`/api/informes/${props.informeId}/${ruta}`, { method: "POST" });
+    const j = await res.json().catch(() => ({}));
+    setOcupado(null);
+    if (ruta === "clickup") {
+      setMensaje({
+        ok: res.ok && !(j.errores?.length),
+        texto: res.ok
+          ? `${j.enviadas} tareas enviadas a ClickUp.${j.errores?.length ? " Errores: " + j.errores.join(" | ") : ""}`
+          : j.error ?? "No se pudo enviar a ClickUp",
+      });
+    } else if (!res.ok) {
+      setMensaje({ ok: false, texto: j.error ?? "Error al procesar" });
+    }
+    router.refresh();
+  }
+
+  return (
+    <div className="no-print space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {props.puedeEditar && (
+          <button
+            className="btn-primary"
+            disabled={!!ocupado || !props.pendientes || !props.tieneLista}
+            onClick={() => llamar("clickup")}
+            title={!props.tieneLista ? "La obra no tiene lista de ClickUp configurada" : undefined}
+          >
+            {ocupado === "clickup" ? "Enviando..." : `Enviar ${props.pendientes} tareas a ClickUp`}
+          </button>
+        )}
+        <button className="btn-secondary" onClick={() => window.print()}>Descargar PDF</button>
+        {props.puedeEditar && (
+          <button className="btn-secondary" disabled={!!ocupado} onClick={() => llamar("procesar")}>
+            {ocupado === "procesar" ? "Procesando (puede tardar)..." : props.estado === "listo" ? "Regenerar con IA" : "Procesar con IA"}
+          </button>
+        )}
+      </div>
+      {!props.tieneLista && props.puedeEditar && (
+        <p className="text-xs text-slate-500">Para enviar a ClickUp, el administrador tiene que cargar el ID de lista de esta obra.</p>
+      )}
+      {mensaje && (
+        <p className={`rounded-xl p-3 text-sm ${mensaje.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+          {mensaje.texto}
+        </p>
+      )}
+    </div>
+  );
+}
