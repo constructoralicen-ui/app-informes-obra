@@ -51,6 +51,9 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     );
   }
 
+  // Diagnóstico: qué campos encontramos en la lista
+  const encontrados = contexto.campos.map((c) => `${c.name} (${c.type})`);
+
   // Fotos del informe, para adjuntarlas a cada tarea
   const { data: archivosFoto } = await admin
     .from("archivos")
@@ -86,5 +89,5 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
       errores.push(`${t.titulo}: ${e instanceof Error ? e.message : "error"}`);
     }
   }
-  return NextResponse.json({ enviadas, errores, avisos, fotos: adjuntadas }, { status: errores.length && !enviadas ? 502 : 200 });
+  return NextResponse.json({ enviadas, errores, avisos, fotos: adjuntadas, campos: encontrados }, { status: errores.length && !enviadas ? 502 : 200 });
 }
