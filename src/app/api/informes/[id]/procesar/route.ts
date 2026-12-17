@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { generarInforme, transcribirAudio } from "@/lib/ia";
+import { opcionesParaIA } from "@/lib/clickup";
 
 export const maxDuration = 300;
 
@@ -18,7 +19,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
   // Con el cliente del usuario: RLS confirma que puede ver el informe
   const { data: informe } = await supabase
     .from("informes")
-    .select("id, obra_id, notas, obras(nombre)")
+    .select("id, obra_id, notas, obras(nombre, clickup_list_id)")
     .eq("id", id)
     .single();
   if (!informe) return NextResponse.json({ error: "Informe no encontrado" }, { status: 404 });
@@ -59,7 +60,14 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     }
 
     const { data: perfiles } = await admin.from("profiles").select("id, nombre");
-    const obraNombre = (informe.obras as unknown as { nombre: string } | null)?.nombre ?? "";
+    const obraInfo = informe.obras as unknown as { nombre: string; clickup_list_id: string | null } | null;
+    const obraNombre = obraInfo?.nombre ?? "";
+
+    // Opciones reales de los campos de ClickUp de esta obra (rubros, proveedores, encargados)
+    const opciones =
+      obraInfo?.clickup_list_id && process.env.CLICKUP_API_TOKEN
+        ? await opcionesParaIA(obraInfo.clickup_list_id).catch(() => null)
+        : null;
 
     const resultado = await generarInforme({
       obra: obraNombre,
@@ -67,6 +75,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
       notas: informe.notas,
       fotos,
       usuarios: (perfiles ?? []).map((p) => p.nombre).filter(Boolean) as string[],
+      opciones,
     });
 
     // Reemplaza las tareas que todavía no se enviaron a ClickUp

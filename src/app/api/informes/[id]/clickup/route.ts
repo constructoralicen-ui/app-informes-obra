@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { crearTareaClickUp } from "@/lib/clickup";
+import { adjuntarArchivo, contextoLista, crearTareaClickUp } from "@/lib/clickup";
 import type { Tarea } from "@/lib/tipos";
 
 export const maxDuration = 120;
@@ -40,17 +40,48 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     .returns<Tarea[]>();
   const { data: perfiles } = await admin.from("profiles").select("id, clickup_user_id");
 
+  // Campos personalizados y miembros de la lista de esta obra
+  let contexto;
+  try {
+    contexto = await contextoLista(obra.clickup_list_id);
+  } catch (e) {
+    return NextResponse.json(
+      { error: `No se pudo leer la lista de ClickUp: ${e instanceof Error ? e.message : "error"}` },
+      { status: 502 },
+    );
+  }
+
+  // Fotos del informe, para adjuntarlas a cada tarea
+  const { data: archivosFoto } = await admin
+    .from("archivos")
+    .select("storage_path, mime")
+    .eq("informe_id", id)
+    .eq("tipo", "foto")
+    .order("created_at");
+  const fotos: { blob: Blob; nombre: string }[] = [];
+  for (const [i, f] of (archivosFoto ?? []).entries()) {
+    const { data: blob } = await admin.storage.from("evidencias").download(f.storage_path);
+    if (blob) fotos.push({ blob, nombre: `foto-${i + 1}.jpg` });
+  }
+
   let enviadas = 0;
   const errores: string[] = [];
+  const avisos: string[] = [];
   for (const t of tareas ?? []) {
     try {
       const encargadoClickUpId = perfiles?.find((p) => p.id === t.encargado_id)?.clickup_user_id ?? null;
-      const r = await crearTareaClickUp(obra.clickup_list_id, t, { obra: obra.nombre, encargadoClickUpId });
+      const r = await crearTareaClickUp(obra.clickup_list_id, t, { obra: obra.nombre, encargadoClickUpId, contexto });
       await admin.from("tareas").update({ clickup_task_id: r.id, clickup_url: r.url }).eq("id", t.id);
       enviadas++;
+      avisos.push(...r.avisos.map((a) => `${t.titulo}: ${a}`));
+      for (const f of fotos) {
+        await adjuntarArchivo(r.id, f.blob, f.nombre).catch((e) =>
+          avisos.push(`${t.titulo}: no se pudo adjuntar ${f.nombre} (${e instanceof Error ? e.message : "error"})`),
+        );
+      }
     } catch (e) {
       errores.push(`${t.titulo}: ${e instanceof Error ? e.message : "error"}`);
     }
   }
-  return NextResponse.json({ enviadas, errores }, { status: errores.length && !enviadas ? 502 : 200 });
+  return NextResponse.json({ enviadas, errores, avisos, fotos: fotos.length }, { status: errores.length && !enviadas ? 502 : 200 });
 }

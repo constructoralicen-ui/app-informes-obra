@@ -63,8 +63,21 @@ Reglas para las tareas:
 - "encargado": persona responsable si se menciona; si no, cadena vacía. Si coincide con un usuario de la lista, usá ese nombre exacto.
 - "prioridad": urgente (riesgo de seguridad o frena la obra), alta (esta semana), normal, baja.
 - "fecha_limite": solo si se menciona o se deduce de una fecha concreta (hoy es {HOY}). Formato YYYY-MM-DD.
+- Si te paso opciones válidas de ClickUp para un campo, usá exactamente una de esas opciones (o vacío si no corresponde ninguna).
 - No inventes datos que no estén en los audios, las notas o las fotos.
 - En "observaciones_fotos" referenciá cada foto por su número (empezando en 1).`;
+
+function listaOpciones(o: { rubros: string[]; proveedores: string[]; encargados: string[] } | null | undefined) {
+  if (!o) return "";
+  const partes = [
+    o.rubros.length && `RUBRO, elegí exactamente una de: ${o.rubros.join(" | ")}`,
+    o.proveedores.length && `PROVEEDOR, elegí exactamente una de: ${o.proveedores.join(" | ")}`,
+    o.encargados.length && `ENCARGADO, elegí exactamente una de: ${o.encargados.join(" | ")}`,
+  ].filter(Boolean);
+  return partes.length
+    ? `Opciones válidas en ClickUp para esta obra (usá el texto exacto; si ninguna corresponde, dejá el campo vacío):\n${partes.join("\n")}`
+    : "";
+}
 
 export async function generarInforme(params: {
   obra: string;
@@ -72,6 +85,7 @@ export async function generarInforme(params: {
   notas: string | null;
   fotos: { media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string }[];
   usuarios: string[];
+  opciones?: { rubros: string[]; proveedores: string[]; encargados: string[] } | null;
 }): Promise<Resultado> {
   const client = new Anthropic(); // usa ANTHROPIC_API_KEY
   const hoy = new Date().toISOString().slice(0, 10);
@@ -86,6 +100,7 @@ export async function generarInforme(params: {
     text: [
       `Obra: ${params.obra}`,
       `Usuarios del equipo: ${params.usuarios.join(", ") || "(sin datos)"}`,
+      listaOpciones(params.opciones),
       params.notas ? `Notas escritas:\n${params.notas}` : "",
       params.transcripciones.length
         ? params.transcripciones.map((t, i) => `Audio ${i + 1}:\n${t}`).join("\n\n")
