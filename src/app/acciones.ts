@@ -165,7 +165,11 @@ export async function guardarCambios(
   datos: { titulo?: string; tareas: { id: string; cambios: CambiosTarea }[] },
 ) {
   const { supabase } = await requerirUsuario();
-  // Con el cliente del usuario: RLS confirma que puede editar
+  // Con el cliente del usuario: RLS confirma que puede ver el informe, y verificamos que pueda editarlo
+  const { data: informe } = await supabase.from("informes").select("obra_id").eq("id", informeId).maybeSingle();
+  if (!informe) throw new Error("Informe no encontrado");
+  const { data: puede } = await supabase.rpc("puede_editar", { o: informe.obra_id });
+  if (!puede) throw new Error("No tenés permiso para editar este informe");
   if (datos.titulo !== undefined) {
     const { error } = await supabase
       .from("informes")

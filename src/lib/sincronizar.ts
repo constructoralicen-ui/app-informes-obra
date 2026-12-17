@@ -41,6 +41,7 @@ export async function sincronizarHaciaClickUp(
     .from("tareas")
     .select("*")
     .in("id", tareaIds.length ? tareaIds : ["00000000-0000-0000-0000-000000000000"])
+    .eq("informe_id", informeId)
     .not("clickup_task_id", "is", null)
     .returns<Tarea[]>();
   if (!tareas?.length || !obra?.clickup_list_id) return { actualizadas: 0, avisos };
