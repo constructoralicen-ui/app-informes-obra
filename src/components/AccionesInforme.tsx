@@ -9,6 +9,7 @@ export function AccionesInforme(props: {
   puedeEditar: boolean;
   tieneLista: boolean;
   pendientes: number;
+  clickupUrl: string | null;
 }) {
   const router = useRouter();
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -48,6 +49,9 @@ export function AccionesInforme(props: {
           >
             {ocupado === "clickup" ? "Enviando..." : `Enviar ${props.pendientes} tareas a ClickUp`}
           </button>
+        )}
+        {props.clickupUrl && (
+          <a href={props.clickupUrl} target="_blank" className="btn-secondary">Ver en ClickUp ↗</a>
         )}
         <button className="btn-secondary" onClick={() => window.print()}>Descargar PDF</button>
         {props.puedeEditar && (

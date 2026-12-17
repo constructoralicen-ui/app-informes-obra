@@ -172,7 +172,7 @@ export async function contextoLista(listId: string): Promise<ContextoLista> {
 export async function crearTareaClickUp(
   listId: string,
   tarea: Tarea,
-  extra: { obra: string; encargadoClickUpId: string | null; contexto: ContextoLista },
+  extra: { obra: string; encargadoClickUpId: string | null; contexto: ContextoLista; parent?: string | null },
 ) {
   const { campos, miembros } = extra.contexto;
   const valores: Record<Clave, string> = {
@@ -220,6 +220,7 @@ export async function crearTareaClickUp(
   };
   if (tarea.fecha_limite) body.due_date = fechaMs(tarea.fecha_limite);
   if (extra.encargadoClickUpId) body.assignees = [Number(extra.encargadoClickUpId)];
+  if (extra.parent) body.parent = extra.parent; // subtarea de la tarea del informe
 
   const data = await llamar<{ id: string; url: string }>(`/list/${listId}/task`, {
     method: "POST",
@@ -232,6 +233,36 @@ export async function crearTareaClickUp(
     );
   }
   return { id: data.id, url: data.url, avisos };
+}
+
+/**
+ * Crea la tarea "madre" del informe (con el nombre del informe), que agrupa
+ * las tareas como subtareas. Completa OBRA y, si todas coinciden, SUBOBRA.
+ */
+export async function crearTareaInforme(
+  listId: string,
+  datos: { titulo: string; descripcion: string; obra: string; subobra: string | null; fecha: string },
+  contexto: ContextoLista,
+) {
+  const custom_fields: { id: string; value: unknown; value_options?: unknown }[] = [];
+  for (const [clave, texto] of [
+    ["obra", datos.obra],
+    ["subobra", datos.subobra ?? ""],
+    ["fecha_creacion", datos.fecha],
+  ] as [Clave, string][]) {
+    const campo = buscarCampo(contexto.campos, clave);
+    const v = campo && texto ? valorPara(campo, texto, contexto.miembros, null) : null;
+    if (campo && v && campo.type !== "users") custom_fields.push({ id: campo.id, ...v });
+  }
+  return llamar<{ id: string; url: string }>(`/list/${listId}/task`, {
+    method: "POST",
+    body: JSON.stringify({
+      name: datos.titulo,
+      description: datos.descripcion,
+      start_date: fechaMs(datos.fecha),
+      custom_fields,
+    }),
+  });
 }
 
 /** Adjunta un archivo (por ejemplo una foto del informe) a una tarea de ClickUp. */

@@ -230,3 +230,7 @@ create policy "admin edita ajustes" on public.ajustes for all to authenticated
 grant all on public.ajustes to anon, authenticated, service_role;
 
 alter table public.obras add column if not exists indicaciones_ia text;
+
+-- ---------- v4: tarea del informe en ClickUp ----------
+alter table public.informes add column if not exists clickup_task_id text;
+alter table public.informes add column if not exists clickup_url text;

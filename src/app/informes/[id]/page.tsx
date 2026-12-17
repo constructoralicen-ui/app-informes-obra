@@ -69,6 +69,7 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
         puedeEditar={!!puede}
         tieneLista={!!obra.clickup_list_id}
         pendientes={(tareas ?? []).filter((t) => t.incluir && !t.clickup_task_id).length}
+        clickupUrl={informe.clickup_url ?? null}
       />
 
       {informe.estado === "error" && (
