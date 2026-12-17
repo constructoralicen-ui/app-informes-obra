@@ -40,6 +40,11 @@ export interface Tarea {
   prioridad: Prioridad;
   fecha_creacion: string;
   fecha_limite: string | null;
+  ubicacion: string | null;
+  unidad: string | null;
+  cantidad: number | null;
+  subobra: string | null;
+  fotos: number[];
   incluir: boolean;
   clickup_task_id: string | null;
   clickup_url: string | null;

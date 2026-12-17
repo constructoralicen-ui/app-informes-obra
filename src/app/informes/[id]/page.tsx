@@ -137,6 +137,7 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
           tareasIniciales={tareas ?? []}
           perfiles={(perfiles ?? []).map((p) => ({ id: p.id, nombre: p.nombre ?? p.email }))}
           puedeEditar={!!puede}
+          fotos={fotos}
         />
       </section>
 
