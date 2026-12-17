@@ -34,22 +34,23 @@ export default async function Inicio() {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {obras?.map((o) => (
-          <div key={o.id} className="card flex flex-col gap-3">
-            <Link href={`/obras/${o.id}`}>
-              <h2 className="text-lg font-semibold hover:text-orange-600">{o.nombre}</h2>
-              {o.direccion && <p className="text-sm text-slate-500">{o.direccion}</p>}
-              <p className="mt-1 text-xs text-slate-400">
-                {(o.informes as unknown as { count: number }[])[0]?.count ?? 0} informes
-              </p>
-            </Link>
-            <div className="mt-auto flex gap-2">
-              <Link href={`/obras/${o.id}/nuevo`} className="btn-primary flex-1">+ Nuevo informe</Link>
-              <Link href={`/obras/${o.id}`} className="btn-secondary">Ver</Link>
+      <div className="space-y-2">
+        {obras?.map((o) => {
+          const n = (o.informes as unknown as { count: number }[])[0]?.count ?? 0;
+          return (
+            <div key={o.id} className="card flex items-center gap-4 py-3 hover:border-orange-300">
+              <Link href={`/obras/${o.id}`} className="min-w-0 flex-1">
+                <h2 className="line-clamp-2 break-words font-semibold hover:text-orange-600">{o.nombre}</h2>
+                {o.direccion && <p className="line-clamp-1 text-sm text-slate-500">{o.direccion}</p>}
+                <p className="text-xs text-slate-400">{n} {n === 1 ? "informe" : "informes"}</p>
+              </Link>
+              <div className="flex w-36 shrink-0 flex-col gap-2">
+                <Link href={`/obras/${o.id}`} className="btn-secondary w-full whitespace-nowrap px-2 py-2 text-sm">Ver</Link>
+                <Link href={`/obras/${o.id}/nuevo`} className="btn-primary w-full whitespace-nowrap px-2 py-2 text-sm">+ Nuevo informe</Link>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
