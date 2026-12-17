@@ -54,6 +54,13 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
     : { data: [] };
   const fotos = (firmadas ?? []).map((f) => f.signedUrl ?? "");
   const audios = (archivos ?? []).filter((a) => a.tipo === "audio");
+  // Parte semanal: trabajos agrupados por rubro
+  const grupos = new Map<string, Tarea[]>();
+  for (const t of (tareas ?? []).filter((x) => x.incluir)) {
+    const r = t.rubro?.trim() || "Otros";
+    grupos.set(r, [...(grupos.get(r) ?? []), t]);
+  }
+  const porRubro = [...grupos.entries()].sort(([a], [b]) => (a === "Otros" ? 1 : b === "Otros" ? -1 : a.localeCompare(b)));
 
   return (
     <div className="space-y-5">
@@ -108,7 +115,7 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
       )}
       <AutoRefrescar activo={informe.estado === "procesando"} />
 
-      {c && (
+      {c && !semanal && (
         <>
           <section className="card space-y-2">
             <h2 className="text-lg font-semibold">Resumen</h2>
@@ -161,9 +168,54 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
         </section>
       )}
 
-      <section className="card space-y-3">
-        <h2 className="text-lg font-semibold">{semanal ? "Trabajos realizados" : "Tareas a ejecutar"}</h2>
-        <TareasEditor
+      {semanal && (
+        <section className="card space-y-4">
+          <h2 className="text-lg font-semibold">Trabajos realizados</h2>
+          {!porRubro.length && <p className="text-sm text-slate-500">Sin trabajos cargados.</p>}
+          {porRubro.map(([rubro, lista]) => (
+            <div key={rubro}>
+              <h3 className="mb-1 border-b border-slate-200 pb-1 text-sm font-bold uppercase tracking-wide text-teal-700">{rubro}</h3>
+              <ul className="list-disc space-y-1 pl-5 text-slate-800">
+                {lista.map((t) => (
+                  <li key={t.id}>
+                    {t.titulo}
+                    {(t.cantidad != null || t.ubicacion || t.subobra) && (
+                      <span className="text-sm text-slate-500">
+                        {" "}· {[t.cantidad != null ? `${t.cantidad} ${t.unidad ?? ""}`.trim() : "", t.subobra, t.ubicacion].filter(Boolean).join(" · ")}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {semanal ? (
+        <details className="card no-print">
+          <summary className="cursor-pointer font-semibold">✏️ Editar trabajos</summary>
+          <div className="mt-3">
+            <TareasEditor
+            informeId={id}
+            obraId={obra.id}
+            obraNombre={obra.nombre}
+            tareasIniciales={tareas ?? []}
+            perfiles={(perfiles ?? []).map((p) => ({ id: p.id, nombre: p.nombre ?? p.email, email: p.email ?? "" }))}
+            opciones={opcionesGuia}
+            obraClickUp={obraClickUp}
+            puedeEditar={!!puede}
+            fotos={fotos}
+            titulo={informe.titulo ?? c?.titulo ?? ""}
+            enClickUp={!!informe.clickup_task_id}
+            semanal={semanal}
+        />
+          </div>
+        </details>
+      ) : (
+        <section className="card space-y-3">
+          <h2 className="text-lg font-semibold">Tareas a ejecutar</h2>
+          <TareasEditor
           informeId={id}
           obraId={obra.id}
           obraNombre={obra.nombre}
@@ -177,9 +229,10 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
           enClickUp={!!informe.clickup_task_id}
           semanal={semanal}
         />
-      </section>
+        </section>
+      )}
 
-      {c && c.proximos_pasos.length > 0 && (
+      {c && !semanal && c.proximos_pasos.length > 0 && (
         <section className="card">
           <h2 className="mb-2 text-lg font-semibold">Próximos pasos</h2>
           <ol className="list-decimal space-y-1 pl-5 text-slate-700">
