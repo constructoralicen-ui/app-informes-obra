@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requerirUsuario } from "@/lib/auth";
+import { InstalarApp } from "@/components/InstalarApp";
 
 export default async function Inicio() {
   const { supabase, perfil } = await requerirUsuario();
@@ -11,10 +12,17 @@ export default async function Inicio() {
 
   return (
     <div className="space-y-6">
+      <InstalarApp />
       <div>
         <h1 className="text-2xl font-bold">Hola, {perfil.nombre ?? perfil.email}</h1>
         <p className="text-slate-500">Elegí una obra para ver o cargar informes.</p>
       </div>
+
+      {!!obras?.length && (
+        <Link href="/captura" className="btn-primary w-full py-4 text-base sm:w-auto">
+          📷 Carga rápida desde el celular
+        </Link>
+      )}
 
       {!obras?.length && (
         <div className="card text-slate-600">
