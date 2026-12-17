@@ -103,6 +103,19 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
     }
   }
 
+  /** Usa un audio ya guardado en el celular (por ejemplo uno de WhatsApp) para esa foto. */
+  function elegirAudio(parId: string, f: File | undefined) {
+    if (!f) return;
+    let ext = (f.name.split(".").pop() ?? "").toLowerCase();
+    let tipo = f.type;
+    if (ext === "opus" || tipo === "audio/opus") { ext = "ogg"; tipo = "audio/ogg"; } // audios de WhatsApp
+    if (!ext || ext.length > 5) ext = EXT[tipo] ?? "m4a";
+    if (!tipo) tipo = ext === "mp3" ? "audio/mpeg" : ext === "ogg" ? "audio/ogg" : ext === "wav" ? "audio/wav" : "audio/mp4";
+    const blob = new Blob([f], { type: tipo });
+    const audio = { blob, url: URL.createObjectURL(blob), ext };
+    setPares((p) => (p.some((x) => x.id === parId) ? p.map((x) => (x.id === parId ? { ...x, audio } : x)) : [...p, { id: parId, audio }]));
+  }
+
   function detener() {
     recorder.current?.stop();
     setGrabandoEn(null);
@@ -228,9 +241,15 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
               ■ Terminar audio ({fmt(segundos)})
             </button>
           ) : (
-            <button className="btn-primary w-full py-4 text-base" onClick={() => grabar(p.id)} disabled={ocupado || grabando}>
-              🎙️ Grabar audio de esta foto
-            </button>
+            <div className="grid grid-cols-3 gap-2">
+              <button className="btn-primary col-span-2 py-4 text-base" onClick={() => grabar(p.id)} disabled={ocupado || grabando}>
+                🎙️ Grabar audio
+              </button>
+              <label className={`btn-secondary cursor-pointer py-4 text-center ${ocupado || grabando ? "pointer-events-none opacity-50" : ""}`}>
+                📁 Elegir audio
+                <input type="file" accept="audio/*,.opus,.ogg,.m4a,.mp3,.aac,.wav" hidden onChange={(e) => { elegirAudio(p.id, e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
+            </div>
           )}
         </div>
       ))}
@@ -253,6 +272,10 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
         <button className="btn-secondary" onClick={() => grabar(crypto.randomUUID())} disabled={ocupado || grabando}>
           🎙️ Audio sin foto
         </button>
+        <label className={`btn-secondary col-span-2 cursor-pointer ${ocupado || grabando ? "pointer-events-none opacity-50" : ""}`}>
+          📁 Elegir audios guardados (sin foto)
+          <input type="file" accept="audio/*,.opus,.ogg,.m4a,.mp3,.aac,.wav" multiple hidden onChange={(e) => { Array.from(e.target.files ?? []).forEach((f) => elegirAudio(crypto.randomUUID(), f)); e.target.value = ""; }} />
+        </label>
       </div>
 
       <details className="card">
