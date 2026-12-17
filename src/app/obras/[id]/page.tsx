@@ -48,7 +48,6 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   }
 
   const procesando = filas.filter((f) => f.estado === "procesando").length;
-  const conProceso = (l: Fila[]) => l.some((f) => f.estado === "procesando");
 
   return (
     <div className="space-y-6">
@@ -89,13 +88,13 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
 
       {!filas.length && <div className="card text-slate-600">Todavía no hay {T.plural.toLowerCase()} en esta obra.</div>}
 
-      {[...meses.entries()].map(([mes, dias], m) => {
+      {[...meses.entries()].map(([mes, dias]) => {
         const todos = [...dias.values()].flat();
         const nombreMes = mayuscula(
           new Date(`${mes}-15T12:00:00-03:00`).toLocaleDateString("es-AR", { month: "long", year: "numeric", timeZone: ZONA }),
         );
         return (
-          <details key={mes} open={m === 0 || conProceso(todos)} className="group/mes space-y-3">
+          <details key={mes} className="group/mes space-y-3">
             <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl bg-navy px-4 py-3 text-white [&::-webkit-details-marker]:hidden">
               <span className="transition-transform group-open/mes:rotate-90">▶</span>
               <span className="flex-1 text-lg font-semibold">{nombreMes}</span>
@@ -104,12 +103,12 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
               </span>
             </summary>
 
-            {[...dias.entries()].map(([dia, lista], d) => {
+            {[...dias.entries()].map(([dia, lista]) => {
               const nombreDia = mayuscula(
                 new Date(`${dia}T12:00:00-03:00`).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: ZONA }),
               );
               return (
-                <details key={dia} open={(m === 0 && d === 0) || conProceso(lista)} className="group/dia ml-2 space-y-2 sm:ml-4">
+                <details key={dia} className="group/dia ml-2 space-y-2 sm:ml-4">
                   <summary className={`card flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden ${ver === "semanal" ? "border-teal-200 bg-teal-50 hover:border-teal-400" : "border-orange-200 bg-orange-50 hover:border-orange-400"}`}>
                     <span className={`transition-transform group-open/dia:rotate-90 ${ver === "semanal" ? "text-teal-700" : "text-orange-700"}`}>▶</span>
                     <div className="flex-1">

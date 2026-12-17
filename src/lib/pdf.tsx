@@ -52,6 +52,43 @@ function Lista({ items }: { items: string[] }) {
   );
 }
 
+/** Parte semanal: primero las fotos y después los trabajos realizados agrupados por rubro. */
+function CuerpoSemanal({ d }: { d: DatosPdf }) {
+  const grupos = new Map<string, Tarea[]>();
+  for (const t of d.tareas.filter((x) => x.incluir)) {
+    const r = t.rubro?.trim() || "Otros";
+    grupos.set(r, [...(grupos.get(r) ?? []), t]);
+  }
+  const rubros = [...grupos.entries()].sort(([a], [b]) => (a === "Otros" ? 1 : b === "Otros" ? -1 : a.localeCompare(b)));
+  return (
+    <>
+      {d.fotos.length ? (
+        <View style={s.fotos}>
+          {d.fotos.map((f, i) => (
+            <View key={i} style={s.foto} wrap={false}>
+              {/* eslint-disable-next-line jsx-a11y/alt-text */}
+              <Image src={f} style={s.img} />
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <Text style={s.h2}>Trabajos realizados</Text>
+      {rubros.map(([rubro, lista]) => (
+        <View key={rubro} wrap={false} style={{ marginBottom: 8 }}>
+          <Text style={{ fontFamily: "Helvetica-Bold", color: TEAL, marginBottom: 3, textTransform: "uppercase" }}>{rubro}</Text>
+          <Lista
+            items={lista.map((t) =>
+              [t.titulo, t.cantidad != null ? `${t.cantidad} ${t.unidad ?? ""}`.trim() : "", t.subobra ?? "", t.ubicacion ?? ""]
+                .filter(Boolean)
+                .join(" · "),
+            )}
+          />
+        </View>
+      ))}
+    </>
+  );
+}
+
 function InformePdf({ d }: { d: DatosPdf }) {
   const semanal = d.tipo === "semanal";
   const c = d.contenido;
@@ -69,7 +106,9 @@ function InformePdf({ d }: { d: DatosPdf }) {
           <Text style={s.meta}>{d.obra} · {d.fecha} · {d.autor}</Text>
         </View>
 
-        {c?.resumen ? (
+        {semanal ? <CuerpoSemanal d={d} /> : null}
+
+        {!semanal && c?.resumen ? (
           <>
             <Text style={s.h2}>Resumen</Text>
             <Text style={s.p}>{c.resumen}</Text>
@@ -77,14 +116,14 @@ function InformePdf({ d }: { d: DatosPdf }) {
           </>
         ) : null}
 
-        {c?.hallazgos?.length ? (
+        {!semanal && c?.hallazgos?.length ? (
           <>
             <Text style={s.h2}>{semanal ? "Observaciones" : "Hallazgos por rubro"}</Text>
             <Lista items={c.hallazgos.map((h) => `${h.rubro}: ${h.descripcion}`)} />
           </>
         ) : null}
 
-        {tareas.length ? (
+        {!semanal && tareas.length ? (
           <>
             <Text style={s.h2}>{semanal ? "Trabajos realizados" : "Tareas a ejecutar"}</Text>
             <View style={s.cab}>
@@ -110,21 +149,21 @@ function InformePdf({ d }: { d: DatosPdf }) {
           </>
         ) : null}
 
-        {c?.pendientes_y_riesgos?.length ? (
+        {!semanal && c?.pendientes_y_riesgos?.length ? (
           <>
             <Text style={s.h2}>Pendientes y riesgos</Text>
             <Lista items={c.pendientes_y_riesgos} />
           </>
         ) : null}
 
-        {c?.proximos_pasos?.length ? (
+        {!semanal && c?.proximos_pasos?.length ? (
           <>
             <Text style={s.h2}>Próximos pasos</Text>
             <Lista items={c.proximos_pasos} />
           </>
         ) : null}
 
-        {d.fotos.length ? (
+        {!semanal && d.fotos.length ? (
           <>
             <Text style={s.h2} break={d.fotos.length > 2}>Registro fotográfico</Text>
             <View style={s.fotos}>

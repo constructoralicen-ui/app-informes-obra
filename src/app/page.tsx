@@ -37,7 +37,7 @@ export default async function Inicio() {
         const lista = (obras ?? []).filter((o) => clienteDe(o.nombre) === cliente);
         if (!lista.length) return null;
         return (
-          <details key={cliente} open className="group/cli space-y-2">
+          <details key={cliente} className="group/cli space-y-2">
             <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl bg-navy px-4 py-3 text-white [&::-webkit-details-marker]:hidden">
               <span className="transition-transform group-open/cli:rotate-90">▶</span>
               <span className="flex-1 text-lg font-semibold">{cliente}</span>
