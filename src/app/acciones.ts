@@ -70,10 +70,37 @@ export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Pr
       await supabase.from("obras").update({ clickup_list_id: lista }).eq("id", o.id);
       asociadas++;
     }
+    // Crear usuarios para los encargados con mail y contraseña (los que ya existen no se tocan)
+    const admin = createAdminClient();
+    const { data: existentes } = await admin.from("profiles").select("email");
+    const ya = new Set((existentes ?? []).map((p) => (p.email ?? "").toLowerCase()));
+    const creados: string[] = [];
+    const fallidos: string[] = [];
+    for (const u of guia.usuarios) {
+      if (ya.has(u.mail)) continue;
+      if (u.clave.length < 6) {
+        fallidos.push(`${u.nombre} (la contraseña tiene que tener al menos 6 caracteres)`);
+        continue;
+      }
+      const { error: eu } = await admin.auth.admin.createUser({
+        email: u.mail,
+        password: u.clave,
+        email_confirm: true,
+        user_metadata: { nombre: u.nombre },
+      });
+      if (eu) fallidos.push(`${u.nombre} (${eu.message})`);
+      else {
+        creados.push(u.nombre);
+        ya.add(u.mail);
+      }
+    }
+
     revalidatePath("/admin");
     return {
-      ok: true,
+      ok: !fallidos.length,
       mensaje:
+        (creados.length ? `Usuarios creados: ${creados.join(", ")}. ` : "") +
+        (fallidos.length ? `No se pudieron crear: ${fallidos.join("; ")}. ` : "") +
         `Guía importada: ${guia.completados} indicaciones.` +
         ` Listas desplegables: ${guia.opciones.subobras.length} subobras, ${guia.opciones.rubros.length} rubros, ${guia.opciones.unidades.length} unidades, ${guia.opciones.encargados.length} encargados` +
         ` (${guia.opciones.encargados.filter((e) => e.mail).length} con mail).` +
