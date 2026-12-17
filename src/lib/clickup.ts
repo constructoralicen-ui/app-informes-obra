@@ -164,16 +164,18 @@ export async function contextoLista(listId: string): Promise<ContextoLista> {
   return { campos, miembros };
 }
 
-/**
- * Crea una tarea en la lista de ClickUp de la obra, completa los campos personalizados
- * que encuentre por nombre (OBRA, ENCARGADO, RUBRO, DESCRIPCION, PROVEEDOR, ...)
- * y devuelve id, url y los avisos de campos que no se pudieron completar.
- */
-export async function crearTareaClickUp(
-  listId: string,
+type ValoresCampos = {
+  custom_fields: { id: string; value: unknown; value_options?: unknown }[];
+  usuarios: { campoId: string; value: unknown }[];
+  vacios: string[]; // campos que existen en la lista pero quedaron sin valor
+  avisos: string[];
+};
+
+/** Arma los valores de los campos personalizados de una tarea según los campos de la lista. */
+function valoresCampos(
   tarea: Tarea,
-  extra: { obra: string; encargadoClickUpId: string | null; contexto: ContextoLista; parent?: string | null },
-) {
+  extra: { obra: string; encargadoClickUpId: string | null; contexto: ContextoLista },
+): ValoresCampos {
   const { campos, miembros } = extra.contexto;
   const valores: Record<Clave, string> = {
     obra: extra.obra,
@@ -189,31 +191,44 @@ export async function crearTareaClickUp(
     fecha_limite: tarea.fecha_limite ?? "",
     fecha_creacion: tarea.fecha_creacion,
   };
-
-  const custom_fields: { id: string; value: unknown; value_options?: unknown }[] = [];
-  const usuarios: { campoId: string; value: unknown }[] = [];
-  const avisos: string[] = [];
+  const r: ValoresCampos = { custom_fields: [], usuarios: [], vacios: [], avisos: [] };
   for (const clave of Object.keys(CLAVES) as Clave[]) {
     const campo = buscarCampo(campos, clave);
     if (!campo) continue;
     const v = valorPara(campo, valores[clave], miembros, clave === "encargado" ? extra.encargadoClickUpId : null);
     if (v) {
-      // Los campos de personas se cargan después de crear la tarea (formato add/rem)
-      if (campo.type === "users") usuarios.push({ campoId: campo.id, value: v.value });
-      else custom_fields.push({ id: campo.id, ...v });
-    } else if (valores[clave] && !["text", "short_text", "text_area", "drop_down", "labels", "users", "date", "number", "url", "email"].includes(campo.type)) {
-      avisos.push(`"${campo.name}": tipo de campo "${campo.type}" no soportado`);
-    } else if (valores[clave]) {
-      avisos.push(`"${campo.name}": no hay una opción que coincida con "${valores[clave]}"`);
+      // Los campos de personas se cargan aparte (formato add/rem)
+      if (campo.type === "users") r.usuarios.push({ campoId: campo.id, value: v.value });
+      else r.custom_fields.push({ id: campo.id, ...v });
+    } else if (!valores[clave]) {
+      r.vacios.push(campo.id);
+    } else if (!TIPOS_SOPORTADOS.includes(campo.type)) {
+      r.avisos.push(`"${campo.name}": tipo de campo "${campo.type}" no soportado`);
+    } else {
+      r.avisos.push(`"${campo.name}": no hay una opción que coincida con "${valores[clave]}"`);
     }
   }
+  return r;
+}
 
-  // Los datos van en los campos personalizados; en la descripción queda solo el detalle
-  const descripcion = tarea.descripcion ?? "";
+const TIPOS_SOPORTADOS = ["text", "short_text", "text_area", "drop_down", "labels", "users", "date", "number", "url", "email"];
+
+/**
+ * Crea una tarea en la lista de ClickUp de la obra, completa los campos personalizados
+ * que encuentre por nombre (OBRA, ENCARGADO, RUBRO, DESCRIPCION, PROVEEDOR, ...)
+ * y devuelve id, url y los avisos de campos que no se pudieron completar.
+ */
+export async function crearTareaClickUp(
+  listId: string,
+  tarea: Tarea,
+  extra: { obra: string; encargadoClickUpId: string | null; contexto: ContextoLista; parent?: string | null },
+) {
+  const { custom_fields, usuarios, avisos } = valoresCampos(tarea, extra);
 
   const body: Record<string, unknown> = {
     name: tarea.titulo,
-    description: descripcion,
+    // Los datos van en los campos personalizados; en la descripción queda solo el detalle
+    description: tarea.descripcion ?? "",
     priority: PRIORIDAD_CLICKUP[tarea.prioridad],
     start_date: fechaMs(tarea.fecha_creacion),
     custom_fields,
@@ -233,6 +248,147 @@ export async function crearTareaClickUp(
     );
   }
   return { id: data.id, url: data.url, avisos };
+}
+
+/** Actualiza en ClickUp una tarea ya enviada con los datos editados en la app. */
+export async function actualizarTareaClickUp(
+  taskId: string,
+  tarea: Tarea,
+  extra: { obra: string; encargadoClickUpId: string | null; contexto: ContextoLista },
+) {
+  const { custom_fields, usuarios, vacios, avisos } = valoresCampos(tarea, extra);
+  await llamar(`/task/${taskId}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      name: tarea.titulo,
+      description: tarea.descripcion ?? "",
+      priority: PRIORIDAD_CLICKUP[tarea.prioridad],
+      due_date: tarea.fecha_limite ? fechaMs(tarea.fecha_limite) : null,
+    }),
+  });
+  const err = (nombre: string) => (e: unknown) => avisos.push(`${nombre}: ${e instanceof Error ? e.message : "error"}`);
+  for (const c of custom_fields) {
+    await llamar(`/task/${taskId}/field/${c.id}`, {
+      method: "POST",
+      body: JSON.stringify({ value: c.value, ...(c.value_options ? { value_options: c.value_options } : {}) }),
+    }).catch(err("Campo"));
+  }
+  for (const u of usuarios) {
+    await llamar(`/task/${taskId}/field/${u.campoId}`, { method: "POST", body: JSON.stringify({ value: u.value }) }).catch(
+      err("Encargado"),
+    );
+  }
+  for (const id of vacios) {
+    await llamar(`/task/${taskId}/field/${id}`, { method: "DELETE" }).catch(() => {});
+  }
+  return { avisos };
+}
+
+/** Cambia el nombre de la tarea del informe en ClickUp. */
+export async function renombrarTareaClickUp(taskId: string, nombre: string) {
+  await llamar(`/task/${taskId}`, { method: "PUT", body: JSON.stringify({ name: nombre }) });
+}
+
+// ---------------- De ClickUp a la app ----------------
+
+type TareaRemota = {
+  id: string;
+  name: string;
+  description?: string | null;
+  text_content?: string | null;
+  priority?: { id?: string; priority?: string } | null;
+  due_date?: string | null;
+  custom_fields?: (CampoClickUp & { value?: unknown })[];
+};
+
+const PRIORIDAD_APP: Record<string, Tarea["prioridad"]> = {
+  "1": "urgente", urgent: "urgente",
+  "2": "alta", high: "alta",
+  "3": "normal", normal: "normal",
+  "4": "baja", low: "baja",
+};
+
+function fechaDesdeMs(ms: string | number | null | undefined) {
+  if (ms == null || ms === "") return null;
+  return new Date(Number(ms)).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+}
+
+/** Valor legible de un campo personalizado tal como viene de ClickUp. */
+function textoCampo(c: CampoClickUp & { value?: unknown }): string | null {
+  const v = c.value;
+  if (v == null || v === "") return null;
+  const ops = c.type_config?.options ?? [];
+  switch (c.type) {
+    case "drop_down": {
+      const o = ops.find((x) => String(x.orderindex) === String(v) || x.id === v);
+      return o ? nombreOpcion(o) : null;
+    }
+    case "labels": {
+      const ids = Array.isArray(v) ? (v as string[]) : [];
+      return ids.map((id) => ops.find((x) => x.id === id)).filter(Boolean).map((o) => nombreOpcion(o!)).join(", ") || null;
+    }
+    case "users": {
+      const us = Array.isArray(v) ? (v as { username?: string; email?: string }[]) : [];
+      return us.map((u) => u.username ?? u.email ?? "").filter(Boolean).join(", ") || null;
+    }
+    case "date":
+      return fechaDesdeMs(v as string);
+    default:
+      return String(v);
+  }
+}
+
+/** Lee una tarea de ClickUp y la convierte en los datos de la app. */
+export async function leerTareaClickUp(taskId: string) {
+  const t = await llamar<TareaRemota>(`/task/${taskId}`);
+  const campos = t.custom_fields ?? [];
+  const valor = (clave: Clave) => {
+    const c = buscarCampo(campos, clave) as (CampoClickUp & { value?: unknown }) | undefined;
+    return c ? { existe: true, texto: textoCampo(c) } : { existe: false, texto: null };
+  };
+  const datos: Partial<Tarea> = {
+    titulo: t.name,
+    descripcion: (t.text_content ?? t.description ?? "").trim() || null,
+    fecha_limite: fechaDesdeMs(t.due_date),
+  };
+  const prio = t.priority?.id ?? t.priority?.priority;
+  if (prio && PRIORIDAD_APP[prio]) datos.prioridad = PRIORIDAD_APP[prio];
+  for (const [clave, campo] of [
+    ["subobra", "subobra"],
+    ["ubicacion", "ubicacion"],
+    ["unidad", "unidad"],
+    ["encargado", "encargado"],
+    ["rubro", "rubro"],
+    ["proveedor", "proveedor"],
+  ] as [Clave, "subobra" | "ubicacion" | "unidad" | "encargado" | "rubro" | "proveedor"][]) {
+    const v = valor(clave);
+    if (v.existe) datos[campo] = v.texto;
+  }
+  const cant = valor("cantidad");
+  if (cant.existe) datos.cantidad = cant.texto != null && Number.isFinite(Number(cant.texto)) ? Number(cant.texto) : null;
+  return { nombre: t.name, datos };
+}
+
+// ---------------- Webhooks (avisos de ClickUp a la app) ----------------
+
+export type WebhookGuardado = { team: string; id: string; secret: string };
+
+/** Registra webhooks en cada espacio de trabajo de ClickUp para que avise a la app de cambios en tareas. */
+export async function registrarWebhooks(endpoint: string, anteriores: WebhookGuardado[]) {
+  for (const w of anteriores) await llamar(`/webhook/${w.id}`, { method: "DELETE" }).catch(() => {});
+  const { teams } = await llamar<{ teams: { id: string; name: string }[] }>(`/team`);
+  const nuevos: WebhookGuardado[] = [];
+  for (const t of teams) {
+    const r = await llamar<{ id: string; webhook: { id: string; secret: string } }>(`/team/${t.id}/webhook`, {
+      method: "POST",
+      body: JSON.stringify({
+        endpoint,
+        events: ["taskUpdated", "taskPriorityUpdated", "taskDueDateUpdated", "taskDeleted"],
+      }),
+    });
+    nuevos.push({ team: t.id, id: r.webhook?.id ?? r.id, secret: r.webhook.secret });
+  }
+  return nuevos;
 }
 
 /**

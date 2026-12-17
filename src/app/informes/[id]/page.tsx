@@ -51,7 +51,7 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-xs uppercase tracking-widest text-orange-300">Informe de obra</p>
-            <h1 className="mt-1 text-2xl font-bold">{c?.titulo ?? informe.titulo ?? "Informe sin procesar"}</h1>
+            <h1 className="mt-1 text-2xl font-bold">{informe.titulo ?? c?.titulo ?? "Informe sin procesar"}</h1>
             <p className="mt-1 text-sm text-slate-300">
               {obra.nombre}{obra.direccion ? ` · ${obra.direccion}` : ""}
             </p>
@@ -151,6 +151,8 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
           perfiles={(perfiles ?? []).map((p) => ({ id: p.id, nombre: p.nombre ?? p.email }))}
           puedeEditar={!!puede}
           fotos={fotos}
+          titulo={informe.titulo ?? c?.titulo ?? ""}
+          enClickUp={!!informe.clickup_task_id}
         />
       </section>
 

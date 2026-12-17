@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { actualizarTarea, agregarTarea, borrarTarea } from "@/app/acciones";
+import { useEffect, useState, useTransition } from "react";
+import { agregarTarea, borrarTarea, guardarCambios } from "@/app/acciones";
 import { PRIORIDADES, type Prioridad, type Tarea } from "@/lib/tipos";
 
 const COLOR_PRIORIDAD: Record<Prioridad, string> = {
@@ -23,13 +23,59 @@ export function TareasEditor(props: {
   perfiles: { id: string; nombre: string }[];
   puedeEditar: boolean;
   fotos: string[];
+  titulo: string;
+  enClickUp: boolean;
 }) {
   const [tareas, setTareas] = useState(props.tareasIniciales);
+  const [titulo, setTitulo] = useState(props.titulo);
+  const [tituloSucio, setTituloSucio] = useState(false);
+  const [sucias, setSucias] = useState<Record<string, Partial<Tarea>>>({});
+  const [guardando, startGuardar] = useTransition();
   const [, startTransition] = useTransition();
+  const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
 
-  function cambiar(id: string, cambios: Partial<Tarea>, guardar = true) {
+  // Si llegan datos nuevos del servidor (por ejemplo, cambios hechos en ClickUp) y no hay nada sin guardar, se muestran
+  const hayCambios = tituloSucio || Object.keys(sucias).length > 0;
+  const [previas, setPrevias] = useState({ tareas: props.tareasIniciales, titulo: props.titulo });
+  if (!hayCambios && (previas.tareas !== props.tareasIniciales || previas.titulo !== props.titulo)) {
+    setPrevias({ tareas: props.tareasIniciales, titulo: props.titulo });
+    setTareas(props.tareasIniciales);
+    setTitulo(props.titulo);
+  }
+
+  // Aviso si se quiere salir con cambios sin guardar
+  useEffect(() => {
+    if (!hayCambios) return;
+    const fn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", fn);
+    return () => window.removeEventListener("beforeunload", fn);
+  }, [hayCambios]);
+
+  function cambiar(id: string, cambios: Partial<Tarea>) {
+    setMensaje(null);
     setTareas((ts) => ts.map((t) => (t.id === id ? { ...t, ...cambios } : t)));
-    if (guardar) startTransition(() => actualizarTarea(id, cambios as Parameters<typeof actualizarTarea>[1]));
+    setSucias((s) => ({ ...s, [id]: { ...s[id], ...cambios } }));
+  }
+
+  function guardar() {
+    const lista = Object.entries(sucias).map(([id, cambios]) => ({
+      id,
+      cambios: cambios as Parameters<typeof guardarCambios>[1]["tareas"][number]["cambios"],
+    }));
+    startGuardar(async () => {
+      try {
+        const r = await guardarCambios(props.informeId, { titulo: tituloSucio ? titulo : undefined, tareas: lista });
+        setSucias({});
+        setTituloSucio(false);
+        const enviadas = r.actualizadas ? ` y actualizado en ClickUp (${r.actualizadas} tarea/s)` : "";
+        setMensaje({
+          ok: !r.avisos.length,
+          texto: `Guardado${enviadas}.${r.avisos.length ? " Avisos: " + r.avisos.join(" · ") : ""}`,
+        });
+      } catch (e) {
+        setMensaje({ ok: false, texto: `No se pudo guardar: ${e instanceof Error ? e.message : "error"}` });
+      }
+    });
   }
 
   async function nueva() {
@@ -41,6 +87,20 @@ export function TareasEditor(props: {
 
   return (
     <div className="space-y-3">
+      {props.puedeEditar && (
+        <div className="print:hidden">
+          <span className="label">Título del informe{props.enClickUp ? " (es el nombre de la tarea principal en ClickUp)" : ""}</span>
+          <input
+            className="input font-semibold"
+            value={titulo}
+            onChange={(e) => {
+              setMensaje(null);
+              setTitulo(e.target.value);
+              setTituloSucio(true);
+            }}
+          />
+        </div>
+      )}
       {/* Vista para imprimir / PDF */}
       <table className="hidden w-full text-left text-xs print:table">
         <thead>
@@ -71,7 +131,7 @@ export function TareasEditor(props: {
       <div className="space-y-3 print:hidden">
         {tareas.map((t) => {
           const enviada = !!t.clickup_task_id;
-          const bloqueada = enviada || !props.puedeEditar;
+          const bloqueada = !props.puedeEditar;
           return (
             <div key={t.id} className={`rounded-xl border p-3 ${t.incluir ? "border-slate-200" : "border-dashed border-slate-300 opacity-60"}`}>
               <div className="flex items-start gap-2">
@@ -79,16 +139,15 @@ export function TareasEditor(props: {
                   type="checkbox"
                   className="mt-2 h-4 w-4 accent-orange-600"
                   checked={t.incluir}
-                  disabled={bloqueada}
+                  disabled={bloqueada || enviada}
                   onChange={(e) => cambiar(t.id, { incluir: e.target.checked })}
-                  title="Incluir al enviar a ClickUp"
+                  title={enviada ? "Ya está en ClickUp" : "Incluir al enviar a ClickUp"}
                 />
                 <input
                   className="input font-semibold"
                   value={t.titulo}
                   disabled={bloqueada}
-                  onChange={(e) => cambiar(t.id, { titulo: e.target.value }, false)}
-                  onBlur={(e) => cambiar(t.id, { titulo: e.target.value })}
+                  onChange={(e) => cambiar(t.id, { titulo: e.target.value })}
                 />
                 <span className={`mt-1.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${COLOR_PRIORIDAD[t.prioridad]}`}>
                   {t.prioridad}
@@ -99,29 +158,24 @@ export function TareasEditor(props: {
                 placeholder="Descripción"
                 value={t.descripcion ?? ""}
                 disabled={bloqueada}
-                onChange={(e) => cambiar(t.id, { descripcion: e.target.value }, false)}
-                onBlur={(e) => cambiar(t.id, { descripcion: e.target.value })}
+                onChange={(e) => cambiar(t.id, { descripcion: e.target.value })}
               />
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <Campo label="Rubro">
                   <input className="input" value={t.rubro ?? ""} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { rubro: e.target.value }, false)}
-                    onBlur={(e) => cambiar(t.id, { rubro: e.target.value })} />
+                    onChange={(e) => cambiar(t.id, { rubro: e.target.value })} />
                 </Campo>
                 <Campo label="Proveedor">
                   <input className="input" value={t.proveedor ?? ""} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { proveedor: e.target.value }, false)}
-                    onBlur={(e) => cambiar(t.id, { proveedor: e.target.value })} />
+                    onChange={(e) => cambiar(t.id, { proveedor: e.target.value })} />
                 </Campo>
                 <Campo label="SubObra">
                   <input className="input" value={t.subobra ?? ""} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { subobra: e.target.value }, false)}
-                    onBlur={(e) => cambiar(t.id, { subobra: e.target.value })} />
+                    onChange={(e) => cambiar(t.id, { subobra: e.target.value })} />
                 </Campo>
                 <Campo label="Ubicación">
                   <input className="input" value={t.ubicacion ?? ""} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { ubicacion: e.target.value }, false)}
-                    onBlur={(e) => cambiar(t.id, { ubicacion: e.target.value })} />
+                    onChange={(e) => cambiar(t.id, { ubicacion: e.target.value })} />
                 </Campo>
                 <Campo label="Cantidad">
                   <input type="number" step="any" className="input" value={t.cantidad ?? ""} disabled={bloqueada}
@@ -129,8 +183,7 @@ export function TareasEditor(props: {
                 </Campo>
                 <Campo label="Unidad">
                   <input className="input" value={t.unidad ?? ""} disabled={bloqueada} placeholder="m2, ml, u..."
-                    onChange={(e) => cambiar(t.id, { unidad: e.target.value }, false)}
-                    onBlur={(e) => cambiar(t.id, { unidad: e.target.value })} />
+                    onChange={(e) => cambiar(t.id, { unidad: e.target.value })} />
                 </Campo>
                 <Campo label="Encargado">
                   <select
@@ -167,6 +220,7 @@ export function TareasEditor(props: {
                     props.puedeEditar && (
                       <button className="text-sm text-red-600" onClick={() => {
                         setTareas((ts) => ts.filter((x) => x.id !== t.id));
+                        setSucias((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== t.id)));
                         startTransition(() => borrarTarea(t.id));
                       }}>Eliminar</button>
                     )
@@ -209,6 +263,20 @@ export function TareasEditor(props: {
           <button className="btn-secondary" onClick={nueva}>+ Agregar tarea</button>
         )}
       </div>
+
+      {props.puedeEditar && (
+        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg print:hidden">
+          <button className="btn-primary" disabled={!hayCambios || guardando} onClick={guardar}>
+            {guardando ? "Guardando..." : "Guardar cambios"}
+          </button>
+          <span className={`text-sm ${mensaje ? (mensaje.ok ? "text-green-700" : "text-amber-700") : "text-slate-500"}`}>
+            {mensaje?.texto ??
+              (hayCambios
+                ? "Tenés cambios sin guardar." + (props.enClickUp || tareas.some((t) => t.clickup_task_id) ? " Al guardar se actualizan también en ClickUp." : "")
+                : "Sin cambios.")}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

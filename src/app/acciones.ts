@@ -5,6 +5,9 @@ import { requerirAdmin, requerirUsuario } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Prioridad } from "@/lib/tipos";
 import { leerGuia } from "@/lib/guia";
+import { headers } from "next/headers";
+import { registrarWebhooks, type WebhookGuardado } from "@/lib/clickup";
+import { sincronizarHaciaClickUp } from "@/lib/sincronizar";
 
 // ---------- Obras (admin) ----------
 export async function guardarObra(formData: FormData) {
@@ -149,6 +152,74 @@ export async function actualizarTarea(
   const { supabase } = await requerirUsuario();
   const { error } = await supabase.from("tareas").update(cambios).eq("id", id).is("clickup_task_id", null);
   if (error) throw new Error(error.message);
+}
+
+type CambiosTarea = Parameters<typeof actualizarTarea>[1];
+
+/**
+ * Guarda los cambios del informe (título y tareas). Las tareas que ya están en ClickUp
+ * se actualizan también allá.
+ */
+export async function guardarCambios(
+  informeId: string,
+  datos: { titulo?: string; tareas: { id: string; cambios: CambiosTarea }[] },
+) {
+  const { supabase } = await requerirUsuario();
+  // Con el cliente del usuario: RLS confirma que puede editar
+  if (datos.titulo !== undefined) {
+    const { error } = await supabase
+      .from("informes")
+      .update({ titulo: datos.titulo.trim() || null, updated_at: new Date().toISOString() })
+      .eq("id", informeId);
+    if (error) throw new Error(error.message);
+  }
+  const { data: antes } = await supabase
+    .from("tareas")
+    .select("id, fotos")
+    .in("id", datos.tareas.map((t) => t.id).concat("00000000-0000-0000-0000-000000000000"));
+  for (const t of datos.tareas) {
+    const { error } = await supabase.from("tareas").update(t.cambios).eq("id", t.id).eq("informe_id", informeId);
+    if (error) throw new Error(error.message);
+  }
+  const fotosNuevas: Record<string, number[]> = {};
+  for (const t of datos.tareas) {
+    if (!t.cambios.fotos) continue;
+    const previas = (antes?.find((a) => a.id === t.id)?.fotos as number[] | null) ?? [];
+    fotosNuevas[t.id] = t.cambios.fotos.filter((n) => !previas.includes(n));
+  }
+  const r = await sincronizarHaciaClickUp(
+    informeId,
+    datos.tareas.map((t) => t.id),
+    { tituloCambiado: datos.titulo !== undefined, fotosNuevas },
+  ).catch((e) => ({ actualizadas: 0, avisos: [`ClickUp: ${e instanceof Error ? e.message : "error"}`] }));
+  revalidatePath(`/informes/${informeId}`);
+  return r;
+}
+
+/** Registra en ClickUp el aviso de cambios para que vuelvan solos a la app. */
+export async function activarSincronizacion(): Promise<{ ok: boolean; mensaje: string }> {
+  const { supabase } = await requerirAdmin();
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  if (!host || host.startsWith("localhost")) return { ok: false, mensaje: "Activalo desde la app publicada, no desde una prueba local." };
+  const { data } = await supabase.from("ajustes").select("valor").eq("clave", "clickup_webhooks").maybeSingle();
+  let anteriores: WebhookGuardado[] = [];
+  try {
+    anteriores = JSON.parse(data?.valor ?? "[]");
+  } catch {}
+  try {
+    const nuevos = await registrarWebhooks(`${proto}://${host}/api/clickup/webhook`, anteriores);
+    const { error } = await supabase.from("ajustes").upsert([
+      { clave: "clickup_webhooks", valor: JSON.stringify(nuevos) },
+      { clave: "clickup_webhooks_activado", valor: new Date().toISOString() },
+    ]);
+    if (error) throw new Error(error.message);
+    revalidatePath("/admin");
+    return { ok: true, mensaje: `Listo: los cambios que hagas en ClickUp se van a ver en la app (${nuevos.length} espacio/s de trabajo).` };
+  } catch (e) {
+    return { ok: false, mensaje: `No se pudo activar: ${e instanceof Error ? e.message : "error"}` };
+  }
 }
 
 export async function agregarTarea(informeId: string, obraId: string) {
