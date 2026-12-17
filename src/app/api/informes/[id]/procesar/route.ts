@@ -39,10 +39,24 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     const transcripciones: string[] = [];
     const fotos: { media_type: MimeImagen; data: string }[] = [];
 
+    // Carga rápida desde el celular: cada foto y su audio comparten el prefijo "pNN-" en el nombre.
+    // Así la IA sabe qué audio explica qué foto.
+    const par = (path: string) => path.split("/").pop()?.match(/^p(\d+)-/)?.[1];
+    const fotoDelPar = new Map<string, number>();
+    (archivos ?? []).filter((a) => a.tipo === "foto").forEach((a, i) => {
+      const p = par(a.storage_path);
+      if (p) fotoDelPar.set(p, i + 1);
+    });
+    const etiqueta = (path: string) => {
+      const p = par(path);
+      const n = p ? fotoDelPar.get(p) : undefined;
+      return n ? `[Este audio explica la Foto ${n}]\n` : "";
+    };
+
     for (const a of archivos ?? []) {
       if (a.tipo === "audio") {
         if (a.transcripcion) {
-          transcripciones.push(a.transcripcion);
+          transcripciones.push(etiqueta(a.storage_path) + a.transcripcion);
           continue;
         }
         const { data: blob, error } = await admin.storage.from("evidencias").download(a.storage_path);
@@ -50,7 +64,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
         const nombre = a.storage_path.split("/").pop() ?? "audio.webm";
         const texto = await transcribirAudio(await blob.arrayBuffer(), nombre, a.mime ?? blob.type);
         await admin.from("archivos").update({ transcripcion: texto }).eq("id", a.id);
-        transcripciones.push(texto);
+        transcripciones.push(etiqueta(a.storage_path) + texto);
       } else {
         const { data: blob, error } = await admin.storage.from("evidencias").download(a.storage_path);
         if (error || !blob) throw new Error(`No se pudo leer la foto ${a.storage_path}`);
