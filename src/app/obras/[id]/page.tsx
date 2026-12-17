@@ -4,25 +4,29 @@ import { requerirUsuario } from "@/lib/auth";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { EliminarInforme } from "@/components/EliminarInforme";
+import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
-export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
+export default async function ObraPage({ params, searchParams }: PageProps<"/obras/[id]">) {
   const { id } = await params;
+  const ver = tipoDe((await searchParams).ver);
+  const T = TIPOS[ver];
   const { supabase, user, perfil } = await requerirUsuario();
   const [{ data: obra }, { data: informes }] = await Promise.all([
     supabase.from("obras").select("*").eq("id", id).single(),
     supabase
       .from("informes")
-      .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, profiles(nombre, email), tareas(count)")
+      .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, tipo, profiles(nombre, email), tareas(count)")
       .eq("obra_id", id)
       .order("created_at", { ascending: false }),
   ]);
   if (!obra) notFound();
 
-  const filas = (informes ?? []).map((i) => {
+  const cuenta = (tp: string) => (informes ?? []).filter((i) => (i.tipo ?? "visita") === tp).length;
+  const filas = (informes ?? []).filter((i) => (i.tipo ?? "visita") === ver).map((i) => {
     const autor = i.profiles as unknown as { nombre: string | null; email: string } | null;
     const d = new Date(i.created_at);
     return {
@@ -54,10 +58,24 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
           <h1 className="text-2xl font-bold">{obra.nombre}</h1>
           {obra.direccion && <p className="text-slate-500">{obra.direccion}</p>}
         </div>
-        <div className="flex gap-2">
-          <Link href="/captura" className="btn-primary">📷 Carga rápida</Link>
-          <Link href={`/obras/${id}/nuevo`} className="btn-secondary">+ Nuevo informe</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/obras/${id}/nuevo`} className={`btn ${TIPOS.visita.boton}`}>+ Informe de visita</Link>
+          <Link href={`/obras/${id}/nuevo?tipo=semanal`} className={`btn ${TIPOS.semanal.boton}`}>+ Parte semanal</Link>
         </div>
+      </div>
+
+      <div className="flex gap-2 border-b border-slate-200">
+        {(["visita", "semanal"] as const).map((tp) => (
+          <Link
+            key={tp}
+            href={tp === "visita" ? `/obras/${id}` : `/obras/${id}?ver=semanal`}
+            className={`-mb-px rounded-t-lg border-b-4 px-4 py-2 text-sm font-semibold ${
+              ver === tp ? (tp === "semanal" ? "border-teal-600 text-teal-700" : "border-orange-600 text-orange-700") : "border-transparent text-slate-500"
+            }`}
+          >
+            {TIPOS[tp].plural} ({cuenta(tp)})
+          </Link>
+        ))}
       </div>
 
       <AutoRefrescar activo={procesando > 0} />
@@ -69,7 +87,7 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
         </div>
       )}
 
-      {!filas.length && <div className="card text-slate-600">Todavía no hay informes en esta obra.</div>}
+      {!filas.length && <div className="card text-slate-600">Todavía no hay {T.plural.toLowerCase()} en esta obra.</div>}
 
       {[...meses.entries()].map(([mes, dias], m) => {
         const todos = [...dias.values()].flat();
@@ -78,11 +96,11 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
         );
         return (
           <details key={mes} open={m === 0 || conProceso(todos)} className="group/mes space-y-3">
-            <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl bg-slate-800 px-4 py-3 text-white [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl bg-navy px-4 py-3 text-white [&::-webkit-details-marker]:hidden">
               <span className="transition-transform group-open/mes:rotate-90">▶</span>
               <span className="flex-1 text-lg font-semibold">{nombreMes}</span>
-              <span className="text-xs text-slate-300">
-                {plural(dias.size, "visita", "visitas")} · {plural(todos.length, "informe", "informes")}
+              <span className="text-xs text-white/70">
+                {ver === "semanal" ? plural(todos.length, "parte", "partes") : `${plural(dias.size, "visita", "visitas")} · ${plural(todos.length, "informe", "informes")}`}
               </span>
             </summary>
 
@@ -92,15 +110,15 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
               );
               return (
                 <details key={dia} open={(m === 0 && d === 0) || conProceso(lista)} className="group/dia ml-2 space-y-2 sm:ml-4">
-                  <summary className="card flex cursor-pointer list-none items-center gap-3 border-orange-200 bg-orange-50 hover:border-orange-400 [&::-webkit-details-marker]:hidden">
-                    <span className="text-orange-700 transition-transform group-open/dia:rotate-90">▶</span>
+                  <summary className={`card flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden ${ver === "semanal" ? "border-teal-200 bg-teal-50 hover:border-teal-400" : "border-orange-200 bg-orange-50 hover:border-orange-400"}`}>
+                    <span className={`transition-transform group-open/dia:rotate-90 ${ver === "semanal" ? "text-teal-700" : "text-orange-700"}`}>▶</span>
                     <div className="flex-1">
-                      <p className="font-semibold">Visita del {nombreDia.charAt(0).toLowerCase() + nombreDia.slice(1)}</p>
+                      <p className="font-semibold">{ver === "semanal" ? "Cargado el" : "Visita del"} {nombreDia.charAt(0).toLowerCase() + nombreDia.slice(1)}</p>
                       <p className="text-xs text-slate-600">
-                        {plural(lista.length, "informe", "informes")} · {plural(lista.reduce((n, f) => n + f.nTareas, 0), "tarea", "tareas")}
+                        {plural(lista.length, ver === "semanal" ? "parte" : "informe", ver === "semanal" ? "partes" : "informes")} · {plural(lista.reduce((n, f) => n + f.nTareas, 0), ver === "semanal" ? "trabajo" : "tarea", ver === "semanal" ? "trabajos" : "tareas")}
                       </p>
                     </div>
-                    <Link href={`/obras/${id}/visita/${dia}`} className="btn-secondary text-sm">📋 Informe del día</Link>
+                    {ver === "visita" && <Link href={`/obras/${id}/visita/${dia}`} className="btn-secondary text-sm">📋 Informe del día</Link>}
                   </summary>
                   {lista.map((i) => (
                     <div key={i.id} className="card ml-4 flex items-center gap-2 py-3 hover:border-orange-300 sm:ml-8">
@@ -109,7 +127,7 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
                         <p className="font-semibold">{i.titulo ?? "Informe sin procesar"}</p>
                         <p className="text-xs text-slate-500">
                           {new Date(i.created_at).toLocaleTimeString("es-AR", { timeStyle: "short", timeZone: ZONA })} ·{" "}
-                          {i.autorNombre} · {plural(i.nTareas, "tarea", "tareas")}
+                          {i.autorNombre} · {plural(i.nTareas, ver === "semanal" ? "trabajo" : "tarea", ver === "semanal" ? "trabajos" : "tareas")}
                           {i.clickup_task_id && <span className="text-emerald-700"> · ✓ en ClickUp</span>}
                           {i.estado === "listo" && i.error?.startsWith("ClickUp:") && <span className="text-red-600"> · falta enviar a ClickUp</span>}
                         </p>

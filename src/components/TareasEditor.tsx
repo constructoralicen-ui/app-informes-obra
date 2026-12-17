@@ -28,6 +28,7 @@ export function TareasEditor(props: {
   fotos: string[];
   titulo: string;
   enClickUp: boolean;
+  semanal?: boolean;
 }) {
   const [tareas, setTareas] = useState(props.tareasIniciales);
   // Listas desplegables (de la guía Excel). Subobras: solo las de esta obra, si la guía lo indica.
@@ -158,23 +159,25 @@ export function TareasEditor(props: {
           return (
             <div key={t.id} className={`rounded-xl border p-3 ${t.incluir ? "border-slate-200" : "border-dashed border-slate-300 opacity-60"}`}>
               <div className="flex items-start gap-2">
-                <input
+                {!props.semanal && <input
                   type="checkbox"
                   className="mt-2 h-4 w-4 accent-orange-600"
                   checked={t.incluir}
                   disabled={bloqueada || enviada}
                   onChange={(e) => cambiar(t.id, { incluir: e.target.checked })}
                   title={enviada ? "Ya está en ClickUp" : "Incluir al enviar a ClickUp"}
-                />
+                />}
                 <input
                   className="input font-semibold"
                   value={t.titulo}
                   disabled={bloqueada}
                   onChange={(e) => cambiar(t.id, { titulo: e.target.value })}
                 />
-                <span className={`mt-1.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${COLOR_PRIORIDAD[t.prioridad]}`}>
-                  {t.prioridad}
-                </span>
+                {!props.semanal && (
+                  <span className={`mt-1.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${COLOR_PRIORIDAD[t.prioridad]}`}>
+                    {t.prioridad}
+                  </span>
+                )}
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <Campo label="SubObra">
@@ -209,18 +212,22 @@ export function TareasEditor(props: {
                     onChange={(v) => cambiar(t.id, { encargado: v, encargado_id: usuarioDe(v) })}
                   />
                 </Campo>
-                <Campo label="Prioridad">
-                  <select className="input capitalize" value={t.prioridad} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { prioridad: e.target.value as Prioridad })}>
-                    {PRIORIDADES.map((p) => <option key={p} value={p}>{p}</option>)}
-                  </select>
-                </Campo>
+                {!props.semanal && (
+                  <Campo label="Prioridad">
+                    <select className="input capitalize" value={t.prioridad} disabled={bloqueada}
+                      onChange={(e) => cambiar(t.id, { prioridad: e.target.value as Prioridad })}>
+                      {PRIORIDADES.map((p) => <option key={p} value={p}>{p}</option>)}
+                    </select>
+                  </Campo>
+                )}
                 <Campo label="Obra"><p className="py-2 text-sm text-slate-600">{props.obraNombre}</p></Campo>
                 <Campo label="Fecha de creación"><p className="py-2 text-sm text-slate-600">{fmt(t.fecha_creacion)}</p></Campo>
-                <Campo label="Fecha límite">
-                  <input type="date" className="input" value={t.fecha_limite ?? ""} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { fecha_limite: e.target.value || null })} />
-                </Campo>
+                {!props.semanal && (
+                  <Campo label="Fecha límite">
+                    <input type="date" className="input" value={t.fecha_limite ?? ""} disabled={bloqueada}
+                      onChange={(e) => cambiar(t.id, { fecha_limite: e.target.value || null })} />
+                  </Campo>
+                )}
                 <div className="flex items-end justify-end gap-2">
                   {enviada ? (
                     <a href={t.clickup_url ?? "#"} target="_blank" className="text-sm font-semibold text-violet-700 underline">
@@ -239,7 +246,7 @@ export function TareasEditor(props: {
               </div>
               {props.fotos.length > 0 && (
                 <div className="mt-3">
-                  <span className="label">Foto que representa la tarea (se adjunta en ClickUp)</span>
+                  <span className="label">{props.semanal ? "Foto del trabajo" : "Foto que representa la tarea (se adjunta en ClickUp)"}</span>
                   <div className="flex flex-wrap gap-2">
                     {props.fotos.map((url, i) => {
                       const n = i + 1;
@@ -270,12 +277,12 @@ export function TareasEditor(props: {
           );
         })}
         {props.puedeEditar && (
-          <button className="btn-secondary" onClick={nueva}>+ Agregar tarea</button>
+          <button className="btn-secondary" onClick={nueva}>{props.semanal ? "+ Agregar trabajo" : "+ Agregar tarea"}</button>
         )}
       </div>
 
       {props.puedeEditar && (
-        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg print:hidden">
+        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-panel/95 p-3 shadow-lg print:hidden">
           <button className="btn-primary" disabled={!hayCambios || guardando} onClick={guardar}>
             {guardando ? "Guardando..." : "Guardar cambios"}
           </button>

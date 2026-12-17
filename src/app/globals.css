@@ -1,36 +1,131 @@
 @import "tailwindcss";
 
-@theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/*
+ * Tema oscuro con la identidad de Licen (licen.ar):
+ * azul #2b4164, coral #ef4d36, celeste #1ab6ce, tipografía Kargen (logo y títulos) y Roboto (texto).
+ * Las escalas de colores se redefinen para que todas las pantallas queden oscuras sin tocar cada clase:
+ * "slate" pasa a ser la escala de grises invertida (50 = fondo oscuro, 900 = texto claro),
+ * "orange" es el coral de la marca y "teal" el celeste.
+ */
+@theme {
+  --font-sans: var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
+  --font-marca: var(--font-kargen), var(--font-roboto), sans-serif;
+
+  --color-navy: #2b4164;
+  --color-navy-oscuro: #1c2a42;
+  --color-coral: #ef4d36;
+  --color-celeste: #1ab6ce;
+  --color-fondo: #111318;
+  --color-panel: #1a1d23;
+
+  --color-slate-50: #20242b;
+  --color-slate-100: #272b33;
+  --color-slate-200: #30353f;
+  --color-slate-300: #3d4350;
+  --color-slate-400: #7b8392;
+  --color-slate-500: #9aa1ad;
+  --color-slate-600: #b3b9c3;
+  --color-slate-700: #c8cdd5;
+  --color-slate-800: #dde1e7;
+  --color-slate-900: #f2f4f7;
+
+  --color-orange-50: #2a1a18;
+  --color-orange-100: #3b201b;
+  --color-orange-200: #5a2a22;
+  --color-orange-300: #ff9b88;
+  --color-orange-400: #ff7a63;
+  --color-orange-500: #ff6248;
+  --color-orange-600: #ef4d36;
+  --color-orange-700: #ff6a52;
+  --color-orange-800: #ffb2a4;
+  --color-orange-900: #4a1d16;
+
+  --color-teal-50: #102a2f;
+  --color-teal-100: #133840;
+  --color-teal-200: #1b4e57;
+  --color-teal-300: #6fd9e8;
+  --color-teal-400: #3cc6da;
+  --color-teal-600: #1ab6ce;
+  --color-teal-700: #4fd0e2;
+  --color-teal-800: #a8ecf5;
+
+  --color-amber-50: #2b2412;
+  --color-amber-100: #3a3014;
+  --color-amber-200: #5c4a18;
+  --color-amber-500: #f5b83d;
+  --color-amber-600: #f5b83d;
+  --color-amber-700: #f7c96a;
+  --color-amber-800: #fad98f;
+
+  --color-red-50: #2e1618;
+  --color-red-100: #3f1b1e;
+  --color-red-200: #622327;
+  --color-red-600: #f0524f;
+  --color-red-700: #ff8a87;
+
+  --color-emerald-50: #10291f;
+  --color-emerald-100: #143627;
+  --color-emerald-700: #5fd8a3;
+  --color-emerald-800: #9be8c4;
+  --color-green-700: #5fd8a3;
+
+  --color-sky-50: #10243a;
+  --color-sky-100: #14304d;
+  --color-sky-200: #1d4369;
+  --color-sky-800: #a5d4ff;
+  --color-violet-700: #b9a6ff;
 }
 
 body {
-  background: #f5f6f8;
-  color: #111827;
+  background: var(--color-fondo);
+  color: var(--color-slate-900);
+}
+
+h1, h2 {
+  font-family: var(--font-marca);
+  letter-spacing: 0.01em;
 }
 
 @utility card {
-  @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm;
+  @apply rounded-2xl border border-slate-200 bg-panel p-5 shadow-sm;
 }
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 bg-orange-600 text-white hover:bg-orange-700;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 bg-coral text-white hover:brightness-110;
 }
 @utility btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 border border-slate-300 bg-white text-slate-800 hover:bg-slate-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 border border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200;
 }
 @utility input {
-  @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200;
+  @apply w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-coral focus:ring-2 focus:ring-coral/30;
 }
 @utility label {
   @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500;
 }
 
+select.input option {
+  background: var(--color-slate-50);
+}
+input[type="date"].input {
+  color-scheme: dark;
+}
+
 @media print {
+  :root {
+    --color-slate-50: #f8fafc;
+    --color-slate-100: #f1f5f9;
+    --color-slate-200: #e2e8f0;
+    --color-slate-300: #cbd5e1;
+    --color-slate-500: #64748b;
+    --color-slate-600: #475569;
+    --color-slate-700: #334155;
+    --color-slate-800: #1e293b;
+    --color-slate-900: #0f172a;
+    --color-panel: #ffffff;
+  }
   .no-print { display: none !important; }
-  body { background: white; }
+  body { background: white; color: #0f172a; }
   .card { box-shadow: none; border-color: #e5e7eb; break-inside: avoid; }
 }

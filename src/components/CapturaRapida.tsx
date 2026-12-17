@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { EXT, comprimirFoto } from "@/lib/medios";
 import { guardarBorrador, leerBorrador } from "@/lib/borrador";
+import { TIPOS, type TipoInforme } from "@/lib/tipoInforme";
 
 type Medio = { blob: Blob; url: string; ext: string };
 type Par = { id: string; foto?: Medio; audio?: Medio };
@@ -19,6 +20,7 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "
 export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }[] }) {
   const router = useRouter();
   const [obraId, setObraId] = useState("");
+  const [tipo, setTipo] = useState<TipoInforme>("visita");
   const [pares, setPares] = useState<Par[]>([]);
   const [notas, setNotas] = useState("");
   const [grabandoEn, setGrabandoEn] = useState<string | null>(null);
@@ -148,7 +150,7 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
     async function subirUno(t: { par?: Par; notas?: string }) {
       const { data: informe, error: e1 } = await supabase
         .from("informes")
-        .insert({ obra_id: obraId, autor_id: user!.id, notas: t.notas ?? null })
+        .insert({ obra_id: obraId, autor_id: user!.id, notas: t.notas ?? null, tipo })
         .select("id")
         .single();
       if (e1 || !informe) throw new Error(e1?.message ?? "No se pudo crear el informe");
@@ -219,6 +221,20 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
         </select>
       </label>
 
+      <div className="grid grid-cols-2 gap-2">
+        {(["visita", "semanal"] as const).map((tp) => (
+          <button
+            key={tp}
+            type="button"
+            onClick={() => setTipo(tp)}
+            disabled={ocupado}
+            className={`btn py-3 ${tipo === tp ? TIPOS[tp].boton : "btn-secondary"}`}
+          >
+            {TIPOS[tp].nombre}
+          </button>
+        ))}
+      </div>
+
       {pares.map((p, i) => (
         <div key={p.id} className="card space-y-3">
           <div className="flex items-center justify-between">
@@ -286,13 +302,13 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {estado && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{estado} No cierres la app hasta que termine de subir.</p>}
 
-      <div className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-panel/95 p-3 backdrop-blur">
         <button
           className="btn-primary mx-auto block w-full max-w-xl py-4 text-base"
           disabled={ocupado || grabando || !obraId || (!pares.length && !notas.trim())}
           onClick={generar}
         >
-          ✨ Generar {total === 1 ? "1 informe" : total ? `${total} informes` : "informes"}
+          ✨ Generar {tipo === "semanal" ? (total === 1 ? "1 parte semanal" : total ? `${total} partes semanales` : "partes semanales") : total === 1 ? "1 informe" : total ? `${total} informes` : "informes"}
         </button>
       </div>
     </div>

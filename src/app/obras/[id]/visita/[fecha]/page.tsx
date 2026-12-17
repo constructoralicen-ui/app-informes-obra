@@ -62,12 +62,12 @@ export default async function VisitaPage({ params }: PageProps<"/obras/[id]/visi
         <BotonImprimir />
       </div>
 
-      <header className="card bg-gradient-to-br from-slate-900 to-slate-700 text-white">
+      <header className="card bg-gradient-to-br from-navy-oscuro to-navy text-white">
         <p className="text-xs uppercase tracking-widest text-orange-300">Informe de visita</p>
         <h1 className="mt-1 text-2xl font-bold">{obra.nombre}</h1>
-        <p className="mt-1 text-sm capitalize text-slate-300">{dia}</p>
-        {obra.direccion && <p className="text-sm text-slate-300">{obra.direccion}</p>}
-        <p className="mt-2 text-sm text-slate-300">
+        <p className="mt-1 text-sm capitalize text-white/70">{dia}</p>
+        {obra.direccion && <p className="text-sm text-white/70">{obra.direccion}</p>}
+        <p className="mt-2 text-sm text-white/70">
           {informes.length} {informes.length === 1 ? "punto relevado" : "puntos relevados"} · {totalTareas} tareas
           {autores.length ? ` · ${autores.join(", ")}` : ""}
         </p>

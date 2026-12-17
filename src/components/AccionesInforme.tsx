@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { CompartirPdf } from "@/components/CompartirPdf";
 
 export function AccionesInforme(props: {
   informeId: string;
@@ -11,6 +12,7 @@ export function AccionesInforme(props: {
   pendientes: number;
   clickupUrl: string | null;
   eliminar?: React.ReactNode;
+  semanal?: boolean;
 }) {
   const router = useRouter();
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -41,7 +43,7 @@ export function AccionesInforme(props: {
   return (
     <div className="no-print space-y-2">
       <div className="flex flex-wrap gap-2">
-        {props.puedeEditar && (
+        {props.puedeEditar && !props.semanal && (
           <button
             className="btn-primary"
             disabled={!!ocupado || !props.pendientes || !props.tieneLista}
@@ -54,7 +56,7 @@ export function AccionesInforme(props: {
         {props.clickupUrl && (
           <a href={props.clickupUrl} target="_blank" className="btn-secondary">Ver en ClickUp ↗</a>
         )}
-        <button className="btn-secondary" onClick={() => window.print()}>Descargar PDF</button>
+        <CompartirPdf informeId={props.informeId} />
         {props.puedeEditar && (
           <button className="btn-secondary" disabled={!!ocupado} onClick={() => llamar("procesar")}>
             {ocupado === "procesar" ? "Procesando (puede tardar)..." : props.estado === "listo" ? "Regenerar con IA" : "Procesar con IA"}
@@ -62,7 +64,7 @@ export function AccionesInforme(props: {
         )}
         {props.eliminar}
       </div>
-      {!props.tieneLista && props.puedeEditar && (
+      {!props.tieneLista && props.puedeEditar && !props.semanal && (
         <p className="text-xs text-slate-500">Para enviar a ClickUp, el administrador tiene que cargar el ID de lista de esta obra.</p>
       )}
       {mensaje && (
