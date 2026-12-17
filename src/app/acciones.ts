@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requerirAdmin, requerirUsuario } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Prioridad } from "@/lib/tipos";
+import { leerGuia } from "@/lib/guia";
 
 // ---------- Obras (admin) ----------
 export async function guardarObra(formData: FormData) {
@@ -34,6 +35,48 @@ export async function guardarIndicacionesGenerales(formData: FormData) {
     .upsert({ clave: "indicaciones_ia", valor: String(formData.get("valor") ?? "").trim() || null });
   if (error) throw new Error(error.message);
   revalidatePath("/admin");
+}
+
+export type ResultadoGuia = { ok: boolean; mensaje: string } | null;
+
+/** Importa la guía de lenguaje de obra (Excel) y la guarda como indicaciones para la IA. */
+export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Promise<ResultadoGuia> {
+  const { supabase } = await requerirAdmin();
+  const archivo = formData.get("archivo");
+  if (!(archivo instanceof File) || !archivo.size) return { ok: false, mensaje: "Elegí el archivo Excel de la guía." };
+  try {
+    const guia = await leerGuia(await archivo.arrayBuffer());
+    const { error } = await supabase.from("ajustes").upsert([
+      { clave: "indicaciones_guia", valor: guia.texto || null },
+      { clave: "mapa_obras", valor: JSON.stringify(guia.mapaObras) },
+      { clave: "guia_importada", valor: new Date().toISOString() },
+    ]);
+    if (error) throw new Error(error.message);
+
+    // Asociar listas de ClickUp a las obras de la app que coinciden por nombre
+    const { data: obras } = await supabase.from("obras").select("id, nombre");
+    let asociadas = 0;
+    const sinObra: string[] = [];
+    for (const [nombre, lista] of Object.entries(guia.listas)) {
+      const o = obras?.find((x) => x.nombre.trim().toLowerCase() === nombre.trim().toLowerCase());
+      if (!o || !lista) {
+        sinObra.push(nombre);
+        continue;
+      }
+      await supabase.from("obras").update({ clickup_list_id: lista }).eq("id", o.id);
+      asociadas++;
+    }
+    revalidatePath("/admin");
+    return {
+      ok: true,
+      mensaje:
+        `Guía importada: ${guia.completados} indicaciones.` +
+        (asociadas ? ` Listas de ClickUp asociadas a ${asociadas} obras.` : "") +
+        (sinObra.length ? ` Estas obras no existen en la app con ese nombre: ${sinObra.join(", ")}.` : ""),
+    };
+  } catch (e) {
+    return { ok: false, mensaje: `No se pudo leer la guía: ${e instanceof Error ? e.message : "error"}` };
+  }
 }
 
 // ---------- Usuarios (admin) ----------

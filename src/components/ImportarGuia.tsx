@@ -1,0 +1,24 @@
+"use client";
+
+import { useActionState } from "react";
+import { importarGuia, type ResultadoGuia } from "@/app/acciones";
+
+export function ImportarGuia({ ultima }: { ultima: string | null }) {
+  const [estado, accion, cargando] = useActionState<ResultadoGuia, FormData>(importarGuia, null);
+  return (
+    <form action={accion} className="card space-y-3">
+      <h3 className="font-semibold">Importar guía de lenguaje de obra (Excel)</h3>
+      <p className="text-sm text-slate-600">
+        Subí la planilla guía completada. Reemplaza la guía anterior; tus indicaciones escritas a mano no se tocan.
+        {ultima && ` Última importación: ${new Date(ultima).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short" })}.`}
+      </p>
+      <input type="file" name="archivo" accept=".xlsx" className="input" />
+      <button className="btn-primary" disabled={cargando}>{cargando ? "Importando..." : "Importar guía"}</button>
+      {estado && (
+        <p className={`rounded-xl p-3 text-sm ${estado.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+          {estado.mensaje}
+        </p>
+      )}
+    </form>
+  );
+}

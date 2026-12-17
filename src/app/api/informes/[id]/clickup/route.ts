@@ -68,6 +68,13 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     fotos.push(blob ? { blob, nombre: `foto-${i + 1}.jpg` } : null);
   }
 
+  // Nombre de la obra en el desplegable de ClickUp (si en la app se llama distinto, lo dice la guía)
+  const { data: mapa } = await admin.from("ajustes").select("valor").eq("clave", "mapa_obras").maybeSingle();
+  let obraClickUp = obra.nombre;
+  try {
+    obraClickUp = (JSON.parse(mapa?.valor ?? "{}") as Record<string, string>)[obra.nombre] ?? obra.nombre;
+  } catch {}
+
   let enviadas = 0;
   let adjuntadas = 0;
   const errores: string[] = [];
@@ -75,7 +82,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
   for (const t of tareas ?? []) {
     try {
       const encargadoClickUpId = perfiles?.find((p) => p.id === t.encargado_id)?.clickup_user_id ?? null;
-      const r = await crearTareaClickUp(obra.clickup_list_id, t, { obra: obra.nombre, encargadoClickUpId, contexto });
+      const r = await crearTareaClickUp(obra.clickup_list_id, t, { obra: obraClickUp, encargadoClickUpId, contexto });
       await admin.from("tareas").update({ clickup_task_id: r.id, clickup_url: r.url }).eq("id", t.id);
       enviadas++;
       avisos.push(...r.avisos.map((a) => `${t.titulo}: ${a}`));
