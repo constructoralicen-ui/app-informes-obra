@@ -159,44 +159,56 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
         </div>
       )}
 
-      {[...grupos.entries()].map(([clave, lista]) => (
-        <section key={clave || "todos"} className="space-y-3">
-          {clave && fechaDeGrupo.has(clave) ? (
-            <Link
-              href={`/obras/${id}/visita/${fechaDeGrupo.get(clave)}`}
-              className="card flex items-center gap-3 border-orange-200 bg-orange-50 hover:border-orange-400"
-            >
-              <span className="text-2xl">📋</span>
-              <div className="flex-1">
-                <p className="font-semibold">Visita del {clave.charAt(0).toLowerCase() + clave.slice(1)}</p>
-                <p className="text-xs text-slate-600">
-                  {lista.length} {lista.length === 1 ? "informe" : "informes"} · {lista.reduce((n, f) => n + f.nTareas, 0)} tareas
-                </p>
-              </div>
-              <span className="text-sm font-medium text-orange-700">Ver informe del día →</span>
-            </Link>
-          ) : clave ? (
-            <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-              {clave}
-              <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600">{lista.length}</span>
-            </h2>
-          ) : null}
-          {lista.map((i) => (
-            <Link key={i.id} href={`/informes/${i.id}`} className={`card flex items-center gap-4 hover:border-orange-300 ${fechaDeGrupo.has(clave) ? "ml-4 py-3 sm:ml-8" : ""}`}>
-              <div className="flex-1">
-                <p className="font-semibold">{i.titulo ?? "Informe sin procesar"}</p>
-                <p className="text-xs text-slate-500">
-                  {new Date(i.created_at).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short", timeZone: ZONA })} ·{" "}
-                  {i.autorNombre} · {i.nTareas} tareas
-                  {i.clickup_task_id && <span className="text-emerald-700"> · ✓ en ClickUp</span>}
-                  {i.estado === "listo" && i.error?.startsWith("ClickUp:") && <span className="text-red-600"> · falta enviar a ClickUp</span>}
-                </p>
-              </div>
-              <EstadoBadge estado={i.estado} />
-            </Link>
-          ))}
-        </section>
-      ))}
+      {[...grupos.entries()].map(([clave, lista], g) => {
+        const items = lista.map((i) => (
+          <Link key={i.id} href={`/informes/${i.id}`} className={`card flex items-center gap-4 hover:border-orange-300 ${fechaDeGrupo.has(clave) ? "ml-4 py-3 sm:ml-8" : ""}`}>
+            <div className="flex-1">
+              <p className="font-semibold">{i.titulo ?? "Informe sin procesar"}</p>
+              <p className="text-xs text-slate-500">
+                {new Date(i.created_at).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short", timeZone: ZONA })} ·{" "}
+                {i.autorNombre} · {i.nTareas} tareas
+                {i.clickup_task_id && <span className="text-emerald-700"> · ✓ en ClickUp</span>}
+                {i.estado === "listo" && i.error?.startsWith("ClickUp:") && <span className="text-red-600"> · falta enviar a ClickUp</span>}
+              </p>
+            </div>
+            <EstadoBadge estado={i.estado} />
+          </Link>
+        ));
+
+        // Visita del día: se contrae y expande tocando el encabezado
+        if (clave && fechaDeGrupo.has(clave)) {
+          const abierta = g === 0 || lista.some((i) => i.estado === "procesando");
+          return (
+            <details key={clave} open={abierta} className="group space-y-3">
+              <summary className="card flex cursor-pointer list-none items-center gap-3 border-orange-200 bg-orange-50 hover:border-orange-400 [&::-webkit-details-marker]:hidden">
+                <span className="text-lg text-orange-700 transition-transform group-open:rotate-90">▶</span>
+                <div className="flex-1">
+                  <p className="font-semibold">Visita del {clave.charAt(0).toLowerCase() + clave.slice(1)}</p>
+                  <p className="text-xs text-slate-600">
+                    {lista.length} {lista.length === 1 ? "informe" : "informes"} · {lista.reduce((n, f) => n + f.nTareas, 0)} tareas
+                  </p>
+                </div>
+                <Link href={`/obras/${id}/visita/${fechaDeGrupo.get(clave)}`} className="btn-secondary text-sm">
+                  📋 Informe del día
+                </Link>
+              </summary>
+              {items}
+            </details>
+          );
+        }
+
+        return (
+          <section key={clave || "todos"} className="space-y-3">
+            {clave && (
+              <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
+                {clave}
+                <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600">{lista.length}</span>
+              </h2>
+            )}
+            {items}
+          </section>
+        );
+      })}
     </div>
   );
 }
