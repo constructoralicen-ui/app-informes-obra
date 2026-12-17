@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 
-/** Menú tipo hamburguesa para el celular. Ingreso, Administración y Salir van juntos en "Ajustes". */
+/** Menú tipo hamburguesa para el celular, con todas las opciones. */
 export function MenuMovil({ esAdmin }: { esAdmin: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const cerrar = () => setAbierto(false);
@@ -32,7 +32,6 @@ export function MenuMovil({ esAdmin }: { esAdmin: boolean }) {
           <nav className="fixed inset-x-0 top-14 z-30 space-y-1 border-b border-slate-200 bg-panel p-3 shadow-2xl">
             <Link href="/captura" className={`${item} font-semibold text-orange-600`} onClick={cerrar}>📷 Carga rápida</Link>
             <Link href="/" className={item} onClick={cerrar}>🏗️ Obras</Link>
-            <p className="px-3 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">⚙️ Ajustes</p>
             <Link href="/seguridad" className={item} onClick={cerrar}>🔒 Ingreso con huella o PIN</Link>
             {esAdmin && <Link href="/admin" className={item} onClick={cerrar}>🛠️ Administración</Link>}
             <form action="/logout" method="post">
