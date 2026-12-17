@@ -14,6 +14,7 @@ export interface Obra {
   nombre: string;
   direccion: string | null;
   clickup_list_id: string | null;
+  indicaciones_ia: string | null;
   activa: boolean;
 }
 
