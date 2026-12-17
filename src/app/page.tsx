@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { requerirUsuario } from "@/lib/auth";
-import { InstalarApp } from "@/components/InstalarApp";
 import { CLIENTES, clienteDe } from "@/lib/clientes";
 
 export default async function Inicio() {
@@ -13,7 +12,6 @@ export default async function Inicio() {
 
   return (
     <div className="space-y-6">
-      <InstalarApp />
       <div>
         <h1 className="text-2xl font-bold">Hola, {perfil.nombre ?? perfil.email}</h1>
         <p className="text-slate-500">Elegí una obra para ver o cargar informes.</p>
@@ -40,10 +38,10 @@ export default async function Inicio() {
         if (!lista.length) return null;
         return (
           <details key={cliente} open className="group/cli space-y-2">
-            <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl bg-slate-800 px-4 py-3 text-white [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl bg-navy px-4 py-3 text-white [&::-webkit-details-marker]:hidden">
               <span className="transition-transform group-open/cli:rotate-90">▶</span>
               <span className="flex-1 text-lg font-semibold">{cliente}</span>
-              <span className="text-xs text-slate-300">{lista.length} {lista.length === 1 ? "obra" : "obras"}</span>
+              <span className="text-xs text-white/70">{lista.length} {lista.length === 1 ? "obra" : "obras"}</span>
             </summary>
             {lista.map((o) => {
               const n = (o.informes as unknown as { count: number }[])[0]?.count ?? 0;

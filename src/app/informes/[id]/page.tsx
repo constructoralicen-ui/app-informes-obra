@@ -8,6 +8,7 @@ import { AccionesInforme } from "@/components/AccionesInforme";
 import { TareasEditor } from "@/components/TareasEditor";
 import { parsearOpciones } from "@/lib/guia";
 import { EliminarInforme } from "@/components/EliminarInforme";
+import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
 const SEVERIDAD: Record<string, string> = {
   info: "border-sky-200 bg-sky-50",
@@ -28,6 +29,9 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
   const obra = informe.obras as { id: string; nombre: string; direccion: string | null; clickup_list_id: string | null };
   const autor = informe.profiles as { nombre: string | null; email: string };
   const c = informe.contenido as ContenidoInforme | null;
+  const tipo = tipoDe(informe.tipo);
+  const T = TIPOS[tipo];
+  const semanal = tipo === "semanal";
 
   const [{ data: archivos }, { data: tareas }, { data: perfiles }, { data: puede }, { data: ajustesGuia }] = await Promise.all([
     supabase.from("archivos").select("*").eq("informe_id", id).order("created_at"),
@@ -57,15 +61,15 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
         <Link href={`/obras/${obra.id}`} className="text-sm text-slate-500 hover:underline">← {obra.nombre}</Link>
       </div>
 
-      <header className="card bg-gradient-to-br from-slate-900 to-slate-700 text-white">
+      <header className={`card bg-gradient-to-br text-white ${T.header}`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs uppercase tracking-widest text-orange-300">Informe de obra</p>
+            <p className={`text-xs uppercase tracking-widest ${semanal ? "text-teal-300" : "text-orange-300"}`}>{T.nombre}</p>
             <h1 className="mt-1 text-2xl font-bold">{informe.titulo ?? c?.titulo ?? "Informe sin procesar"}</h1>
-            <p className="mt-1 text-sm text-slate-300">
+            <p className="mt-1 text-sm text-white/70">
               {obra.nombre}{obra.direccion ? ` · ${obra.direccion}` : ""}
             </p>
-            <p className="text-sm text-slate-300">
+            <p className="text-sm text-white/70">
               {new Date(informe.created_at).toLocaleString("es-AR", { dateStyle: "long", timeStyle: "short" })} ·{" "}
               {autor?.nombre ?? autor?.email}
             </p>
@@ -79,6 +83,7 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
         estado={informe.estado}
         puedeEditar={!!puede}
         tieneLista={!!obra.clickup_list_id}
+        semanal={semanal}
         pendientes={(tareas ?? []).filter((t) => t.incluir && !t.clickup_task_id).length}
         clickupUrl={informe.clickup_url ?? null}
         eliminar={
@@ -157,7 +162,7 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
       )}
 
       <section className="card space-y-3">
-        <h2 className="text-lg font-semibold">Tareas a ejecutar</h2>
+        <h2 className="text-lg font-semibold">{semanal ? "Trabajos realizados" : "Tareas a ejecutar"}</h2>
         <TareasEditor
           informeId={id}
           obraId={obra.id}
@@ -170,6 +175,7 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
           fotos={fotos}
           titulo={informe.titulo ?? c?.titulo ?? ""}
           enClickUp={!!informe.clickup_task_id}
+          semanal={semanal}
         />
       </section>
 

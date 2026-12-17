@@ -75,6 +75,13 @@ Reglas para las tareas:
 - No inventes datos que no estén en los audios, las notas o las fotos.
 - En "observaciones_fotos" referenciá cada foto por su número (empezando en 1).`;
 
+const PARTE_SEMANAL = `ESTO ES UN PARTE SEMANAL: un registro de trabajos YA REALIZADOS en la semana, no de tareas pendientes.
+- El informe resume lo que se hizo en la semana (avance, trabajos terminados, observaciones).
+- En "tareas" listá cada TRABAJO REALIZADO, con el título en pasado ("Se colocaron 12 m2 de cerámica en baño PB").
+- Completá rubro, subobra, ubicación, cantidad y unidad cuando se sepan. Prioridad "normal" y fecha_limite vacía.
+- "proximos_pasos" solo si se mencionan.
+Generá el parte semanal y el listado de trabajos realizados.`;
+
 export type OpcionesIA = Record<"rubros" | "proveedores" | "encargados" | "unidades" | "subobras", string[]>;
 
 function listaOpciones(o: OpcionesIA | null | undefined) {
@@ -99,6 +106,7 @@ export async function generarInforme(params: {
   usuarios: string[];
   opciones?: OpcionesIA | null;
   indicaciones?: string | null;
+  semanal?: boolean;
 }): Promise<Resultado> {
   const client = new Anthropic({ maxRetries: 8 }); // usa ANTHROPIC_API_KEY; reintenta si hay muchos informes a la vez
   const hoy = new Date().toISOString().slice(0, 10);
@@ -121,7 +129,7 @@ export async function generarInforme(params: {
       params.transcripciones.length
         ? params.transcripciones.map((t, i) => `Audio ${i + 1}:\n${t}`).join("\n\n")
         : "No hay audios.",
-      "Generá el informe y el listado de tareas.",
+      params.semanal ? PARTE_SEMANAL : "Generá el informe y el listado de tareas.",
     ]
       .filter(Boolean)
       .join("\n\n"),

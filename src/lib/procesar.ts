@@ -16,7 +16,9 @@ export async function procesarYEnviar(id: string, origen: string) {
   const r = await procesarInforme(id);
   if (!r.ok) return { procesado: r, clickup: null };
   const admin = createAdminClient();
-  const { data } = await admin.from("informes").select("obras(clickup_list_id)").eq("id", id).single();
+  const { data } = await admin.from("informes").select("tipo, obras(clickup_list_id)").eq("id", id).single();
+  // El parte semanal no va a ClickUp: solo se usa el PDF
+  if (data?.tipo === "semanal") return { procesado: r, clickup: null };
   const lista = (data?.obras as unknown as { clickup_list_id: string | null } | null)?.clickup_list_id;
   if (!lista || !process.env.CLICKUP_API_TOKEN || !r.tareas) return { procesado: r, clickup: null };
   let ck: ResultadoClickUp;
@@ -35,7 +37,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
   const admin = createAdminClient();
   const { data: informe } = await admin
     .from("informes")
-    .select("id, obra_id, notas, autor_id, obras(nombre, clickup_list_id, indicaciones_ia)")
+    .select("id, obra_id, notas, autor_id, tipo, obras(nombre, clickup_list_id, indicaciones_ia)")
     .eq("id", id)
     .single();
   if (!informe) return { ok: false, error: "Informe no encontrado" };
@@ -137,6 +139,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
       fotos,
       usuarios: (perfiles ?? []).map((p) => p.nombre).filter(Boolean) as string[],
       opciones,
+      semanal: informe.tipo === "semanal",
       indicaciones: [ajuste("indicaciones_ia"), ajuste("indicaciones_guia"), obraInfo?.indicaciones_ia].filter(Boolean).join("\n\n"),
     });
 
@@ -204,10 +207,11 @@ export async function enviarAClickUp(id: string, origen: string): Promise<Result
   const admin = createAdminClient();
   const { data: informe } = await admin
     .from("informes")
-    .select("id, obra_id, titulo, contenido, created_at, clickup_task_id, clickup_url, obras(nombre, clickup_list_id)")
+    .select("id, obra_id, titulo, tipo, contenido, created_at, clickup_task_id, clickup_url, obras(nombre, clickup_list_id)")
     .eq("id", id)
     .single();
   if (!informe) return { status: 404, error: "Informe no encontrado" };
+  if (informe.tipo === "semanal") return { status: 400, error: "Los partes semanales no se envían a ClickUp." };
 
   const obra = informe.obras as unknown as { nombre: string; clickup_list_id: string | null };
   if (!obra?.clickup_list_id) {

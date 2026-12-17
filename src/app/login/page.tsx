@@ -45,8 +45,9 @@ export default function LoginPage() {
   return (
     <div className="mx-auto mt-16 max-w-sm">
       <div className="mb-6 text-center">
-        <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-xl bg-orange-600 text-lg font-bold text-white">IO</div>
-        <h1 className="text-2xl font-bold">Informes de obra</h1>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo-licen.svg" alt="Licen" className="mx-auto mb-4 h-12 w-auto" />
+        <h1 className="sr-only">Licen</h1>
         <p className="text-sm text-slate-500">Ingresá con tu usuario</p>
       </div>
       <form onSubmit={enviar} className="card space-y-4">

@@ -278,3 +278,9 @@ create policy "editar informes" on public.informes for update to authenticated
   using (public.puede_editar(obra_id))
   with check (public.puede_editar(obra_id));
 
+
+-- 007: tipo de informe (Informe de visita / Parte semanal)
+alter table public.informes add column if not exists tipo text not null default 'visita';
+alter table public.informes drop constraint if exists informes_tipo_check;
+alter table public.informes add constraint informes_tipo_check check (tipo in ('visita', 'semanal'));
+create index if not exists informes_obra_tipo_idx on public.informes(obra_id, tipo, created_at desc);
