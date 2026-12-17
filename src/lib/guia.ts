@@ -22,12 +22,15 @@ export async function leerGuia(datos: ArrayBuffer) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(datos as unknown as Parameters<typeof wb.xlsx.load>[0]);
 
-  const texto = (v: ExcelJS.CellValue): string => {
+  const texto = (v: unknown): string => {
     if (v == null) return "";
     if (typeof v === "object") {
-      if ("richText" in v) return v.richText.map((t) => t.text).join("").trim();
-      if ("text" in v) return String(v.text).trim();
-      if ("result" in v) return String(v.result ?? "").trim();
+      const o = v as Record<string, unknown>;
+      if (Array.isArray(o.richText)) return (o.richText as { text: string }[]).map((t) => t.text).join("").trim();
+      // Mails que Excel convierte en vínculo: { text, hyperlink }; el texto a veces viene con formato
+      if ("text" in o) return texto(o.text) || String(o.hyperlink ?? "").replace(/^mailto:/i, "").trim();
+      if ("result" in o) return texto(o.result);
+      if (v instanceof Date) return v.toISOString().slice(0, 10);
     }
     return String(v).trim();
   };
@@ -137,7 +140,7 @@ export async function leerGuia(datos: ArrayBuffer) {
     encargados: filas("Encargados")
       .filter((e) => e["Encargado en ClickUp"])
       .map((e) => {
-        const clave = Object.keys(e).find((k) => /mail/i.test(k));
+        const clave = Object.keys(e).find((k) => /mail|correo/i.test(k));
         const mail = clave ? e[clave].trim().toLowerCase() : "";
         return { nombre: e["Encargado en ClickUp"], mail: /@/.test(mail) ? mail : null };
       }),
@@ -147,11 +150,12 @@ export async function leerGuia(datos: ArrayBuffer) {
   const usuarios = filas("Encargados")
     .map((e) => {
       const k = (re: RegExp) => Object.keys(e).find((x) => re.test(x));
-      const mail = (e[k(/mail/i) ?? ""] ?? "").trim().toLowerCase();
-      const clave = (e[k(/contrase|clave|password/i) ?? ""] ?? "").trim();
+      const mail = (e[k(/mail|correo/i) ?? ""] ?? "").replace(/^mailto:/i, "").trim().toLowerCase();
+      const clave = (e[k(/contrase|clave|password|pass/i) ?? ""] ?? "").trim();
       return { nombre: e["Encargado en ClickUp"], mail, clave };
     })
     .filter((u) => u.nombre && /@/.test(u.mail) && u.clave);
+  const columnasEncargados = Object.keys(filas("Encargados")[0] ?? {});
 
-  return { texto: lineas.join("\n").trim(), mapaObras, listas, opciones, usuarios, completados: lineas.filter((l) => l.startsWith("- ")).length };
+  return { texto: lineas.join("\n").trim(), mapaObras, listas, opciones, usuarios, columnasEncargados, completados: lineas.filter((l) => l.startsWith("- ")).length };
 }

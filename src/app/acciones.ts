@@ -101,6 +101,11 @@ export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Pr
       mensaje:
         (creados.length ? `Usuarios creados: ${creados.join(", ")}. ` : "") +
         (fallidos.length ? `No se pudieron crear: ${fallidos.join("; ")}. ` : "") +
+        (!creados.length && !fallidos.length
+          ? guia.usuarios.length
+            ? `Los ${guia.usuarios.length} encargados con mail y contraseña ya tenían usuario. `
+            : `No se crearon usuarios: no encontré encargados con mail y contraseña (columnas leídas en la hoja Encargados: ${guia.columnasEncargados.join(", ") || "ninguna"}). `
+          : "") +
         `Guía importada: ${guia.completados} indicaciones.` +
         ` Listas desplegables: ${guia.opciones.subobras.length} subobras, ${guia.opciones.rubros.length} rubros, ${guia.opciones.unidades.length} unidades, ${guia.opciones.encargados.length} encargados` +
         ` (${guia.opciones.encargados.filter((e) => e.mail).length} con mail).` +
