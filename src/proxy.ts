@@ -24,9 +24,9 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims verifica la sesión sin ir al servidor cuando puede (más rápido) y la renueva si venció
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub;
 
   const publica = request.nextUrl.pathname.startsWith("/login");
   if (!user && !publica && !request.nextUrl.pathname.startsWith("/api")) {

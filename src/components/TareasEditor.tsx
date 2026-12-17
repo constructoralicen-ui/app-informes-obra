@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { agregarTarea, borrarTarea, guardarCambios } from "@/app/acciones";
 import { PRIORIDADES, type Prioridad, type Tarea } from "@/lib/tipos";
+import type { OpcionesGuia } from "@/lib/guia";
 
 const COLOR_PRIORIDAD: Record<Prioridad, string> = {
   urgente: "bg-red-600 text-white",
@@ -20,13 +21,35 @@ export function TareasEditor(props: {
   obraId: string;
   obraNombre: string;
   tareasIniciales: Tarea[];
-  perfiles: { id: string; nombre: string }[];
+  perfiles: { id: string; nombre: string; email: string }[];
+  opciones: OpcionesGuia;
+  obraClickUp: string;
   puedeEditar: boolean;
   fotos: string[];
   titulo: string;
   enClickUp: boolean;
 }) {
   const [tareas, setTareas] = useState(props.tareasIniciales);
+  // Listas desplegables (de la guía Excel). Subobras: solo las de esta obra, si la guía lo indica.
+  const subobras = [
+    ...new Set(
+      props.opciones.subobras
+        .filter((s) => !s.obra || s.obra === props.obraClickUp || s.obra === props.obraNombre)
+        .map((s) => s.nombre),
+    ),
+  ];
+  const encargados = props.opciones.encargados.length
+    ? props.opciones.encargados.map((e) => e.nombre)
+    : props.perfiles.map((p) => p.nombre);
+  /** Usuario de la app que corresponde a un encargado (por mail de la guía o por nombre). */
+  function usuarioDe(nombre: string | null) {
+    if (!nombre) return null;
+    const mail = props.opciones.encargados.find((e) => e.nombre === nombre)?.mail;
+    const p = props.perfiles.find(
+      (x) => (mail && x.email.toLowerCase() === mail) || x.nombre.toLowerCase() === nombre.toLowerCase(),
+    );
+    return p?.id ?? null;
+  }
   const [titulo, setTitulo] = useState(props.titulo);
   const [tituloSucio, setTituloSucio] = useState(false);
   const [sucias, setSucias] = useState<Record<string, Partial<Tarea>>>({});
@@ -113,7 +136,7 @@ export function TareasEditor(props: {
         <tbody>
           {tareas.filter((t) => t.incluir).map((t) => (
             <tr key={t.id} className="border-b align-top">
-              <td className="py-1 pr-2"><b>{t.titulo}</b><br />{t.descripcion}</td>
+              <td className="py-1 pr-2"><b>{t.titulo}</b></td>
               <td className="pr-2">{props.obraNombre}</td>
               <td className="pr-2">{t.subobra}</td>
               <td className="pr-2">{t.ubicacion}</td>
@@ -153,51 +176,38 @@ export function TareasEditor(props: {
                   {t.prioridad}
                 </span>
               </div>
-              <textarea
-                className="input mt-2 min-h-16"
-                placeholder="Descripción"
-                value={t.descripcion ?? ""}
-                disabled={bloqueada}
-                onChange={(e) => cambiar(t.id, { descripcion: e.target.value })}
-              />
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <Campo label="Rubro">
-                  <input className="input" value={t.rubro ?? ""} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { rubro: e.target.value })} />
-                </Campo>
-                <Campo label="Proveedor">
-                  <input className="input" value={t.proveedor ?? ""} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { proveedor: e.target.value })} />
-                </Campo>
                 <Campo label="SubObra">
-                  <input className="input" value={t.subobra ?? ""} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { subobra: e.target.value })} />
+                  <Desplegable valor={t.subobra} opciones={subobras} disabled={bloqueada}
+                    onChange={(v) => cambiar(t.id, { subobra: v })} />
+                </Campo>
+                <Campo label="Rubro">
+                  <Desplegable valor={t.rubro} opciones={props.opciones.rubros} disabled={bloqueada}
+                    onChange={(v) => cambiar(t.id, { rubro: v })} />
                 </Campo>
                 <Campo label="Ubicación">
                   <input className="input" value={t.ubicacion ?? ""} disabled={bloqueada}
                     onChange={(e) => cambiar(t.id, { ubicacion: e.target.value })} />
+                </Campo>
+                <Campo label="Proveedor">
+                  <input className="input" value={t.proveedor ?? ""} disabled={bloqueada}
+                    onChange={(e) => cambiar(t.id, { proveedor: e.target.value })} />
                 </Campo>
                 <Campo label="Cantidad">
                   <input type="number" step="any" className="input" value={t.cantidad ?? ""} disabled={bloqueada}
                     onChange={(e) => cambiar(t.id, { cantidad: e.target.value === "" ? null : Number(e.target.value) })} />
                 </Campo>
                 <Campo label="Unidad">
-                  <input className="input" value={t.unidad ?? ""} disabled={bloqueada} placeholder="m2, ml, u..."
-                    onChange={(e) => cambiar(t.id, { unidad: e.target.value })} />
+                  <Desplegable valor={t.unidad} opciones={props.opciones.unidades} disabled={bloqueada}
+                    onChange={(v) => cambiar(t.id, { unidad: v })} />
                 </Campo>
                 <Campo label="Encargado">
-                  <select
-                    className="input"
+                  <Desplegable
+                    valor={t.encargado}
+                    opciones={encargados}
                     disabled={bloqueada}
-                    value={t.encargado_id ?? ""}
-                    onChange={(e) => {
-                      const p = props.perfiles.find((x) => x.id === e.target.value);
-                      cambiar(t.id, { encargado_id: p?.id ?? null, encargado: p?.nombre ?? t.encargado });
-                    }}
-                  >
-                    <option value="">{t.encargado && !t.encargado_id ? `${t.encargado} (sin usuario)` : "Sin asignar"}</option>
-                    {props.perfiles.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                  </select>
+                    onChange={(v) => cambiar(t.id, { encargado: v, encargado_id: usuarioDe(v) })}
+                  />
                 </Campo>
                 <Campo label="Prioridad">
                   <select className="input capitalize" value={t.prioridad} disabled={bloqueada}
@@ -278,6 +288,19 @@ export function TareasEditor(props: {
         </div>
       )}
     </div>
+  );
+}
+
+/** Lista desplegable con las opciones de la guía. Si el valor actual no está en la lista, se muestra igual. */
+function Desplegable(p: { valor: string | null; opciones: string[]; disabled: boolean; onChange: (v: string | null) => void }) {
+  const lista = p.valor && !p.opciones.includes(p.valor) ? [p.valor, ...p.opciones] : p.opciones;
+  return (
+    <select className="input" value={p.valor ?? ""} disabled={p.disabled} onChange={(e) => p.onChange(e.target.value || null)}>
+      <option value="">—</option>
+      {lista.map((o) => (
+        <option key={o} value={o}>{o}</option>
+      ))}
+    </select>
   );
 }
 

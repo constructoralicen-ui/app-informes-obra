@@ -10,6 +10,8 @@ export function ImportarGuia({ ultima }: { ultima: string | null }) {
       <h3 className="font-semibold">Importar guía de lenguaje de obra (Excel)</h3>
       <p className="text-sm text-slate-600">
         Subí la planilla guía completada. Reemplaza la guía anterior; tus indicaciones escritas a mano no se tocan.
+        De acá salen también las listas desplegables de las tareas (SubObra, Rubro, Unidad, Encargado). En la hoja
+        Encargados, una columna &quot;Mail&quot; con el mail de cada usuario hace que sus informes queden a su nombre.
         {ultima && ` Última importación: ${new Date(ultima).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short" })}.`}
       </p>
       <input type="file" name="archivo" accept=".xlsx" className="input" />

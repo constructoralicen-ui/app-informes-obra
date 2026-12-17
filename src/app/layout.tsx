@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { sesionActual } from "@/lib/auth";
 import { RegistrarSW } from "@/components/RegistrarSW";
 import "./globals.css";
 
@@ -19,15 +19,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#ea580c" };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  let esAdmin = false;
-  if (user) {
-    const { data } = await supabase.from("profiles").select("rol").eq("id", user.id).single();
-    esAdmin = data?.rol === "admin";
-  }
+  const { user, perfil } = await sesionActual();
+  const esAdmin = perfil?.rol === "admin";
 
   return (
     <html lang="es" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>

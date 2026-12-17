@@ -2,6 +2,8 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { generarInforme, transcribirAudio } from "@/lib/ia";
 import { adjuntarArchivo, contextoLista, crearTareaClickUp, crearTareaInforme, opcionesParaIA } from "@/lib/clickup";
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
+import { parsearOpciones } from "@/lib/guia";
+import type { OpcionesIA } from "@/lib/ia";
 
 const IMAGEN_OK = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 type MimeImagen = (typeof IMAGEN_OK)[number];
@@ -33,7 +35,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
   const admin = createAdminClient();
   const { data: informe } = await admin
     .from("informes")
-    .select("id, obra_id, notas, obras(nombre, clickup_list_id, indicaciones_ia)")
+    .select("id, obra_id, notas, autor_id, obras(nombre, clickup_list_id, indicaciones_ia)")
     .eq("id", id)
     .single();
   if (!informe) return { ok: false, error: "Informe no encontrado" };
@@ -83,11 +85,11 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
       }
     }
 
-    const { data: perfiles } = await admin.from("profiles").select("id, nombre");
+    const { data: perfiles } = await admin.from("profiles").select("id, nombre, email");
     const { data: ajustes } = await admin
       .from("ajustes")
       .select("clave, valor")
-      .in("clave", ["indicaciones_ia", "indicaciones_guia"]);
+      .in("clave", ["indicaciones_ia", "indicaciones_guia", "opciones_guia", "mapa_obras"]);
     const ajuste = (k: string) => ajustes?.find((a) => a.clave === k)?.valor;
     const obraInfo = informe.obras as unknown as {
       nombre: string;
@@ -97,10 +99,36 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
     const obraNombre = obraInfo?.nombre ?? "";
 
     // Opciones reales de los campos de ClickUp de esta obra (rubros, proveedores, encargados)
-    const opciones =
+    const deClickUp =
       obraInfo?.clickup_list_id && process.env.CLICKUP_API_TOKEN
         ? await opcionesParaIA(obraInfo.clickup_list_id).catch(() => null)
         : null;
+    // Si no hay lista de ClickUp, se usan las opciones de la guía Excel
+    const guia = parsearOpciones(ajuste("opciones_guia"));
+    let obraClickUp = obraNombre;
+    try {
+      obraClickUp = (JSON.parse(ajuste("mapa_obras") ?? "{}") as Record<string, string>)[obraNombre] ?? obraNombre;
+    } catch {}
+    const deGuia: OpcionesIA = {
+      subobras: guia.subobras.filter((s) => !s.obra || s.obra === obraClickUp || s.obra === obraNombre).map((s) => s.nombre),
+      rubros: guia.rubros,
+      unidades: guia.unidades,
+      encargados: guia.encargados.map((e) => e.nombre),
+      proveedores: [],
+    };
+    const opciones: OpcionesIA = deClickUp
+      ? {
+          subobras: deClickUp.subobras.length ? deClickUp.subobras : deGuia.subobras,
+          rubros: deClickUp.rubros.length ? deClickUp.rubros : deGuia.rubros,
+          unidades: deClickUp.unidades.length ? deClickUp.unidades : deGuia.unidades,
+          encargados: deClickUp.encargados.length ? deClickUp.encargados : deGuia.encargados,
+          proveedores: deClickUp.proveedores,
+        }
+      : deGuia;
+
+    // Encargado de quien cargó el informe (por su mail, según la guía)
+    const mailAutor = perfiles?.find((p) => p.id === informe.autor_id)?.email?.toLowerCase();
+    const encargadoAutor = mailAutor ? guia.encargados.find((e) => e.mail === mailAutor)?.nombre ?? null : null;
 
     const resultado = await generarInforme({
       obra: obraNombre,
@@ -116,18 +144,19 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
     await admin.from("tareas").delete().eq("informe_id", id).is("clickup_task_id", null);
     const hoy = new Date().toISOString().slice(0, 10);
     const filas = resultado.tareas.map((t) => {
+      const encargado = t.encargado || encargadoAutor || "";
       const match = (perfiles ?? []).find(
-        (p) => p.nombre && t.encargado && p.nombre.toLowerCase() === t.encargado.toLowerCase(),
+        (p) => p.nombre && encargado && p.nombre.toLowerCase() === encargado.toLowerCase(),
       );
       return {
         informe_id: id,
         obra_id: informe.obra_id,
         titulo: t.titulo,
-        descripcion: t.descripcion,
+        descripcion: null,
         rubro: t.rubro || null,
         proveedor: t.proveedor || null,
-        encargado: t.encargado || null,
-        encargado_id: match?.id ?? null,
+        encargado: encargado || null,
+        encargado_id: match?.id ?? (encargadoAutor && encargado === encargadoAutor ? informe.autor_id : null),
         prioridad: t.prioridad,
         fecha_creacion: hoy,
         fecha_limite: /^\d{4}-\d{2}-\d{2}$/.test(t.fecha_limite) ? t.fecha_limite : null,
@@ -238,7 +267,7 @@ export async function enviarAClickUp(id: string, origen: string): Promise<Result
       const p = await crearTareaInforme(
         obra.clickup_list_id,
         {
-          titulo: informe.titulo ?? contenido?.titulo ?? `Informe ${fecha}`,
+          titulo: `Tareas según visita de obra fecha: ${fecha.split("-").reverse().join("/")}`,
           descripcion: [contenido?.resumen ?? "", "", `Informe completo: ${enlace}`].join("\n").trim(),
           obra: obraClickUp,
           subobra: subobras.length === 1 ? (subobras[0] as string) : null,
