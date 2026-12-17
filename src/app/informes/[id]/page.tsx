@@ -6,6 +6,8 @@ import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { AccionesInforme } from "@/components/AccionesInforme";
 import { TareasEditor } from "@/components/TareasEditor";
+import { parsearOpciones } from "@/lib/guia";
+import { EliminarInforme } from "@/components/EliminarInforme";
 
 const SEVERIDAD: Record<string, string> = {
   info: "border-sky-200 bg-sky-50",
@@ -15,7 +17,7 @@ const SEVERIDAD: Record<string, string> = {
 
 export default async function InformePage({ params }: PageProps<"/informes/[id]">) {
   const { id } = await params;
-  const { supabase } = await requerirUsuario();
+  const { supabase, user, perfil } = await requerirUsuario();
   const { data: informe } = await supabase
     .from("informes")
     .select("*, obras(id, nombre, direccion, clickup_list_id), profiles(nombre, email)")
@@ -27,12 +29,20 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
   const autor = informe.profiles as { nombre: string | null; email: string };
   const c = informe.contenido as ContenidoInforme | null;
 
-  const [{ data: archivos }, { data: tareas }, { data: perfiles }, { data: puede }] = await Promise.all([
+  const [{ data: archivos }, { data: tareas }, { data: perfiles }, { data: puede }, { data: ajustesGuia }] = await Promise.all([
     supabase.from("archivos").select("*").eq("informe_id", id).order("created_at"),
     supabase.from("tareas").select("*").eq("informe_id", id).order("created_at").returns<Tarea[]>(),
     supabase.from("profiles").select("id, nombre, email"),
     supabase.rpc("puede_editar", { o: obra.id }),
+    supabase.from("ajustes").select("clave, valor").in("clave", ["opciones_guia", "mapa_obras"]),
   ]);
+  const opcionesGuia = parsearOpciones(ajustesGuia?.find((a) => a.clave === "opciones_guia")?.valor);
+  let obraClickUp = obra.nombre;
+  try {
+    obraClickUp =
+      (JSON.parse(ajustesGuia?.find((a) => a.clave === "mapa_obras")?.valor ?? "{}") as Record<string, string>)[obra.nombre] ??
+      obra.nombre;
+  } catch {}
 
   const fotosArch = (archivos ?? []).filter((a) => a.tipo === "foto");
   const { data: firmadas } = fotosArch.length
@@ -71,6 +81,11 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
         tieneLista={!!obra.clickup_list_id}
         pendientes={(tareas ?? []).filter((t) => t.incluir && !t.clickup_task_id).length}
         clickupUrl={informe.clickup_url ?? null}
+        eliminar={
+          perfil.rol === "admin" || informe.autor_id === user.id ? (
+            <EliminarInforme id={id} obraId={obra.id} volver enClickUp={!!informe.clickup_task_id} />
+          ) : null
+        }
       />
 
       {informe.estado === "error" && (
@@ -148,7 +163,9 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
           obraId={obra.id}
           obraNombre={obra.nombre}
           tareasIniciales={tareas ?? []}
-          perfiles={(perfiles ?? []).map((p) => ({ id: p.id, nombre: p.nombre ?? p.email }))}
+          perfiles={(perfiles ?? []).map((p) => ({ id: p.id, nombre: p.nombre ?? p.email, email: p.email ?? "" }))}
+          opciones={opcionesGuia}
+          obraClickUp={obraClickUp}
           puedeEditar={!!puede}
           fotos={fotos}
           titulo={informe.titulo ?? c?.titulo ?? ""}

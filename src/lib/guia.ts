@@ -1,5 +1,22 @@
 import ExcelJS from "exceljs";
 
+export type OpcionesGuia = {
+  subobras: { nombre: string; obra: string | null }[];
+  rubros: string[];
+  unidades: string[];
+  encargados: { nombre: string; mail: string | null }[];
+};
+
+export const OPCIONES_VACIAS: OpcionesGuia = { subobras: [], rubros: [], unidades: [], encargados: [] };
+
+export function parsearOpciones(valor: string | null | undefined): OpcionesGuia {
+  try {
+    return { ...OPCIONES_VACIAS, ...(JSON.parse(valor ?? "{}") as Partial<OpcionesGuia>) };
+  } catch {
+    return OPCIONES_VACIAS;
+  }
+}
+
 /** Lee la guía de lenguaje de obra (Excel) y arma las indicaciones para la IA. */
 export async function leerGuia(datos: ArrayBuffer) {
   const wb = new ExcelJS.Workbook();
@@ -109,5 +126,22 @@ export async function leerGuia(datos: ArrayBuffer) {
       .map((u) => `"${u["Unidad en ClickUp"]}": ${u["Cómo se dice en obra"]}`),
   );
 
-  return { texto: lineas.join("\n").trim(), mapaObras, listas, completados: lineas.filter((l) => l.startsWith("- ")).length };
+  // Opciones para las listas desplegables de la app
+  const unicos = (l: string[]) => [...new Set(l.map((x) => x.trim()).filter(Boolean))];
+  const opciones: OpcionesGuia = {
+    subobras: filas("SubObras")
+      .filter((s) => s["SubObra en ClickUp"])
+      .map((s) => ({ nombre: s["SubObra en ClickUp"], obra: s["Obra a la que pertenece"] || null })),
+    rubros: unicos(filas("Rubros").map((r) => r["Rubro en ClickUp"])),
+    unidades: unicos(filas("Unidades").map((u) => u["Unidad en ClickUp"])),
+    encargados: filas("Encargados")
+      .filter((e) => e["Encargado en ClickUp"])
+      .map((e) => {
+        const clave = Object.keys(e).find((k) => /mail/i.test(k));
+        const mail = clave ? e[clave].trim().toLowerCase() : "";
+        return { nombre: e["Encargado en ClickUp"], mail: /@/.test(mail) ? mail : null };
+      }),
+  };
+
+  return { texto: lineas.join("\n").trim(), mapaObras, listas, opciones, completados: lineas.filter((l) => l.startsWith("- ")).length };
 }

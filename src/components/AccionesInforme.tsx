@@ -10,6 +10,7 @@ export function AccionesInforme(props: {
   tieneLista: boolean;
   pendientes: number;
   clickupUrl: string | null;
+  eliminar?: React.ReactNode;
 }) {
   const router = useRouter();
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export function AccionesInforme(props: {
             {ocupado === "procesar" ? "Procesando (puede tardar)..." : props.estado === "listo" ? "Regenerar con IA" : "Procesar con IA"}
           </button>
         )}
+        {props.eliminar}
       </div>
       {!props.tieneLista && props.puedeEditar && (
         <p className="text-xs text-slate-500">Para enviar a ClickUp, el administrador tiene que cargar el ID de lista de esta obra.</p>

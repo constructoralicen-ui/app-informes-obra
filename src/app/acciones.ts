@@ -52,6 +52,7 @@ export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Pr
     const { error } = await supabase.from("ajustes").upsert([
       { clave: "indicaciones_guia", valor: guia.texto || null },
       { clave: "mapa_obras", valor: JSON.stringify(guia.mapaObras) },
+      { clave: "opciones_guia", valor: JSON.stringify(guia.opciones) },
       { clave: "guia_importada", valor: new Date().toISOString() },
     ]);
     if (error) throw new Error(error.message);
@@ -74,6 +75,8 @@ export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Pr
       ok: true,
       mensaje:
         `Guía importada: ${guia.completados} indicaciones.` +
+        ` Listas desplegables: ${guia.opciones.subobras.length} subobras, ${guia.opciones.rubros.length} rubros, ${guia.opciones.unidades.length} unidades, ${guia.opciones.encargados.length} encargados` +
+        ` (${guia.opciones.encargados.filter((e) => e.mail).length} con mail).` +
         (asociadas ? ` Listas de ClickUp asociadas a ${asociadas} obras.` : "") +
         (sinObra.length ? ` Estas obras no existen en la app con ese nombre: ${sinObra.join(", ")}.` : ""),
     };
@@ -242,10 +245,15 @@ export async function borrarTarea(id: string) {
   await supabase.from("tareas").delete().eq("id", id).is("clickup_task_id", null);
 }
 
-export async function borrarInforme(id: string, obraId: string) {
+export async function borrarInforme(id: string, obraId: string): Promise<{ ok: boolean; mensaje: string }> {
   const { supabase } = await requerirUsuario();
   const { data: archivos } = await supabase.from("archivos").select("storage_path").eq("informe_id", id);
-  if (archivos?.length) await supabase.storage.from("evidencias").remove(archivos.map((a) => a.storage_path));
-  await supabase.from("informes").delete().eq("id", id);
+  // RLS: solo el admin o quien lo cargó pueden borrarlo
+  const { data: borrados, error } = await supabase.from("informes").delete().eq("id", id).select("id");
+  if (error) return { ok: false, mensaje: `No se pudo eliminar: ${error.message}` };
+  if (!borrados?.length) return { ok: false, mensaje: "Solo el administrador o quien cargó el informe lo puede eliminar." };
+  if (archivos?.length) await createAdminClient().storage.from("evidencias").remove(archivos.map((a) => a.storage_path));
   revalidatePath(`/obras/${obraId}`);
+  revalidatePath("/");
+  return { ok: true, mensaje: "Eliminado" };
 }

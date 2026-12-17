@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requerirUsuario } from "@/lib/auth";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
+import { EliminarInforme } from "@/components/EliminarInforme";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -10,15 +11,16 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 
 export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
   const { id } = await params;
-  const { supabase } = await requerirUsuario();
-  const { data: obra } = await supabase.from("obras").select("*").eq("id", id).single();
+  const { supabase, user, perfil } = await requerirUsuario();
+  const [{ data: obra }, { data: informes }] = await Promise.all([
+    supabase.from("obras").select("*").eq("id", id).single(),
+    supabase
+      .from("informes")
+      .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, profiles(nombre, email), tareas(count)")
+      .eq("obra_id", id)
+      .order("created_at", { ascending: false }),
+  ]);
   if (!obra) notFound();
-
-  const { data: informes } = await supabase
-    .from("informes")
-    .select("id, titulo, estado, error, clickup_task_id, created_at, profiles(nombre, email), tareas(count)")
-    .eq("obra_id", id)
-    .order("created_at", { ascending: false });
 
   const filas = (informes ?? []).map((i) => {
     const autor = i.profiles as unknown as { nombre: string | null; email: string } | null;
@@ -101,7 +103,8 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
                     <Link href={`/obras/${id}/visita/${dia}`} className="btn-secondary text-sm">📋 Informe del día</Link>
                   </summary>
                   {lista.map((i) => (
-                    <Link key={i.id} href={`/informes/${i.id}`} className="card ml-4 flex items-center gap-4 py-3 hover:border-orange-300 sm:ml-8">
+                    <div key={i.id} className="card ml-4 flex items-center gap-2 py-3 hover:border-orange-300 sm:ml-8">
+                    <Link href={`/informes/${i.id}`} className="flex min-w-0 flex-1 items-center gap-4">
                       <div className="flex-1">
                         <p className="font-semibold">{i.titulo ?? "Informe sin procesar"}</p>
                         <p className="text-xs text-slate-500">
@@ -113,6 +116,10 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
                       </div>
                       <EstadoBadge estado={i.estado} />
                     </Link>
+                    {(perfil.rol === "admin" || i.autor_id === user.id) && (
+                      <EliminarInforme id={i.id} obraId={id} chico enClickUp={!!i.clickup_task_id} />
+                    )}
+                    </div>
                   ))}
                 </details>
               );

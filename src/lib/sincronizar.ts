@@ -5,7 +5,6 @@ import {
   adjuntarArchivo,
   contextoLista,
   leerTareaClickUp,
-  renombrarTareaClickUp,
   type WebhookGuardado,
 } from "@/lib/clickup";
 import type { Tarea } from "@/lib/tipos";
@@ -30,12 +29,6 @@ export async function sincronizarHaciaClickUp(
     .single();
   if (!informe) return { actualizadas: 0, avisos };
   const obra = informe.obras as unknown as { nombre: string; clickup_list_id: string | null };
-
-  if (opciones.tituloCambiado && informe.clickup_task_id && informe.titulo) {
-    await renombrarTareaClickUp(informe.clickup_task_id, informe.titulo).catch((e) =>
-      avisos.push(`Título del informe: ${e instanceof Error ? e.message : "error"}`),
-    );
-  }
 
   const { data: tareas } = await admin
     .from("tareas")
@@ -111,11 +104,9 @@ export async function sincronizarDesdeClickUp(taskId: string, evento: string) {
     return "borrada";
   }
 
+  // La tarea principal se llama "Tareas según visita de obra fecha: ..."; su nombre no cambia el título del informe
+  if (informe) return "informe";
   const remota = await leerTareaClickUp(taskId);
-  if (informe) {
-    await admin.from("informes").update({ titulo: remota.nombre, updated_at: new Date().toISOString() }).eq("id", informe.id);
-    return "informe";
-  }
   const datos = { ...remota.datos };
   // Si el encargado coincide con un usuario de la app, lo vinculamos
   if (datos.encargado !== undefined) {
