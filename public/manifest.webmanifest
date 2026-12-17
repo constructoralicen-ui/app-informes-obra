@@ -4,7 +4,7 @@
   "short_name": "Licen",
   "description": "Cargá fotos y audios de obra y la IA arma el informe y las tareas",
   "lang": "es",
-  "start_url": "/captura",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
