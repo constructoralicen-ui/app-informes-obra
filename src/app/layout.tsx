@@ -43,6 +43,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               <div className="ml-auto flex items-center gap-4">
                 <Link href="/captura" className="font-medium text-orange-600 hover:text-orange-700">📷 Carga rápida</Link>
                 <Link href="/" className="text-slate-600 hover:text-slate-900">Obras</Link>
+                <Link href="/seguridad" className="text-slate-600 hover:text-slate-900" title="Ingreso con huella, Face ID o PIN">🔒<span className="hidden sm:inline"> Ingreso</span></Link>
                 {esAdmin && <Link href="/admin" className="text-slate-600 hover:text-slate-900">Administración</Link>}
                 <form action="/logout" method="post">
                   <button className="text-slate-500 hover:text-slate-900">Salir</button>

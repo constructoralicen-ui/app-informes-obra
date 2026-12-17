@@ -8,23 +8,38 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [clave, setClave] = useState("");
-  const [modo, setModo] = useState<"entrar" | "registro">("entrar");
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+
+  function entrar() {
+    router.replace("/");
+    router.refresh();
+  }
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     setCargando(true);
     setError(null);
-    const supabase = createClient();
-    const { error } =
-      modo === "entrar"
-        ? await supabase.auth.signInWithPassword({ email, password: clave })
-        : await supabase.auth.signUp({ email, password: clave });
+    const { error } = await createClient().auth.signInWithPassword({ email, password: clave });
     setCargando(false);
-    if (error) return setError(error.message);
-    router.replace("/");
-    router.refresh();
+    if (error) return setError(error.message === "Invalid login credentials" ? "Email o contraseña incorrectos" : error.message);
+    entrar();
+  }
+
+  async function conHuella() {
+    setCargando(true);
+    setError(null);
+    const { error } = await createClient().auth.signInWithPasskey();
+    setCargando(false);
+    if (error) {
+      const cancelado = "code" in error && (error.code === "ERROR_CEREMONY_ABORTED" || error.name === "NotAllowedError");
+      return setError(
+        cancelado
+          ? "No se completó el ingreso. Si todavía no lo activaste en este dispositivo, entrá con tu contraseña y activalo en 🔒 Ingreso."
+          : `No se pudo ingresar con huella/Face ID: ${error.message}`,
+      );
+    }
+    entrar();
   }
 
   return (
@@ -45,16 +60,15 @@ export default function LoginPage() {
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button className="btn-primary w-full" disabled={cargando}>
-          {cargando ? "Ingresando..." : modo === "entrar" ? "Ingresar" : "Crear cuenta de administrador"}
-        </button>
-        <button
-          type="button"
-          className="w-full text-xs text-slate-500 underline"
-          onClick={() => setModo(modo === "entrar" ? "registro" : "entrar")}
-        >
-          {modo === "entrar" ? "Primera vez: crear la cuenta del administrador" : "Ya tengo cuenta"}
+          {cargando ? "Ingresando..." : "Ingresar"}
         </button>
       </form>
+      <div className="mt-4 text-center">
+        <button type="button" className="btn-secondary w-full" disabled={cargando} onClick={conHuella}>
+          🔒 Ingresar con huella, Face ID o PIN
+        </button>
+        <p className="mt-2 text-xs text-slate-500">Primero hay que activarlo una vez en cada dispositivo, desde 🔒 Ingreso.</p>
+      </div>
     </div>
   );
 }
