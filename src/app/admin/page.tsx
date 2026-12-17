@@ -1,6 +1,7 @@
 import { requerirAdmin } from "@/lib/auth";
 import { actualizarUsuario, asignarMiembro, crearUsuario, guardarIndicacionesGenerales, guardarObra } from "@/app/acciones";
 import type { Obra, Perfil } from "@/lib/tipos";
+import { ImportarGuia } from "@/components/ImportarGuia";
 
 export default async function AdminPage() {
   const { supabase } = await requerirAdmin();
@@ -10,6 +11,7 @@ export default async function AdminPage() {
     supabase.from("obra_miembros").select("*"),
     supabase.from("ajustes").select("valor").eq("clave", "indicaciones_ia").maybeSingle(),
   ]);
+  const { data: importada } = await supabase.from("ajustes").select("valor").eq("clave", "guia_importada").maybeSingle();
   const permisoDe = (obra: string, user: string) =>
     miembros?.find((m) => m.obra_id === obra && m.user_id === user)?.permiso ?? "ninguno";
 
@@ -32,6 +34,7 @@ export default async function AdminPage() {
           />
           <button className="btn-primary">Guardar indicaciones</button>
         </form>
+        <ImportarGuia ultima={importada?.valor ?? null} />
       </section>
 
       {/* ---------------- Obras ---------------- */}

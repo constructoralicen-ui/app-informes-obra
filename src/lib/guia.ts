@@ -1,0 +1,113 @@
+import ExcelJS from "exceljs";
+
+/** Lee la guía de lenguaje de obra (Excel) y arma las indicaciones para la IA. */
+export async function leerGuia(datos: ArrayBuffer) {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(datos as unknown as Parameters<typeof wb.xlsx.load>[0]);
+
+  const texto = (v: ExcelJS.CellValue): string => {
+    if (v == null) return "";
+    if (typeof v === "object") {
+      if ("richText" in v) return v.richText.map((t) => t.text).join("").trim();
+      if ("text" in v) return String(v.text).trim();
+      if ("result" in v) return String(v.result ?? "").trim();
+    }
+    return String(v).trim();
+  };
+
+  /** Filas de una hoja como objetos, usando la fila de encabezados (la que tiene la primera columna llena). */
+  function filas(nombre: string) {
+    const ws = wb.worksheets.find((w) => w.name.trim().toLowerCase() === nombre.toLowerCase());
+    if (!ws) return [];
+    let encabezado = 0;
+    for (let r = 1; r <= Math.min(10, ws.rowCount); r++) {
+      const v = texto(ws.getRow(r).getCell(1).value).toLowerCase();
+      if (v.includes("en clickup")) {
+        encabezado = r;
+        break;
+      }
+    }
+    if (!encabezado) return [];
+    const cols: string[] = [];
+    ws.getRow(encabezado).eachCell((c, i) => (cols[i] = texto(c.value)));
+    const out: Record<string, string>[] = [];
+    for (let r = encabezado + 1; r <= ws.rowCount; r++) {
+      const row = ws.getRow(r);
+      const o: Record<string, string> = {};
+      cols.forEach((c, i) => c && (o[c] = texto(row.getCell(i).value)));
+      if (Object.values(o)[0]) out.push(o);
+    }
+    return out;
+  }
+
+  const lineas: string[] = [];
+  const seccion = (titulo: string, items: string[]) => {
+    if (items.length) lineas.push(`${titulo}:`, ...items.map((i) => `- ${i}`), "");
+  };
+
+  const mapaObras: Record<string, string> = {};
+  const listas: Record<string, string> = {};
+  const obras = filas("Obras");
+  seccion(
+    "OBRA (cómo se nombra cada obra)",
+    obras
+      .filter((o) => o["Cómo se dice en obra"] || o["Nombre en la app"])
+      .map((o) =>
+        [
+          `"${o["Obra en ClickUp"]}"`,
+          o["Nombre en la app"] && `en la app se llama "${o["Nombre en la app"]}"`,
+          o["Cómo se dice en obra"] && `le dicen: ${o["Cómo se dice en obra"]}`,
+        ]
+          .filter(Boolean)
+          .join("; "),
+      ),
+  );
+  for (const o of obras) {
+    const enApp = o["Nombre en la app"] || o["Obra en ClickUp"];
+    if (o["Nombre en la app"]) mapaObras[o["Nombre en la app"]] = o["Obra en ClickUp"];
+    if (o["ID lista ClickUp"]) listas[enApp] = o["ID lista ClickUp"].replace(/\D/g, "");
+  }
+
+  seccion(
+    "SUBOBRA (sectores; elegí solo subobras de la obra del informe cuando se indica)",
+    filas("SubObras")
+      .filter((s) => s["Cómo se dice en obra"] || s["Obra a la que pertenece"])
+      .map((s) =>
+        [
+          `"${s["SubObra en ClickUp"]}"`,
+          s["Obra a la que pertenece"] && `pertenece a la obra "${s["Obra a la que pertenece"]}"`,
+          s["Cómo se dice en obra"] && `le dicen: ${s["Cómo se dice en obra"]}`,
+        ]
+          .filter(Boolean)
+          .join("; "),
+      ),
+  );
+  seccion(
+    "RUBRO (palabras que indican cada rubro)",
+    filas("Rubros")
+      .filter((r) => r["Cómo se dice en obra"])
+      .map((r) => `"${r["Rubro en ClickUp"]}": ${r["Cómo se dice en obra"]}`),
+  );
+  seccion(
+    "ENCARGADO",
+    filas("Encargados")
+      .filter((e) => e["Cómo lo nombran"] || e["Se ocupa de"])
+      .map((e) =>
+        [
+          `"${e["Encargado en ClickUp"]}"`,
+          e["Cómo lo nombran"] && `lo nombran: ${e["Cómo lo nombran"]}`,
+          e["Se ocupa de"] && `se ocupa de: ${e["Se ocupa de"]}`,
+        ]
+          .filter(Boolean)
+          .join("; "),
+      ),
+  );
+  seccion(
+    "UNIDAD",
+    filas("Unidades")
+      .filter((u) => u["Cómo se dice en obra"])
+      .map((u) => `"${u["Unidad en ClickUp"]}": ${u["Cómo se dice en obra"]}`),
+  );
+
+  return { texto: lineas.join("\n").trim(), mapaObras, listas, completados: lineas.filter((l) => l.startsWith("- ")).length };
+}

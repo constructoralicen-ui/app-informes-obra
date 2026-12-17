@@ -60,11 +60,11 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     }
 
     const { data: perfiles } = await admin.from("profiles").select("id, nombre");
-    const { data: indicacionesGenerales } = await admin
+    const { data: ajustes } = await admin
       .from("ajustes")
-      .select("valor")
-      .eq("clave", "indicaciones_ia")
-      .maybeSingle();
+      .select("clave, valor")
+      .in("clave", ["indicaciones_ia", "indicaciones_guia"]);
+    const ajuste = (k: string) => ajustes?.find((a) => a.clave === k)?.valor;
     const obraInfo = informe.obras as unknown as {
       nombre: string;
       clickup_list_id: string | null;
@@ -85,7 +85,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
       fotos,
       usuarios: (perfiles ?? []).map((p) => p.nombre).filter(Boolean) as string[],
       opciones,
-      indicaciones: [indicacionesGenerales?.valor, obraInfo?.indicaciones_ia].filter(Boolean).join("\n\n"),
+      indicaciones: [ajuste("indicaciones_ia"), ajuste("indicaciones_guia"), obraInfo?.indicaciones_ia].filter(Boolean).join("\n\n"),
     });
 
     // Reemplaza las tareas que todavía no se enviaron a ClickUp
