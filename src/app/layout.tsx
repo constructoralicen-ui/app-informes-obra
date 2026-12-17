@@ -6,6 +6,7 @@ import { sesionActual } from "@/lib/auth";
 import { RegistrarSW } from "@/components/RegistrarSW";
 import { InstalarApp } from "@/components/InstalarApp";
 import { MenuMovil } from "@/components/MenuMovil";
+import { MenuAjustes } from "@/components/MenuAjustes";
 import "./globals.css";
 
 const roboto = Roboto({ variable: "--font-roboto", subsets: ["latin"], weight: ["300", "400", "500", "700"] });
@@ -41,11 +42,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                 <div className="hidden items-center gap-5 sm:flex">
                   <Link href="/captura" className="font-medium text-orange-600 hover:text-orange-700">📷 Carga rápida</Link>
                   <Link href="/" className={link}>Obras</Link>
-                  <Link href="/seguridad" className={link} title="Ingreso con huella, Face ID o PIN">🔒 Ingreso</Link>
-                  {esAdmin && <Link href="/admin" className={link}>Administración</Link>}
-                  <form action="/logout" method="post">
-                    <button className="text-slate-500 hover:text-slate-900">Salir</button>
-                  </form>
+                  <MenuAjustes esAdmin={esAdmin} />
                 </div>
                 <InstalarApp />
                 <MenuMovil esAdmin={esAdmin} />
