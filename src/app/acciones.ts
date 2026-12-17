@@ -13,6 +13,9 @@ export async function guardarObra(formData: FormData) {
     nombre: String(formData.get("nombre") ?? "").trim(),
     direccion: String(formData.get("direccion") ?? "").trim() || null,
     clickup_list_id: String(formData.get("clickup_list_id") ?? "").trim() || null,
+    ...(formData.has("indicaciones_ia")
+      ? { indicaciones_ia: String(formData.get("indicaciones_ia") ?? "").trim() || null }
+      : {}),
     activa: formData.get("activa") !== "false",
   };
   if (!datos.nombre) throw new Error("La obra necesita un nombre");
@@ -22,6 +25,15 @@ export async function guardarObra(formData: FormData) {
   if (error) throw new Error(error.message);
   revalidatePath("/admin");
   revalidatePath("/");
+}
+
+export async function guardarIndicacionesGenerales(formData: FormData) {
+  const { supabase } = await requerirAdmin();
+  const { error } = await supabase
+    .from("ajustes")
+    .upsert({ clave: "indicaciones_ia", valor: String(formData.get("valor") ?? "").trim() || null });
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin");
 }
 
 // ---------- Usuarios (admin) ----------

@@ -26,7 +26,8 @@ export function AccionesInforme(props: {
         texto: res.ok
           ? `${j.enviadas} tareas enviadas a ClickUp${j.fotos ? `, con ${j.fotos} fotos adjuntadas` : ""}.` +
             (j.errores?.length ? " Errores: " + j.errores.join(" | ") : "") +
-            (j.avisos?.length ? " Avisos: " + j.avisos.join(" | ") : "")
+            (j.avisos?.length ? " Avisos: " + j.avisos.join(" | ") : "") +
+            (j.campos ? ` Campos de la lista: ${j.campos.length ? j.campos.join(", ") : "ninguno"}.` : "")
           : j.error ?? "No se pudo enviar a ClickUp",
       });
     } else if (!res.ok) {

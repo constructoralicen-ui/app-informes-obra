@@ -99,6 +99,7 @@ export async function generarInforme(params: {
   fotos: { media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string }[];
   usuarios: string[];
   opciones?: OpcionesIA | null;
+  indicaciones?: string | null;
 }): Promise<Resultado> {
   const client = new Anthropic(); // usa ANTHROPIC_API_KEY
   const hoy = new Date().toISOString().slice(0, 10);
@@ -114,6 +115,9 @@ export async function generarInforme(params: {
       `Obra: ${params.obra}`,
       `Usuarios del equipo: ${params.usuarios.join(", ") || "(sin datos)"}`,
       listaOpciones(params.opciones),
+      params.indicaciones?.trim()
+        ? `Indicaciones del equipo (lenguaje de obra, equivalencias y criterios; tenelas en cuenta siempre):\n${params.indicaciones.trim()}`
+        : "",
       params.notas ? `Notas escritas:\n${params.notas}` : "",
       params.transcripciones.length
         ? params.transcripciones.map((t, i) => `Audio ${i + 1}:\n${t}`).join("\n\n")

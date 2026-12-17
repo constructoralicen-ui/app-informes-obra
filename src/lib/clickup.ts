@@ -57,7 +57,15 @@ const CLAVES = {
 type Clave = keyof typeof CLAVES;
 
 export function buscarCampo(campos: CampoClickUp[], clave: Clave) {
-  return campos.find((c) => (CLAVES[clave] as readonly string[]).includes(normalizar(c.name)));
+  const claves = CLAVES[clave] as readonly string[];
+  return (
+    campos.find((c) => claves.includes(normalizar(c.name))) ??
+    // Tolera emojis o texto extra en el nombre del campo, ej. "RUBRO 🔨"
+    campos.find((c) => {
+      const n = normalizar(c.name);
+      return claves.some((k) => n.startsWith(k + " ") || n.replace(/ /g, "") === k.replace(/ /g, ""));
+    })
+  );
 }
 
 const nombreOpcion = (o: Opcion) => o.name ?? o.label ?? "";
@@ -193,25 +201,15 @@ export async function crearTareaClickUp(
       // Los campos de personas se cargan después de crear la tarea (formato add/rem)
       if (campo.type === "users") usuarios.push({ campoId: campo.id, value: v.value });
       else custom_fields.push({ id: campo.id, ...v });
+    } else if (valores[clave] && !["text", "short_text", "text_area", "drop_down", "labels", "users", "date", "number", "url", "email"].includes(campo.type)) {
+      avisos.push(`"${campo.name}": tipo de campo "${campo.type}" no soportado`);
     } else if (valores[clave]) {
       avisos.push(`"${campo.name}": no hay una opción que coincida con "${valores[clave]}"`);
     }
   }
 
-  const descripcion = [
-    tarea.descripcion ?? "",
-    "",
-    `OBRA: ${extra.obra}`,
-    `SUBOBRA: ${tarea.subobra || "-"}`,
-    `UBICACIÓN: ${tarea.ubicacion || "-"}`,
-    `CANTIDAD: ${tarea.cantidad != null ? `${tarea.cantidad} ${tarea.unidad ?? ""}`.trim() : "-"}`,
-    `RUBRO: ${tarea.rubro || "-"}`,
-    `PROVEEDOR: ${tarea.proveedor || "-"}`,
-    `ENCARGADO: ${tarea.encargado || "-"}`,
-    `PRIORIDAD: ${tarea.prioridad}`,
-    `FECHA DE CREACIÓN: ${tarea.fecha_creacion}`,
-    `FECHA LÍMITE: ${tarea.fecha_limite || "-"}`,
-  ].join("\n");
+  // Los datos van en los campos personalizados; en la descripción queda solo el detalle
+  const descripcion = tarea.descripcion ?? "";
 
   const body: Record<string, unknown> = {
     name: tarea.titulo,

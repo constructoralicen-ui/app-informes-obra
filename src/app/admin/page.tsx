@@ -1,13 +1,14 @@
 import { requerirAdmin } from "@/lib/auth";
-import { actualizarUsuario, asignarMiembro, crearUsuario, guardarObra } from "@/app/acciones";
+import { actualizarUsuario, asignarMiembro, crearUsuario, guardarIndicacionesGenerales, guardarObra } from "@/app/acciones";
 import type { Obra, Perfil } from "@/lib/tipos";
 
 export default async function AdminPage() {
   const { supabase } = await requerirAdmin();
-  const [{ data: obras }, { data: usuarios }, { data: miembros }] = await Promise.all([
+  const [{ data: obras }, { data: usuarios }, { data: miembros }, { data: ajuste }] = await Promise.all([
     supabase.from("obras").select("*").order("nombre").returns<Obra[]>(),
     supabase.from("profiles").select("*").order("nombre").returns<Perfil[]>(),
     supabase.from("obra_miembros").select("*"),
+    supabase.from("ajustes").select("valor").eq("clave", "indicaciones_ia").maybeSingle(),
   ]);
   const permisoDe = (obra: string, user: string) =>
     miembros?.find((m) => m.obra_id === obra && m.user_id === user)?.permiso ?? "ninguno";
@@ -15,6 +16,23 @@ export default async function AdminPage() {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold">Administración</h1>
+
+      {/* ---------------- Indicaciones para la IA ---------------- */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Indicaciones para la IA</h2>
+        <form action={guardarIndicacionesGenerales} className="card space-y-3">
+          <p className="text-sm text-slate-600">
+            Escribí con tus palabras cómo se habla en obra y cómo querés que se carguen las tareas. Se usa en todos los informes.
+          </p>
+          <textarea
+            name="valor"
+            defaultValue={ajuste?.valor ?? ""}
+            className="input min-h-48 font-mono text-xs"
+            placeholder={"Ejemplos:\n- \"Durlock\" o \"placa\" = rubro Construcción en seco\n- \"Metros\" de pared o piso = unidad m2; \"metros\" de zócalo o caño = ml\n- \"El Tano\" es el encargado Juan Pérez\n- Si se habla de pérdidas de agua, prioridad urgente"}
+          />
+          <button className="btn-primary">Guardar indicaciones</button>
+        </form>
+      </section>
 
       {/* ---------------- Obras ---------------- */}
       <section className="space-y-3">
@@ -45,6 +63,11 @@ export default async function AdminPage() {
                 </select>
               </div>
               <div className="flex items-end"><button className="btn-secondary w-full">Guardar</button></div>
+              <div className="sm:col-span-5">
+                <label className="label">Indicaciones para la IA solo de esta obra (opcional)</label>
+                <textarea name="indicaciones_ia" defaultValue={o.indicaciones_ia ?? ""} className="input min-h-20 text-xs"
+                  placeholder="Ej.: en esta obra la Torre A es la SubObra 'Edificio Norte'; el proveedor de pintura es Pinturerías Rex" />
+              </div>
             </form>
 
             <h3 className="mt-4 text-sm font-semibold text-slate-600">Equipo de la obra</h3>
