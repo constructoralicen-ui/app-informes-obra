@@ -13,7 +13,7 @@ export default async function Captura() {
       <InstalarApp />
       <div>
         <h1 className="text-2xl font-bold">Carga rápida</h1>
-        <p className="text-slate-500">Sacá una foto y grabá un audio explicándola. Repetí las veces que quieras.</p>
+        <p className="text-slate-500">Sacá una foto y grabá un audio explicándola. Repetí con todas las fotos que quieras. Cada foto se vuelve un informe y se manda sola a ClickUp.</p>
       </div>
       <CapturaRapida obras={obras ?? []} />
     </div>

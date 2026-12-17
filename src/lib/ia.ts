@@ -8,7 +8,7 @@ const MODELO_TRANSCRIPCION = process.env.TRANSCRIPTION_MODEL ?? "gpt-4o-transcri
 
 /** Transcribe un audio a texto (español). */
 export async function transcribirAudio(datos: ArrayBuffer, nombre: string, mime: string) {
-  const openai = new OpenAI(); // usa OPENAI_API_KEY
+  const openai = new OpenAI({ maxRetries: 5 }); // usa OPENAI_API_KEY
   const archivo = await toFile(Buffer.from(datos), nombre, { type: mime });
   const res = await openai.audio.transcriptions.create({
     file: archivo,
@@ -101,7 +101,7 @@ export async function generarInforme(params: {
   opciones?: OpcionesIA | null;
   indicaciones?: string | null;
 }): Promise<Resultado> {
-  const client = new Anthropic(); // usa ANTHROPIC_API_KEY
+  const client = new Anthropic({ maxRetries: 8 }); // usa ANTHROPIC_API_KEY; reintenta si hay muchos informes a la vez
   const hoy = new Date().toISOString().slice(0, 10);
 
   const contenido: Anthropic.Beta.BetaContentBlockParam[] = [];

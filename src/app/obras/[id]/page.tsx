@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requerirUsuario } from "@/lib/auth";
 import { EstadoBadge } from "@/components/EstadoBadge";
+import { AutoRefrescar } from "@/components/AutoRefrescar";
 
 type Agrupar = "ninguno" | "dia" | "semana" | "mes" | "autor" | "estado";
 
@@ -33,7 +34,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   const valor = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const agrupar = (["ninguno", "dia", "semana", "mes", "autor", "estado"].includes(valor("agrupar"))
     ? valor("agrupar")
-    : "ninguno") as Agrupar;
+    : "dia") as Agrupar;
   const orden = valor("orden") === "antiguos" ? "antiguos" : "recientes";
   const desde = valor("desde");
   const hasta = valor("hasta");
@@ -46,7 +47,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
 
   let consulta = supabase
     .from("informes")
-    .select("id, titulo, estado, created_at, autor_id, profiles(nombre, email), tareas(count)")
+    .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, profiles(nombre, email), tareas(count)")
     .eq("obra_id", id)
     .order("created_at", { ascending: orden === "antiguos" });
   if (desde) consulta = consulta.gte("created_at", `${desde}T00:00:00-03:00`);
@@ -67,6 +68,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   });
 
   const grupos = new Map<string, typeof filas>();
+  const fechaDeGrupo = new Map<string, string>();
   for (const f of filas) {
     const clave =
       agrupar === "ninguno"
@@ -77,9 +79,11 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
             ? f.estado.charAt(0).toUpperCase() + f.estado.slice(1)
             : claveFecha(f.created_at, agrupar);
     grupos.set(clave, [...(grupos.get(clave) ?? []), f]);
+    if (agrupar === "dia") fechaDeGrupo.set(clave, new Date(f.created_at).toLocaleDateString("en-CA", { timeZone: ZONA }));
   }
 
-  const hayFiltros = desde || hasta || autorFiltro || buscar || agrupar !== "ninguno" || orden !== "recientes";
+  const procesando = filas.filter((f) => f.estado === "procesando").length;
+  const hayFiltros = desde || hasta || autorFiltro || buscar || agrupar !== "dia" || orden !== "recientes";
 
   return (
     <div className="space-y-6">
@@ -89,8 +93,20 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           <h1 className="text-2xl font-bold">{obra.nombre}</h1>
           {obra.direccion && <p className="text-slate-500">{obra.direccion}</p>}
         </div>
-        <Link href={`/obras/${id}/nuevo`} className="btn-primary">+ Nuevo informe</Link>
+        <div className="flex gap-2">
+          <Link href="/captura" className="btn-primary">📷 Carga rápida</Link>
+          <Link href={`/obras/${id}/nuevo`} className="btn-secondary">+ Nuevo informe</Link>
+        </div>
       </div>
+
+      <AutoRefrescar activo={procesando > 0} />
+      {procesando > 0 && (
+        <div className="card flex items-center gap-3 border-amber-200 bg-amber-50 text-sm text-amber-800">
+          <span className="h-3 w-3 animate-ping rounded-full bg-amber-500" />
+          La IA está armando {procesando === 1 ? "1 informe" : `${procesando} informes`} y {procesando === 1 ? "lo manda" : "los manda"} solo a ClickUp.
+          Van a ir apareciendo acá; podés cerrar la app.
+        </div>
+      )}
 
       <form className="card grid gap-3 sm:grid-cols-3 lg:grid-cols-6" method="get">
         <div>
@@ -145,19 +161,35 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
 
       {[...grupos.entries()].map(([clave, lista]) => (
         <section key={clave || "todos"} className="space-y-3">
-          {clave && (
+          {clave && fechaDeGrupo.has(clave) ? (
+            <Link
+              href={`/obras/${id}/visita/${fechaDeGrupo.get(clave)}`}
+              className="card flex items-center gap-3 border-orange-200 bg-orange-50 hover:border-orange-400"
+            >
+              <span className="text-2xl">📋</span>
+              <div className="flex-1">
+                <p className="font-semibold">Visita del {clave.charAt(0).toLowerCase() + clave.slice(1)}</p>
+                <p className="text-xs text-slate-600">
+                  {lista.length} {lista.length === 1 ? "informe" : "informes"} · {lista.reduce((n, f) => n + f.nTareas, 0)} tareas
+                </p>
+              </div>
+              <span className="text-sm font-medium text-orange-700">Ver informe del día →</span>
+            </Link>
+          ) : clave ? (
             <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
               {clave}
               <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600">{lista.length}</span>
             </h2>
-          )}
+          ) : null}
           {lista.map((i) => (
-            <Link key={i.id} href={`/informes/${i.id}`} className="card flex items-center gap-4 hover:border-orange-300">
+            <Link key={i.id} href={`/informes/${i.id}`} className={`card flex items-center gap-4 hover:border-orange-300 ${fechaDeGrupo.has(clave) ? "ml-4 py-3 sm:ml-8" : ""}`}>
               <div className="flex-1">
                 <p className="font-semibold">{i.titulo ?? "Informe sin procesar"}</p>
                 <p className="text-xs text-slate-500">
                   {new Date(i.created_at).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short", timeZone: ZONA })} ·{" "}
                   {i.autorNombre} · {i.nTareas} tareas
+                  {i.clickup_task_id && <span className="text-emerald-700"> · ✓ en ClickUp</span>}
+                  {i.estado === "listo" && i.error?.startsWith("ClickUp:") && <span className="text-red-600"> · falta enviar a ClickUp</span>}
                 </p>
               </div>
               <EstadoBadge estado={i.estado} />

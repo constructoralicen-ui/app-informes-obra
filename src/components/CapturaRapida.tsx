@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { EXT, comprimirFoto } from "@/lib/medios";
+import { guardarBorrador, leerBorrador } from "@/lib/borrador";
 
 type Medio = { blob: Blob; url: string; ext: string };
 type Par = { id: string; foto?: Medio; audio?: Medio };
@@ -12,7 +13,8 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "
 
 /**
  * Carga rápida para el celular: cada foto lleva su propio audio.
- * Al subir, foto y audio comparten el prefijo "pNN-" para que la IA sepa qué audio explica qué foto.
+ * Al enviar, cada foto (con su audio) se vuelve un informe propio que se procesa en segundo plano
+ * y se manda solo a ClickUp. Lo que no se envió queda guardado en el celular.
  */
 export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }[] }) {
   const router = useRouter();
@@ -33,6 +35,29 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setObraId(valida);
   }, [obras]);
+
+  // Recuperar lo que quedó cargado y sin enviar
+  const cargado = useRef(false);
+  useEffect(() => {
+    leerBorrador().then((b) => {
+      if (b) {
+        setPares(b.pares.map((p) => ({
+          id: p.id,
+          foto: p.foto && { ...p.foto, url: URL.createObjectURL(p.foto.blob) },
+          audio: p.audio && { ...p.audio, url: URL.createObjectURL(p.audio.blob) },
+        })));
+        setNotas(b.notas ?? "");
+      }
+      cargado.current = true;
+    });
+  }, []);
+
+  // Guardar en el celular cada cambio
+  useEffect(() => {
+    if (!cargado.current) return;
+    const sinUrl = (m?: Medio) => m && { blob: m.blob, ext: m.ext };
+    guardarBorrador({ pares: pares.map((p) => ({ id: p.id, foto: sinUrl(p.foto), audio: sinUrl(p.audio) })), notas });
+  }, [pares, notas]);
 
   useEffect(() => {
     if (!grabandoEn) return;
@@ -100,49 +125,69 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
     } = await supabase.auth.getUser();
     if (!user) return setError("Tu sesión expiró. Volvé a ingresar.");
 
-    setEstado("Creando informe...");
-    const { data: informe, error: e1 } = await supabase
-      .from("informes")
-      .insert({ obra_id: obraId, autor_id: user.id, notas: notas.trim() || null })
-      .select("id")
-      .single();
-    if (e1 || !informe) {
-      setEstado(null);
-      return setError(e1?.message ?? "No se pudo crear el informe");
-    }
+    // Cada foto con su audio = un informe. La nota escrita, si hay, va como un informe aparte.
+    const trabajos: { par?: Par; notas?: string }[] = pares.map((par) => ({ par }));
+    if (notas.trim()) trabajos.push({ notas: notas.trim() });
+    let hechos = 0;
+    const fallas: string[] = [];
+    setEstado(`Subiendo 0 de ${trabajos.length}...`);
 
-    const archivos = pares.flatMap((p, i) => {
-      const n = `p${String(i + 1).padStart(2, "0")}`;
-      return [
-        p.foto && { tipo: "foto" as const, medio: p.foto, nombre: `${n}-foto.${p.foto.ext}` },
-        p.audio && { tipo: "audio" as const, medio: p.audio, nombre: `${n}-audio.${p.audio.ext}` },
+    async function subirUno(t: { par?: Par; notas?: string }) {
+      const { data: informe, error: e1 } = await supabase
+        .from("informes")
+        .insert({ obra_id: obraId, autor_id: user!.id, notas: t.notas ?? null })
+        .select("id")
+        .single();
+      if (e1 || !informe) throw new Error(e1?.message ?? "No se pudo crear el informe");
+      const archivos = [
+        t.par?.foto && { tipo: "foto" as const, medio: t.par.foto, nombre: `p01-foto.${t.par.foto.ext}` },
+        t.par?.audio && { tipo: "audio" as const, medio: t.par.audio, nombre: `p01-audio.${t.par.audio.ext}` },
       ].filter((x) => !!x);
-    });
-
-    for (const [i, a] of archivos.entries()) {
-      setEstado(`Subiendo ${i + 1} de ${archivos.length}...`);
-      const path = `${obraId}/${informe.id}/${a.nombre}`;
-      const mime = a.medio.blob.type || "application/octet-stream";
-      const { error: e2 } = await supabase.storage.from("evidencias").upload(path, a.medio.blob, { contentType: mime });
-      if (e2) {
-        setEstado(null);
-        return setError(`Error subiendo ${a.nombre}: ${e2.message}. Revisá la señal y probá de nuevo.`);
+      for (const a of archivos) {
+        const path = `${obraId}/${informe.id}/${a.nombre}`;
+        const mime = a.medio.blob.type || "application/octet-stream";
+        const { error: e2 } = await supabase.storage.from("evidencias").upload(path, a.medio.blob, { contentType: mime });
+        if (e2) {
+          await supabase.from("informes").delete().eq("id", informe.id);
+          throw new Error(e2.message);
+        }
+        await supabase.from("archivos").insert({ informe_id: informe.id, tipo: a.tipo, storage_path: path, mime });
       }
-      await supabase.from("archivos").insert({ informe_id: informe.id, tipo: a.tipo, storage_path: path, mime });
+      // Procesa en segundo plano: la respuesta llega enseguida
+      await fetch(`/api/informes/${informe.id}/procesar?fondo=1`, { method: "POST" });
+      // Ya enviado: se saca de lo pendiente en el celular
+      if (t.par) setPares((p) => p.filter((x) => x.id !== t.par!.id));
+      else setNotas("");
     }
 
-    setEstado("La IA está armando el informe. Puede tardar un par de minutos, no cierres la app...");
-    const res = await fetch(`/api/informes/${informe.id}/procesar`, { method: "POST" });
-    if (!res.ok) {
-      const j = await res.json().catch(() => ({}));
-      setError(j.error ?? "Error al procesar. Podés reintentar desde el informe.");
+    // De a 3 a la vez para no saturar la señal
+    const cola = [...trabajos];
+    await Promise.all(
+      Array.from({ length: Math.min(3, cola.length) }, async () => {
+        for (let t = cola.shift(); t; t = cola.shift()) {
+          try {
+            await subirUno(t);
+          } catch (e) {
+            fallas.push(e instanceof Error ? e.message : "error");
+          }
+          hechos++;
+          setEstado(`Subiendo ${hechos} de ${trabajos.length}...`);
+        }
+      }),
+    );
+
+    setEstado(null);
+    if (fallas.length) {
+      return setError(
+        `No se pudieron subir ${fallas.length} de ${trabajos.length} (${fallas[0]}). Quedaron guardados acá: revisá la señal y tocá Generar de nuevo.`,
+      );
     }
-    router.push(`/informes/${informe.id}`);
+    router.push(`/obras/${obraId}`);
   }
 
   const ocupado = estado !== null;
   const grabando = grabandoEn !== null;
-  const cantFotos = pares.filter((p) => p.foto).length;
+  const total = pares.length + (notas.trim() ? 1 : 0);
   const grabandoSuelto = grabando && !pares.some((p) => p.id === grabandoEn);
 
   if (!obras.length) {
@@ -216,7 +261,7 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
       </details>
 
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {estado && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{estado}</p>}
+      {estado && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{estado} No cierres la app hasta que termine de subir.</p>}
 
       <div className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
         <button
@@ -224,7 +269,7 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
           disabled={ocupado || grabando || !obraId || (!pares.length && !notas.trim())}
           onClick={generar}
         >
-          ✨ Generar informe{cantFotos ? ` (${cantFotos} ${cantFotos === 1 ? "foto" : "fotos"})` : ""}
+          ✨ Generar {total === 1 ? "1 informe" : total ? `${total} informes` : "informes"}
         </button>
       </div>
     </div>

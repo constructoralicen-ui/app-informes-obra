@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requerirUsuario } from "@/lib/auth";
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
 import { EstadoBadge } from "@/components/EstadoBadge";
+import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { AccionesInforme } from "@/components/AccionesInforme";
 import { TareasEditor } from "@/components/TareasEditor";
 
@@ -75,6 +76,17 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
       {informe.estado === "error" && (
         <div className="card border-red-200 bg-red-50 text-sm text-red-700">Error al procesar: {informe.error}</div>
       )}
+      {informe.estado === "listo" && informe.error?.startsWith("ClickUp:") && (
+        <div className="card border-amber-200 bg-amber-50 text-sm text-amber-800">
+          No se pudo enviar solo a ClickUp ({informe.error.slice(8).trim()}). Probá con el botón &quot;Enviar a ClickUp&quot;.
+        </div>
+      )}
+      {informe.estado === "procesando" && (
+        <div className="card border-amber-200 bg-amber-50 text-sm text-amber-800">
+          La IA está armando este informe. Se actualiza solo en unos minutos.
+        </div>
+      )}
+      <AutoRefrescar activo={informe.estado === "procesando"} />
 
       {c && (
         <>
