@@ -45,6 +45,11 @@ export const ResultadoSchema = z.object({
       encargado: z.string(),
       prioridad: PrioridadSchema,
       fecha_limite: z.string().describe("YYYY-MM-DD, o cadena vacía si no se mencionó"),
+      ubicacion: z.string().describe("Lugar dentro de la obra, ej. 'Piso 3, depto B, baño'; vacío si no se sabe"),
+      unidad: z.string().describe("Unidad de medida de la cantidad (m2, ml, u, gl...); vacío si no aplica"),
+      cantidad: z.string().describe("Número, ej. '12' o '3.5'; vacío si no se mencionó"),
+      subobra: z.string().describe("Sector, edificio, torre o etapa de la obra; vacío si no se sabe"),
+      fotos: z.array(z.number()).describe("Números de las fotos que muestran esta tarea (empezando en 1); vacío si ninguna"),
     }),
   ),
 });
@@ -62,14 +67,22 @@ Reglas para las tareas:
 - "proveedor": empresa o gremio que la ejecuta si se menciona o se deduce; si no, cadena vacía.
 - "encargado": persona responsable si se menciona; si no, cadena vacía. Si coincide con un usuario de la lista, usá ese nombre exacto.
 - "prioridad": urgente (riesgo de seguridad o frena la obra), alta (esta semana), normal, baja.
+- "ubicacion": dónde se hace la tarea dentro de la obra (piso, unidad funcional, ambiente, sector), tal como se dice en el audio.
+- "subobra": el sector, torre, edificio o etapa de la obra al que pertenece, si se menciona o se ve.
+- "cantidad" y "unidad": solo si se dice o se puede medir claramente (ej. "12" y "m2"). No estimes cantidades que nadie dijo.
+- "fotos": los números de las fotos que muestran lo que hay que hacer en esa tarea. Normalmente una; puede haber varias o ninguna.
 - "fecha_limite": solo si se menciona o se deduce de una fecha concreta (hoy es {HOY}). Formato YYYY-MM-DD.
 - Si te paso opciones válidas de ClickUp para un campo, usá exactamente una de esas opciones (o vacío si no corresponde ninguna).
 - No inventes datos que no estén en los audios, las notas o las fotos.
 - En "observaciones_fotos" referenciá cada foto por su número (empezando en 1).`;
 
-function listaOpciones(o: { rubros: string[]; proveedores: string[]; encargados: string[] } | null | undefined) {
+export type OpcionesIA = Record<"rubros" | "proveedores" | "encargados" | "unidades" | "subobras", string[]>;
+
+function listaOpciones(o: OpcionesIA | null | undefined) {
   if (!o) return "";
   const partes = [
+    o.subobras.length && `SUBOBRA, elegí exactamente una de: ${o.subobras.join(" | ")}`,
+    o.unidades.length && `UNIDAD, elegí exactamente una de: ${o.unidades.join(" | ")}`,
     o.rubros.length && `RUBRO, elegí exactamente una de: ${o.rubros.join(" | ")}`,
     o.proveedores.length && `PROVEEDOR, elegí exactamente una de: ${o.proveedores.join(" | ")}`,
     o.encargados.length && `ENCARGADO, elegí exactamente una de: ${o.encargados.join(" | ")}`,
@@ -85,7 +98,7 @@ export async function generarInforme(params: {
   notas: string | null;
   fotos: { media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string }[];
   usuarios: string[];
-  opciones?: { rubros: string[]; proveedores: string[]; encargados: string[] } | null;
+  opciones?: OpcionesIA | null;
 }): Promise<Resultado> {
   const client = new Anthropic(); // usa ANTHROPIC_API_KEY
   const hoy = new Date().toISOString().slice(0, 10);

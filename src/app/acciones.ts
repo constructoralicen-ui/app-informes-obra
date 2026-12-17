@@ -83,6 +83,11 @@ export async function actualizarTarea(
     encargado_id: string | null;
     prioridad: Prioridad;
     fecha_limite: string | null;
+    ubicacion: string | null;
+    unidad: string | null;
+    cantidad: number | null;
+    subobra: string | null;
+    fotos: number[];
     incluir: boolean;
   }>,
 ) {

@@ -58,13 +58,15 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     .eq("informe_id", id)
     .eq("tipo", "foto")
     .order("created_at");
-  const fotos: { blob: Blob; nombre: string }[] = [];
+  const fotos: ({ blob: Blob; nombre: string } | null)[] = [];
   for (const [i, f] of (archivosFoto ?? []).entries()) {
     const { data: blob } = await admin.storage.from("evidencias").download(f.storage_path);
-    if (blob) fotos.push({ blob, nombre: `foto-${i + 1}.jpg` });
+    // Se mantiene la posición aunque falle una descarga, para que los números coincidan
+    fotos.push(blob ? { blob, nombre: `foto-${i + 1}.jpg` } : null);
   }
 
   let enviadas = 0;
+  let adjuntadas = 0;
   const errores: string[] = [];
   const avisos: string[] = [];
   for (const t of tareas ?? []) {
@@ -74,8 +76,9 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
       await admin.from("tareas").update({ clickup_task_id: r.id, clickup_url: r.url }).eq("id", t.id);
       enviadas++;
       avisos.push(...r.avisos.map((a) => `${t.titulo}: ${a}`));
-      for (const f of fotos) {
-        await adjuntarArchivo(r.id, f.blob, f.nombre).catch((e) =>
+      // Solo las fotos que representan esta tarea (números empezando en 1)
+      for (const f of (t.fotos ?? []).map((n) => fotos[n - 1]).filter((f) => f != null)) {
+        await adjuntarArchivo(r.id, f.blob, f.nombre).then(() => adjuntadas++).catch((e) =>
           avisos.push(`${t.titulo}: no se pudo adjuntar ${f.nombre} (${e instanceof Error ? e.message : "error"})`),
         );
       }
@@ -83,5 +86,5 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
       errores.push(`${t.titulo}: ${e instanceof Error ? e.message : "error"}`);
     }
   }
-  return NextResponse.json({ enviadas, errores, avisos, fotos: fotos.length }, { status: errores.length && !enviadas ? 502 : 200 });
+  return NextResponse.json({ enviadas, errores, avisos, fotos: adjuntadas }, { status: errores.length && !enviadas ? 502 : 200 });
 }

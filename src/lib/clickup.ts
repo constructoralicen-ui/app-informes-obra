@@ -42,6 +42,10 @@ export type Miembro = { id: number; username: string | null; email: string | nul
 /** Qué dato de la app va en cada campo personalizado (por nombre del campo en ClickUp). */
 const CLAVES = {
   obra: ["obra"],
+  subobra: ["subobra", "sub obra"],
+  ubicacion: ["ubicacion"],
+  unidad: ["unidad"],
+  cantidad: ["cantidad"],
   encargado: ["encargado", "responsable"],
   rubro: ["rubro"],
   descripcion: ["descripcion", "detalle"],
@@ -79,6 +83,8 @@ export async function opcionesParaIA(listId: string) {
   return {
     rubros: opcionesDe(buscarCampo(campos, "rubro")),
     proveedores: opcionesDe(buscarCampo(campos, "proveedor")),
+    unidades: opcionesDe(buscarCampo(campos, "unidad")),
+    subobras: opcionesDe(buscarCampo(campos, "subobra")),
     encargados:
       enc?.type === "users"
         ? miembros.map((m) => m.username ?? m.email ?? "").filter(Boolean)
@@ -163,6 +169,10 @@ export async function crearTareaClickUp(
   const { campos, miembros } = extra.contexto;
   const valores: Record<Clave, string> = {
     obra: extra.obra,
+    subobra: tarea.subobra ?? "",
+    ubicacion: tarea.ubicacion ?? "",
+    unidad: tarea.unidad ?? "",
+    cantidad: tarea.cantidad != null ? String(tarea.cantidad) : "",
     encargado: tarea.encargado ?? "",
     rubro: tarea.rubro ?? "",
     descripcion: tarea.descripcion ?? "",
@@ -192,6 +202,9 @@ export async function crearTareaClickUp(
     tarea.descripcion ?? "",
     "",
     `OBRA: ${extra.obra}`,
+    `SUBOBRA: ${tarea.subobra || "-"}`,
+    `UBICACIÓN: ${tarea.ubicacion || "-"}`,
+    `CANTIDAD: ${tarea.cantidad != null ? `${tarea.cantidad} ${tarea.unidad ?? ""}`.trim() : "-"}`,
     `RUBRO: ${tarea.rubro || "-"}`,
     `PROVEEDOR: ${tarea.proveedor || "-"}`,
     `ENCARGADO: ${tarea.encargado || "-"}`,

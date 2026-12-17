@@ -208,3 +208,10 @@ grant usage on schema public to anon, authenticated, service_role;
 grant all on all tables in schema public to anon, authenticated, service_role;
 grant all on all sequences in schema public to anon, authenticated, service_role;
 grant execute on all functions in schema public to anon, authenticated, service_role;
+
+-- ---------- v2: campos extra de las tareas (ClickUp) ----------
+alter table public.tareas add column if not exists ubicacion text;
+alter table public.tareas add column if not exists unidad text;
+alter table public.tareas add column if not exists cantidad numeric;
+alter table public.tareas add column if not exists subobra text;
+alter table public.tareas add column if not exists fotos int[] not null default '{}';

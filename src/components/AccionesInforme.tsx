@@ -24,7 +24,7 @@ export function AccionesInforme(props: {
       setMensaje({
         ok: res.ok && !(j.errores?.length),
         texto: res.ok
-          ? `${j.enviadas} tareas enviadas a ClickUp${j.fotos ? `, con ${j.fotos} fotos adjuntas` : ""}.` +
+          ? `${j.enviadas} tareas enviadas a ClickUp${j.fotos ? `, con ${j.fotos} fotos adjuntadas` : ""}.` +
             (j.errores?.length ? " Errores: " + j.errores.join(" | ") : "") +
             (j.avisos?.length ? " Avisos: " + j.avisos.join(" | ") : "")
           : j.error ?? "No se pudo enviar a ClickUp",

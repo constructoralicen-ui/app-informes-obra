@@ -97,6 +97,11 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
         prioridad: t.prioridad,
         fecha_creacion: hoy,
         fecha_limite: /^\d{4}-\d{2}-\d{2}$/.test(t.fecha_limite) ? t.fecha_limite : null,
+        ubicacion: t.ubicacion || null,
+        unidad: t.unidad || null,
+        cantidad: t.cantidad && Number.isFinite(Number(t.cantidad.replace(",", "."))) ? Number(t.cantidad.replace(",", ".")) : null,
+        subobra: t.subobra || null,
+        fotos: t.fotos.filter((n) => Number.isInteger(n) && n >= 1 && n <= fotos.length),
       };
     });
     if (filas.length) await admin.from("tareas").insert(filas);

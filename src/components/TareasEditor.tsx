@@ -22,6 +22,7 @@ export function TareasEditor(props: {
   tareasIniciales: Tarea[];
   perfiles: { id: string; nombre: string }[];
   puedeEditar: boolean;
+  fotos: string[];
 }) {
   const [tareas, setTareas] = useState(props.tareasIniciales);
   const [, startTransition] = useTransition();
@@ -44,7 +45,7 @@ export function TareasEditor(props: {
       <table className="hidden w-full text-left text-xs print:table">
         <thead>
           <tr className="border-b">
-            {["Tarea", "Obra", "Rubro", "Proveedor", "Encargado", "Prioridad", "Creación", "Límite"].map((h) => (
+            {["Tarea", "Obra", "SubObra", "Ubicación", "Cant.", "Rubro", "Encargado", "Prioridad", "Límite", "Fotos"].map((h) => (
               <th key={h} className="py-1 pr-2">{h}</th>
             ))}
           </tr>
@@ -54,12 +55,14 @@ export function TareasEditor(props: {
             <tr key={t.id} className="border-b align-top">
               <td className="py-1 pr-2"><b>{t.titulo}</b><br />{t.descripcion}</td>
               <td className="pr-2">{props.obraNombre}</td>
+              <td className="pr-2">{t.subobra}</td>
+              <td className="pr-2">{t.ubicacion}</td>
+              <td className="pr-2">{t.cantidad != null ? `${t.cantidad} ${t.unidad ?? ""}` : ""}</td>
               <td className="pr-2">{t.rubro}</td>
-              <td className="pr-2">{t.proveedor}</td>
               <td className="pr-2">{t.encargado}</td>
               <td className="pr-2 capitalize">{t.prioridad}</td>
-              <td className="pr-2">{fmt(t.fecha_creacion)}</td>
-              <td>{fmt(t.fecha_limite)}</td>
+              <td className="pr-2">{fmt(t.fecha_limite)}</td>
+              <td>{(t.fotos ?? []).join(", ")}</td>
             </tr>
           ))}
         </tbody>
@@ -110,6 +113,25 @@ export function TareasEditor(props: {
                     onChange={(e) => cambiar(t.id, { proveedor: e.target.value }, false)}
                     onBlur={(e) => cambiar(t.id, { proveedor: e.target.value })} />
                 </Campo>
+                <Campo label="SubObra">
+                  <input className="input" value={t.subobra ?? ""} disabled={bloqueada}
+                    onChange={(e) => cambiar(t.id, { subobra: e.target.value }, false)}
+                    onBlur={(e) => cambiar(t.id, { subobra: e.target.value })} />
+                </Campo>
+                <Campo label="Ubicación">
+                  <input className="input" value={t.ubicacion ?? ""} disabled={bloqueada}
+                    onChange={(e) => cambiar(t.id, { ubicacion: e.target.value }, false)}
+                    onBlur={(e) => cambiar(t.id, { ubicacion: e.target.value })} />
+                </Campo>
+                <Campo label="Cantidad">
+                  <input type="number" step="any" className="input" value={t.cantidad ?? ""} disabled={bloqueada}
+                    onChange={(e) => cambiar(t.id, { cantidad: e.target.value === "" ? null : Number(e.target.value) })} />
+                </Campo>
+                <Campo label="Unidad">
+                  <input className="input" value={t.unidad ?? ""} disabled={bloqueada} placeholder="m2, ml, u..."
+                    onChange={(e) => cambiar(t.id, { unidad: e.target.value }, false)}
+                    onBlur={(e) => cambiar(t.id, { unidad: e.target.value })} />
+                </Campo>
                 <Campo label="Encargado">
                   <select
                     className="input"
@@ -151,6 +173,35 @@ export function TareasEditor(props: {
                   )}
                 </div>
               </div>
+              {props.fotos.length > 0 && (
+                <div className="mt-3">
+                  <span className="label">Foto que representa la tarea (se adjunta en ClickUp)</span>
+                  <div className="flex flex-wrap gap-2">
+                    {props.fotos.map((url, i) => {
+                      const n = i + 1;
+                      const sel = (t.fotos ?? []).includes(n);
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          disabled={bloqueada}
+                          onClick={() =>
+                            cambiar(t.id, {
+                              fotos: sel ? t.fotos.filter((x) => x !== n) : [...(t.fotos ?? []), n].sort((a, b) => a - b),
+                            })
+                          }
+                          className={`relative h-16 w-16 overflow-hidden rounded-lg border-2 ${sel ? "border-orange-600" : "border-transparent opacity-50"}`}
+                          title={`Foto ${n}`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={url} alt={`Foto ${n}`} className="h-full w-full object-cover" />
+                          <span className="absolute left-0.5 top-0.5 rounded bg-black/60 px-1 text-[10px] text-white">{n}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           );
         })}
