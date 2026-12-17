@@ -143,5 +143,15 @@ export async function leerGuia(datos: ArrayBuffer) {
       }),
   };
 
-  return { texto: lineas.join("\n").trim(), mapaObras, listas, opciones, completados: lineas.filter((l) => l.startsWith("- ")).length };
+  // Usuarios a crear: encargados con mail y contraseña (la contraseña no se guarda en la app)
+  const usuarios = filas("Encargados")
+    .map((e) => {
+      const k = (re: RegExp) => Object.keys(e).find((x) => re.test(x));
+      const mail = (e[k(/mail/i) ?? ""] ?? "").trim().toLowerCase();
+      const clave = (e[k(/contrase|clave|password/i) ?? ""] ?? "").trim();
+      return { nombre: e["Encargado en ClickUp"], mail, clave };
+    })
+    .filter((u) => u.nombre && /@/.test(u.mail) && u.clave);
+
+  return { texto: lineas.join("\n").trim(), mapaObras, listas, opciones, usuarios, completados: lineas.filter((l) => l.startsWith("- ")).length };
 }
