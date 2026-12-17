@@ -200,3 +200,11 @@ create policy "subir evidencias" on storage.objects for insert to authenticated
 drop policy if exists "borrar evidencias" on storage.objects;
 create policy "borrar evidencias" on storage.objects for delete to authenticated
   using (bucket_id = 'evidencias' and public.puede_editar(((storage.foldername(name))[1])::uuid));
+
+-- ---------- Permisos de acceso a las tablas ----------
+-- En proyectos nuevos de Supabase hacen falta para que la app pueda leer y escribir.
+-- La seguridad real la siguen dando las políticas RLS de arriba.
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to anon, authenticated, service_role;
+grant all on all sequences in schema public to anon, authenticated, service_role;
+grant execute on all functions in schema public to anon, authenticated, service_role;
