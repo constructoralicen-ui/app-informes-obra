@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import { generarInforme, transcribirAudio } from "@/lib/ia";
-import { adjuntarArchivo, contextoLista, crearTareaClickUp, crearTareaInforme, opcionesParaIA } from "@/lib/clickup";
+import { adjuntarArchivo, contextoLista, marcarNotaDeReunion, crearTareaClickUp, crearTareaInforme, opcionesParaIA } from "@/lib/clickup";
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
 import { parsearOpciones } from "@/lib/guia";
 import type { OpcionesIA } from "@/lib/ia";
@@ -375,6 +375,13 @@ export async function enviarAClickUp(id: string, origen: string): Promise<Result
     } catch (e) {
       errores.push(`${t.titulo}: ${e instanceof Error ? e.message : "error"}`);
     }
+  }
+  // La tarea general (la de la tanda, o la del informe si no es de una tanda) pasa a ser "Nota de reunión"
+  const general = tandaTaskId ?? (informe.tanda_id ? null : parentId);
+  if (enviadas && general) {
+    await marcarNotaDeReunion(general)
+      .then((ok) => !ok && avisos.push('En ClickUp no existe el tipo de tarea "Nota de reunión": la tarea general quedó como tarea común.'))
+      .catch((e) => avisos.push(`No se pudo cambiar la tarea general a Nota de reunión: ${e instanceof Error ? e.message : "error"}`));
   }
   if (!errores.length) await admin.from("informes").update({ error: null }).eq("id", id).like("error", "ClickUp:%");
   return { status: errores.length && !enviadas ? 502 : 200, enviadas, errores, avisos, fotos: adjuntadas, campos: encontrados, informeUrl: parentUrl };
