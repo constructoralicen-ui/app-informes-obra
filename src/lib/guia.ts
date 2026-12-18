@@ -36,13 +36,13 @@ export async function leerGuia(datos: ArrayBuffer) {
   };
 
   /** Filas de una hoja como objetos, usando la fila de encabezados (la que tiene la primera columna llena). */
-  function filas(nombre: string) {
+  function filas(nombre: string, marca = "en clickup") {
     const ws = wb.worksheets.find((w) => w.name.trim().toLowerCase() === nombre.toLowerCase());
     if (!ws) return [];
     let encabezado = 0;
     for (let r = 1; r <= Math.min(10, ws.rowCount); r++) {
       const v = texto(ws.getRow(r).getCell(1).value).toLowerCase();
-      if (v.includes("en clickup")) {
+      if (v.includes(marca)) {
         encabezado = r;
         break;
       }
@@ -157,5 +157,21 @@ export async function leerGuia(datos: ArrayBuffer) {
     .filter((u) => u.nombre && /@/.test(u.mail) && u.clave);
   const columnasEncargados = Object.keys(filas("Encargados")[0] ?? {});
 
-  return { texto: lineas.join("\n").trim(), mapaObras, listas, opciones, usuarios, columnasEncargados, completados: lineas.filter((l) => l.startsWith("- ")).length };
+  // Glosario: cómo se dice en obra -> cómo se escribe la tarea (lenguaje profesional)
+  const glosario = filas("Glosario", "se dice")
+    .map((g) => {
+      const k = (re: RegExp) => Object.keys(g).find((x) => re.test(x)) ?? "";
+      const dice = g[k(/se dice/i)];
+      const escribe = g[k(/se escribe/i)];
+      const rubro = g[k(/rubro/i)];
+      return dice && escribe ? `"${dice}" → "${escribe}"${rubro ? ` (rubro ${rubro})` : ""}` : "";
+    })
+    .filter(Boolean);
+  const textoGlosario = glosario.length
+    ? `REDACCIÓN PROFESIONAL DE TAREAS (cómo se dice en obra → cómo se escribe; usá este estilo también para casos parecidos):\n${glosario.map((g) => `- ${g}`).join("\n")}`
+    : "";
+  // Si el archivo trae solo el glosario, no se tocan obras, listas ni encargados
+  const esGuia = ["Obras", "SubObras", "Rubros", "Encargados", "Unidades"].some((n) => filas(n).length > 0);
+
+  return { glosario: textoGlosario, glosarioItems: glosario.length, esGuia, texto: lineas.join("\n").trim(), mapaObras, listas, opciones, usuarios, columnasEncargados, completados: lineas.filter((l) => l.startsWith("- ")).length };
 }

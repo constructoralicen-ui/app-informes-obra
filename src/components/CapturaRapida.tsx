@@ -14,8 +14,10 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "
 
 /**
  * Carga rápida para el celular: cada foto lleva su propio audio.
- * Al enviar, cada foto (con su audio) se vuelve un informe propio que se procesa en segundo plano
- * y se manda solo a ClickUp. Lo que no se envió queda guardado en el celular.
+ * Informe de visita: todo lo que se manda junto es una "tanda"; cada foto (con su audio) es un informe
+ * dentro de la tanda, se procesa en segundo plano y va solo a ClickUp.
+ * Parte semanal: todas las fotos y audios forman un solo parte.
+ * Lo que no se envió queda guardado en el celular.
  */
 export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }[] }) {
   const router = useRouter();
@@ -140,24 +142,48 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
     } = await supabase.auth.getUser();
     if (!user) return setError("Tu sesión expiró. Volvé a ingresar.");
 
-    // Cada foto con su audio = un informe. La nota escrita, si hay, va como un informe aparte.
-    const trabajos: { par?: Par; notas?: string }[] = pares.map((par) => ({ par }));
-    if (notas.trim()) trabajos.push({ notas: notas.trim() });
+    // Parte semanal: todo junto en un solo parte
+    if (tipo === "semanal") {
+      setEstado("Subiendo el parte...");
+      try {
+        await subirInforme(pares, notas.trim() || null, null, null);
+        setPares([]);
+        setNotas("");
+      } catch (e) {
+        setEstado(null);
+        return setError(`No se pudo subir (${e instanceof Error ? e.message : "error"}). Quedó guardado acá: revisá la señal y tocá Generar de nuevo.`);
+      }
+      setEstado(null);
+      return router.push(`/obras/${obraId}?ver=semanal`);
+    }
+
+    // Informe de visita: una tanda con un informe por foto (con su audio). La nota escrita va como uno más.
+    const tandaId = crypto.randomUUID();
+    const { error: et } = await supabase.from("tandas").insert({ id: tandaId, obra_id: obraId });
+    if (et) return setError(`No se pudo empezar la carga (${et.message}). Revisá la señal y probá de nuevo.`);
+    let nFoto = 0;
+    let nAudio = 0;
+    const trabajos: { par?: Par; notas?: string; orden: number }[] = pares.map((par) => ({ par, orden: par.foto ? ++nFoto : ++nAudio }));
+    if (notas.trim()) trabajos.push({ notas: notas.trim(), orden: 1 });
     let hechos = 0;
     const fallas: string[] = [];
     setEstado(`Subiendo 0 de ${trabajos.length}...`);
 
-    async function subirUno(t: { par?: Par; notas?: string }) {
+    async function subirInforme(lista: Par[], nota: string | null, tanda: string | null, orden: number | null) {
       const { data: informe, error: e1 } = await supabase
         .from("informes")
-        .insert({ obra_id: obraId, autor_id: user!.id, notas: t.notas ?? null, tipo })
+        .insert({ obra_id: obraId, autor_id: user!.id, notas: nota, tipo, tanda_id: tanda, tanda_orden: orden })
         .select("id")
         .single();
       if (e1 || !informe) throw new Error(e1?.message ?? "No se pudo crear el informe");
-      const archivos = [
-        t.par?.foto && { tipo: "foto" as const, medio: t.par.foto, nombre: `p01-foto.${t.par.foto.ext}` },
-        t.par?.audio && { tipo: "audio" as const, medio: t.par.audio, nombre: `p01-audio.${t.par.audio.ext}` },
-      ].filter((x) => !!x);
+      // Cada foto y su audio comparten el prefijo "pNN-" para que la IA sepa qué audio explica qué foto
+      const archivos = lista.flatMap((p, i) => {
+        const n = String(i + 1).padStart(2, "0");
+        return [
+          p.foto && { tipo: "foto" as const, medio: p.foto, nombre: `p${n}-foto.${p.foto.ext}` },
+          p.audio && { tipo: "audio" as const, medio: p.audio, nombre: `p${n}-audio.${p.audio.ext}` },
+        ].filter((x) => !!x);
+      });
       for (const a of archivos) {
         const path = `${obraId}/${informe.id}/${a.nombre}`;
         const mime = a.medio.blob.type || "application/octet-stream";
@@ -170,6 +196,10 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
       }
       // Procesa en segundo plano: la respuesta llega enseguida
       await fetch(`/api/informes/${informe.id}/procesar?fondo=1`, { method: "POST" });
+    }
+
+    async function subirUno(t: { par?: Par; notas?: string; orden: number }) {
+      await subirInforme(t.par ? [t.par] : [], t.notas ?? null, tandaId, t.orden);
       // Ya enviado: se saca de lo pendiente en el celular
       if (t.par) setPares((p) => p.filter((x) => x.id !== t.par!.id));
       else setNotas("");
@@ -202,7 +232,7 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
 
   const ocupado = estado !== null;
   const grabando = grabandoEn !== null;
-  const total = pares.length + (notas.trim() ? 1 : 0);
+  const fotosTanda = pares.filter((p) => p.foto).length;
   const grabandoSuelto = grabando && !pares.some((p) => p.id === grabandoEn);
 
   if (!obras.length) {
@@ -308,7 +338,7 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
           disabled={ocupado || grabando || !obraId || (!pares.length && !notas.trim())}
           onClick={generar}
         >
-          ✨ Generar {tipo === "semanal" ? (total === 1 ? "1 parte semanal" : total ? `${total} partes semanales` : "partes semanales") : total === 1 ? "1 informe" : total ? `${total} informes` : "informes"}
+          ✨ Generar {tipo === "semanal" ? "parte semanal" : `informe de visita${fotosTanda ? ` (${fotosTanda === 1 ? "1 foto" : `${fotosTanda} fotos`})` : ""}`}
         </button>
       </div>
     </div>

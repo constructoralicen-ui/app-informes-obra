@@ -4,6 +4,7 @@ import { adjuntarArchivo, contextoLista, crearTareaClickUp, crearTareaInforme, o
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
 import { parsearOpciones } from "@/lib/guia";
 import type { OpcionesIA } from "@/lib/ia";
+import { prioridadMaxima, tituloFoto, tituloParte, tituloVisita } from "@/lib/titulos";
 
 const IMAGEN_OK = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 type MimeImagen = (typeof IMAGEN_OK)[number];
@@ -37,7 +38,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
   const admin = createAdminClient();
   const { data: informe } = await admin
     .from("informes")
-    .select("id, obra_id, notas, autor_id, tipo, obras(nombre, clickup_list_id, indicaciones_ia)")
+    .select("id, obra_id, notas, autor_id, tipo, created_at, tanda_id, tanda_orden, obras(nombre, clickup_list_id, indicaciones_ia)")
     .eq("id", id)
     .single();
   if (!informe) return { ok: false, error: "Informe no encontrado" };
@@ -91,7 +92,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
     const { data: ajustes } = await admin
       .from("ajustes")
       .select("clave, valor")
-      .in("clave", ["indicaciones_ia", "indicaciones_guia", "opciones_guia", "mapa_obras"]);
+      .in("clave", ["indicaciones_ia", "indicaciones_guia", "indicaciones_glosario", "opciones_guia", "mapa_obras"]);
     const ajuste = (k: string) => ajustes?.find((a) => a.clave === k)?.valor;
     const obraInfo = informe.obras as unknown as {
       nombre: string;
@@ -129,8 +130,10 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
       : deGuia;
 
     // Encargado de quien cargó el informe (por su mail, según la guía)
-    const mailAutor = perfiles?.find((p) => p.id === informe.autor_id)?.email?.toLowerCase();
+    const perfilAutor = perfiles?.find((p) => p.id === informe.autor_id);
+    const mailAutor = perfilAutor?.email?.toLowerCase();
     const encargadoAutor = mailAutor ? guia.encargados.find((e) => e.mail === mailAutor)?.nombre ?? null : null;
+    const nombreAutor = encargadoAutor || perfilAutor?.nombre || mailAutor?.split("@")[0] || "Sin encargado";
 
     const resultado = await generarInforme({
       obra: obraNombre,
@@ -140,7 +143,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
       usuarios: (perfiles ?? []).map((p) => p.nombre).filter(Boolean) as string[],
       opciones,
       semanal: informe.tipo === "semanal",
-      indicaciones: [ajuste("indicaciones_ia"), ajuste("indicaciones_guia"), obraInfo?.indicaciones_ia].filter(Boolean).join("\n\n"),
+      indicaciones: [ajuste("indicaciones_ia"), ajuste("indicaciones_guia"), ajuste("indicaciones_glosario"), obraInfo?.indicaciones_ia].filter(Boolean).join("\n\n"),
     });
 
     // Reemplaza las tareas que todavía no se enviaron a ClickUp
@@ -172,12 +175,21 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
     });
     if (filas.length) await admin.from("tareas").insert(filas);
 
+    // Títulos simples: "Parte semanal - Obra - fecha", "Informe de visita (Encargado) - fecha" o, en una tanda, "Foto N (Encargado) - Prioridad"
+    let titulo: string;
+    if (informe.tipo === "semanal") titulo = tituloParte(obraNombre, informe.created_at);
+    else if (informe.tanda_id) {
+      const etiqueta = `${fotos.length ? "Foto" : transcripciones.length ? "Audio" : "Nota"} ${informe.tanda_orden ?? 1}`;
+      titulo = tituloFoto(etiqueta, nombreAutor, prioridadMaxima(filas.map((f) => f.prioridad)));
+      await admin.from("tandas").update({ titulo: tituloVisita(nombreAutor, informe.created_at) }).eq("id", informe.tanda_id).is("titulo", null);
+    } else titulo = tituloVisita(nombreAutor, informe.created_at);
+
     await admin
       .from("informes")
       .update({
         estado: "listo",
-        titulo: resultado.informe.titulo,
-        contenido: resultado.informe,
+        titulo,
+        contenido: { ...resultado.informe, titulo },
         transcripcion: transcripciones.join("\n\n---\n\n"),
         updated_at: new Date().toISOString(),
       })
@@ -189,6 +201,37 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
     await admin.from("informes").update({ estado: "error", error: mensaje }).eq("id", id);
     return { ok: false as const, error: mensaje };
   }
+}
+
+/**
+ * Devuelve la tarea de ClickUp de una tanda, creándola una sola vez aunque varias fotos se procesen a la vez.
+ * La primera que llega la "reserva" (clickup_task_id = 'creando'); las demás esperan a que esté.
+ */
+async function tareaDeTanda(tandaId: string, crear: () => Promise<{ id: string; url: string }>): Promise<string> {
+  const admin = createAdminClient();
+  const { data: tomada } = await admin
+    .from("tandas")
+    .update({ clickup_task_id: "creando" })
+    .eq("id", tandaId)
+    .is("clickup_task_id", null)
+    .select("id");
+  if (tomada?.length) {
+    try {
+      const t = await crear();
+      await admin.from("tandas").update({ clickup_task_id: t.id, clickup_url: t.url }).eq("id", tandaId);
+      return t.id;
+    } catch (e) {
+      await admin.from("tandas").update({ clickup_task_id: null }).eq("id", tandaId);
+      throw e;
+    }
+  }
+  for (let i = 0; i < 60; i++) {
+    const { data } = await admin.from("tandas").select("clickup_task_id").eq("id", tandaId).single();
+    if (data?.clickup_task_id && data.clickup_task_id !== "creando") return data.clickup_task_id;
+    if (!data?.clickup_task_id) return tareaDeTanda(tandaId, crear); // falló la otra: se intenta de nuevo
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error("La tarea de la visita en ClickUp tardó demasiado en crearse");
 }
 
 export type ResultadoClickUp = {
@@ -207,7 +250,7 @@ export async function enviarAClickUp(id: string, origen: string): Promise<Result
   const admin = createAdminClient();
   const { data: informe } = await admin
     .from("informes")
-    .select("id, obra_id, titulo, tipo, contenido, created_at, clickup_task_id, clickup_url, obras(nombre, clickup_list_id)")
+    .select("id, obra_id, titulo, tipo, contenido, created_at, clickup_task_id, clickup_url, tanda_id, obras(nombre, clickup_list_id)")
     .eq("id", id)
     .single();
   if (!informe) return { status: 404, error: "Informe no encontrado" };
@@ -259,29 +302,45 @@ export async function enviarAClickUp(id: string, origen: string): Promise<Result
     obraClickUp = (JSON.parse(mapa?.valor ?? "{}") as Record<string, string>)[obra.nombre] ?? obra.nombre;
   } catch {}
 
-  // Tarea del informe: agrupa todas las tareas como subtareas (se crea una sola vez)
+  // Tarea del informe: agrupa sus tareas como subtareas (se crea una sola vez).
+  // En una tanda: "Informe de visita (Encargado) - fecha" > "Foto N (Encargado) - Prioridad" > tareas.
   let parentId: string | null = informe.clickup_task_id;
   let parentUrl: string | null = informe.clickup_url;
+  let tandaTaskId: string | null = null;
   if (!parentId && tareas?.length) {
     const contenido = informe.contenido as ContenidoInforme | null;
     const fecha = new Date(informe.created_at).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
     const subobras = [...new Set(tareas.map((t) => t.subobra).filter(Boolean))];
     const enlace = `${origen}/informes/${id}`;
+    const base = { obra: obraClickUp, subobra: subobras.length === 1 ? (subobras[0] as string) : null, fecha };
     try {
+      if (informe.tanda_id) {
+        tandaTaskId = await tareaDeTanda(informe.tanda_id, async () => {
+          const { data: tanda } = await admin.from("tandas").select("titulo").eq("id", informe.tanda_id).single();
+          return crearTareaInforme(
+            obra.clickup_list_id!,
+            { ...base, subobra: null, titulo: tanda?.titulo ?? `Informe de visita - ${fecha.split("-").reverse().join("/")}`, descripcion: "" },
+            contexto,
+          );
+        });
+      }
       const p = await crearTareaInforme(
         obra.clickup_list_id,
         {
-          titulo: `Tareas según visita de obra fecha: ${fecha.split("-").reverse().join("/")}`,
+          ...base,
+          titulo: informe.titulo ?? "Informe de visita",
           descripcion: [contenido?.resumen ?? "", "", `Informe completo: ${enlace}`].join("\n").trim(),
-          obra: obraClickUp,
-          subobra: subobras.length === 1 ? (subobras[0] as string) : null,
-          fecha,
+          parent: tandaTaskId,
+          prioridad: informe.tanda_id ? prioridadMaxima(tareas.map((t) => t.prioridad)) : null,
         },
         contexto,
       );
       parentId = p.id;
       parentUrl = p.url;
       await admin.from("informes").update({ clickup_task_id: p.id, clickup_url: p.url }).eq("id", id);
+      // La foto de la tanda también va en su tarea "Foto N"
+      const primera = fotos.find((f) => f != null);
+      if (informe.tanda_id && primera) await adjuntarArchivo(p.id, primera.blob, primera.nombre).catch(() => {});
     } catch (e) {
       return { status: 502, error: `No se pudo crear la tarea del informe en ClickUp: ${e instanceof Error ? e.message : "error"}` };
     }
@@ -294,12 +353,16 @@ export async function enviarAClickUp(id: string, origen: string): Promise<Result
   for (const t of tareas ?? []) {
     try {
       const encargadoClickUpId = perfiles?.find((p) => p.id === t.encargado_id)?.clickup_user_id ?? null;
-      const r = await crearTareaClickUp(obra.clickup_list_id, t, {
-        obra: obraClickUp,
-        encargadoClickUpId,
-        contexto,
-        parent: parentId,
-      });
+      const datos = { obra: obraClickUp, encargadoClickUpId, contexto };
+      let r;
+      try {
+        r = await crearTareaClickUp(obra.clickup_list_id, t, { ...datos, parent: parentId });
+      } catch (e) {
+        // Si la lista no permite subtareas dentro de subtareas, va directo bajo la tarea de la tanda
+        if (!informe.tanda_id || !tandaTaskId) throw e;
+        r = await crearTareaClickUp(obra.clickup_list_id, t, { ...datos, parent: tandaTaskId });
+        avisos.push(`${t.titulo}: quedó bajo la tarea de la visita (activá "subtareas anidadas" en ClickUp para que quede dentro de la foto)`);
+      }
       await admin.from("tareas").update({ clickup_task_id: r.id, clickup_url: r.url }).eq("id", t.id);
       enviadas++;
       avisos.push(...r.avisos.map((a) => `${t.titulo}: ${a}`));

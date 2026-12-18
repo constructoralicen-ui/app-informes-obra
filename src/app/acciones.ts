@@ -49,6 +49,15 @@ export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Pr
   if (!(archivo instanceof File) || !archivo.size) return { ok: false, mensaje: "Elegí el archivo Excel de la guía." };
   try {
     const guia = await leerGuia(await archivo.arrayBuffer());
+    if (guia.glosario) {
+      const { error } = await supabase.from("ajustes").upsert([{ clave: "indicaciones_glosario", valor: guia.glosario }]);
+      if (error) throw new Error(error.message);
+    }
+    if (!guia.esGuia) {
+      return guia.glosarioItems
+        ? { ok: true, mensaje: `Glosario importado: ${guia.glosarioItems} expresiones. La IA ya las usa para redactar las tareas.` }
+        : { ok: false, mensaje: "No encontré hojas de la guía ni una hoja Glosario en ese archivo." };
+    }
     const { error } = await supabase.from("ajustes").upsert([
       { clave: "indicaciones_guia", valor: guia.texto || null },
       { clave: "mapa_obras", valor: JSON.stringify(guia.mapaObras) },
@@ -107,6 +116,7 @@ export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Pr
             : `No se crearon usuarios: no encontré encargados con mail y contraseña (columnas leídas en la hoja Encargados: ${guia.columnasEncargados.join(", ") || "ninguna"}). `
           : "") +
         `Guía importada: ${guia.completados} indicaciones.` +
+        (guia.glosarioItems ? ` Glosario: ${guia.glosarioItems} expresiones.` : "") +
         ` Listas desplegables: ${guia.opciones.subobras.length} subobras, ${guia.opciones.rubros.length} rubros, ${guia.opciones.unidades.length} unidades, ${guia.opciones.encargados.length} encargados` +
         ` (${guia.opciones.encargados.filter((e) => e.mail).length} con mail).` +
         (asociadas ? ` Listas de ClickUp asociadas a ${asociadas} obras.` : "") +
