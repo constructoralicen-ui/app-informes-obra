@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { EXT, comprimirFoto } from "@/lib/medios";
+import { useGrabadora } from "@/lib/useGrabadora";
 import { guardarBorrador, leerBorrador } from "@/lib/borrador";
 import { TIPOS, type TipoInforme } from "@/lib/tipoInforme";
 
 type Medio = { blob: Blob; url: string; ext: string };
-type Par = { id: string; foto?: Medio; audio?: Medio };
+/** Una foto con su audio. "mas" = audios que se siguieron grabando después (por ejemplo si se cortó). */
+type Par = { id: string; foto?: Medio; audio?: Medio; mas?: Medio[] };
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
@@ -25,12 +27,13 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
   const [tipo, setTipo] = useState<TipoInforme>("visita");
   const [pares, setPares] = useState<Par[]>([]);
   const [notas, setNotas] = useState("");
-  const [grabandoEn, setGrabandoEn] = useState<string | null>(null);
-  const [segundos, setSegundos] = useState(0);
   const [estado, setEstado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const recorder = useRef<MediaRecorder | null>(null);
-  const trozos = useRef<Blob[]>([]);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const { grabandoEn, segundos, grabar: empezar, detener } = useGrabadora((id, audio, cortado) => {
+    agregarAudio(id, audio);
+    if (cortado) setAviso("La grabación se cortó (seguramente se bloqueó la pantalla). Se guardó lo grabado hasta ahí: tocá \"Seguir grabando\" para continuar.");
+  });
 
   // Recordar la última obra usada en este celular
   useEffect(() => {
@@ -49,6 +52,7 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
           id: p.id,
           foto: p.foto && { ...p.foto, url: URL.createObjectURL(p.foto.blob) },
           audio: p.audio && { ...p.audio, url: URL.createObjectURL(p.audio.blob) },
+          mas: p.mas?.map((m) => ({ ...m, url: URL.createObjectURL(m.blob) })),
         })));
         setNotas(b.notas ?? "");
       }
@@ -60,14 +64,11 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
   useEffect(() => {
     if (!cargado.current) return;
     const sinUrl = (m?: Medio) => m && { blob: m.blob, ext: m.ext };
-    guardarBorrador({ pares: pares.map((p) => ({ id: p.id, foto: sinUrl(p.foto), audio: sinUrl(p.audio) })), notas });
+    guardarBorrador({
+      pares: pares.map((p) => ({ id: p.id, foto: sinUrl(p.foto), audio: sinUrl(p.audio), mas: p.mas?.map((m) => ({ blob: m.blob, ext: m.ext })) })),
+      notas,
+    });
   }, [pares, notas]);
-
-  useEffect(() => {
-    if (!grabandoEn) return;
-    const t = setInterval(() => setSegundos((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [grabandoEn]);
 
   function elegirObra(id: string) {
     setObraId(id);
@@ -84,27 +85,20 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
     setPares((p) => [...p, ...nuevos]);
   }
 
+  /** Primer audio de la foto, o uno más si ya tenía (seguir grabando). */
+  function agregarAudio(parId: string, audio: Medio) {
+    setPares((p) =>
+      p.some((x) => x.id === parId)
+        ? p.map((x) => (x.id !== parId ? x : x.audio ? { ...x, mas: [...(x.mas ?? []), audio] } : { ...x, audio }))
+        : [...p, { id: parId, audio }],
+    );
+  }
+
   async function grabar(parId: string) {
     setError(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "audio/mp4";
-      const rec = new MediaRecorder(stream, { mimeType: mime });
-      trozos.current = [];
-      rec.ondataavailable = (e) => e.data.size && trozos.current.push(e.data);
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(trozos.current, { type: mime });
-        const audio = { blob, url: URL.createObjectURL(blob), ext: EXT[mime] ?? "webm" };
-        setPares((p) => (p.some((x) => x.id === parId) ? p.map((x) => (x.id === parId ? { ...x, audio } : x)) : [...p, { id: parId, audio }]));
-      };
-      rec.start();
-      recorder.current = rec;
-      setSegundos(0);
-      setGrabandoEn(parId);
-    } catch {
-      setError("No se pudo usar el micrófono. Revisá que la app tenga permiso para usarlo.");
-    }
+    setAviso(null);
+    const e = await empezar(parId);
+    if (e) setError(e);
   }
 
   /** Usa un audio ya guardado en el celular (por ejemplo uno de WhatsApp) para esa foto. */
@@ -116,19 +110,13 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
     if (!ext || ext.length > 5) ext = EXT[tipo] ?? "m4a";
     if (!tipo) tipo = ext === "mp3" ? "audio/mpeg" : ext === "ogg" ? "audio/ogg" : ext === "wav" ? "audio/wav" : "audio/mp4";
     const blob = new Blob([f], { type: tipo });
-    const audio = { blob, url: URL.createObjectURL(blob), ext };
-    setPares((p) => (p.some((x) => x.id === parId) ? p.map((x) => (x.id === parId ? { ...x, audio } : x)) : [...p, { id: parId, audio }]));
-  }
-
-  function detener() {
-    recorder.current?.stop();
-    setGrabandoEn(null);
+    agregarAudio(parId, { blob, url: URL.createObjectURL(blob), ext });
   }
 
   function quitar(id: string, que: "foto" | "audio" | "todo") {
     setPares((p) =>
       p
-        .map((x) => (x.id !== id ? x : que === "todo" ? null : { ...x, [que]: undefined }))
+        .map((x) => (x.id !== id ? x : que === "todo" ? null : que === "audio" ? { ...x, audio: undefined, mas: undefined } : { ...x, foto: undefined }))
         .filter((x): x is Par => !!x && (!!x.foto || !!x.audio)),
     );
   }
@@ -182,6 +170,7 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
         return [
           p.foto && { tipo: "foto" as const, medio: p.foto, nombre: `p${n}-foto.${p.foto.ext}` },
           p.audio && { tipo: "audio" as const, medio: p.audio, nombre: `p${n}-audio.${p.audio.ext}` },
+          ...(p.mas ?? []).map((m, j) => ({ tipo: "audio" as const, medio: m, nombre: `p${n}-audio-${j + 2}.${m.ext}` })),
         ].filter((x) => !!x);
       });
       for (const a of archivos) {
@@ -276,10 +265,23 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
             <img src={p.foto.url} alt="" className="max-h-72 w-full rounded-lg object-cover" />
           )}
           {p.audio ? (
-            <div className="flex items-center gap-2">
-              <audio controls src={p.audio.url} className="h-10 flex-1" />
-              {p.foto && (
-                <button className="text-sm text-slate-500" onClick={() => quitar(p.id, "audio")} disabled={ocupado || grabando}>Regrabar</button>
+            <div className="space-y-2">
+              {[p.audio, ...(p.mas ?? [])].map((a, j) => (
+                <div key={j} className="flex items-center gap-2">
+                  <audio controls src={a.url} className="h-10 flex-1" />
+                  {j === 0 && p.foto && (
+                    <button className="text-sm text-slate-500" onClick={() => quitar(p.id, "audio")} disabled={ocupado || grabando}>Borrar audio</button>
+                  )}
+                </div>
+              ))}
+              {grabandoEn === p.id ? (
+                <button className="btn w-full animate-pulse bg-red-600 py-4 text-base text-white" onClick={detener}>
+                  ■ Terminar audio ({fmt(segundos)})
+                </button>
+              ) : (
+                <button className="btn-secondary w-full" onClick={() => grabar(p.id)} disabled={ocupado || grabando}>
+                  🎙️ Seguir grabando
+                </button>
               )}
             </div>
           ) : grabandoEn === p.id ? (
@@ -329,6 +331,8 @@ export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }
         <textarea className="input mt-2 min-h-20" value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Algo que quieras agregar por escrito..." />
       </details>
 
+      {aviso && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{aviso}</p>}
+      {grabando && <p className="text-center text-xs text-slate-500">Mientras grabás, la pantalla queda encendida. Si se corta, lo grabado no se pierde.</p>}
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {estado && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{estado} No cierres la app hasta que termine de subir.</p>}
 

@@ -4,6 +4,7 @@ import { requerirUsuario } from "@/lib/auth";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { EliminarInforme } from "@/components/EliminarInforme";
+import { CompartirPdf } from "@/components/CompartirPdf";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
 const ZONA = "America/Argentina/Buenos_Aires";
@@ -60,6 +61,17 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
     return grupos;
   }
 
+  /** Ver todo junto (en pantalla) y compartir o descargar el PDF de ese nivel. */
+  const acciones = (consulta: string) => {
+    const q = `${consulta}${ver === "semanal" ? "&tipo=semanal" : ""}`;
+    return (
+      <span className="flex shrink-0 items-center gap-1">
+        <Link href={`/obras/${id}/ver?${q}`} title="Ver todo junto" className="rounded-lg border border-slate-300 bg-panel px-2 py-1 text-sm hover:border-slate-400">👁</Link>
+        <CompartirPdf url={`/api/obras/${id}/pdf?${q}`} compacto />
+      </span>
+    );
+  };
+
   const fila = (i: Fila, sangria: string) => (
     <div key={i.id} className={`card flex items-center gap-2 py-3 hover:border-orange-300 ${sangria}`}>
       <Link href={`/informes/${i.id}`} className="flex min-w-0 flex-1 items-center gap-4">
@@ -74,6 +86,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
         </div>
         <EstadoBadge estado={i.estado} />
       </Link>
+      {i.estado === "listo" && <CompartirPdf informeId={i.id} compacto />}
       {(perfil.rol === "admin" || i.autor_id === user.id) && (
         <EliminarInforme id={i.id} obraId={id} chico enClickUp={!!i.clickup_task_id} />
       )}
@@ -131,9 +144,10 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
             <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl bg-navy px-4 py-3 text-white [&::-webkit-details-marker]:hidden">
               <span className="transition-transform group-open/mes:rotate-90">▶</span>
               <span className="flex-1 text-lg font-semibold">{nombreMes}</span>
-              <span className="text-xs text-white/70">
+              <span className="hidden text-xs text-white/70 sm:inline">
                 {ver === "semanal" ? plural(todos.length, "parte", "partes") : `${plural(dias.size, "visita", "visitas")} · ${plural(todos.length, "informe", "informes")}`}
               </span>
+              {acciones(`mes=${mes}`)}
             </summary>
 
             {[...dias.entries()].map(([dia, lista]) => {
@@ -150,7 +164,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
                         {plural(lista.length, ver === "semanal" ? "parte" : "informe", ver === "semanal" ? "partes" : "informes")} · {plural(lista.reduce((n, f) => n + f.nTareas, 0), ver === "semanal" ? "trabajo" : "tarea", ver === "semanal" ? "trabajos" : "tareas")}
                       </p>
                     </div>
-                    {ver === "visita" && <Link href={`/obras/${id}/visita/${dia}`} className="btn-secondary text-sm">📋 Informe del día</Link>}
+                    {acciones(`dia=${dia}`)}
                   </summary>
                   {porTanda(lista).map((g) =>
                     !g.tanda ? (
@@ -166,6 +180,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
                               {g.items.some((f) => f.estado === "procesando") && <span className="text-amber-700"> · procesando…</span>}
                             </p>
                           </div>
+                          {acciones(`tanda=${g.clave}`)}
                         </summary>
                         {g.items.map((i) => fila(i, "ml-4 sm:ml-6"))}
                       </details>
