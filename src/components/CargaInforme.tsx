@@ -91,61 +91,115 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
     if (e) setError(e);
   }
 
-  async function generar() {
-    setError(null);
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return setError("Tu sesión expiró. Volvé a ingresar.");
-
-    // Los textos de cada foto van como notas, indicando a qué foto corresponden
-    const conFoto = recuadros.filter((r) => r.foto);
-    const notas = [
-      ...conFoto.map((r, i) => (r.texto.trim() ? `Foto ${i + 1}: ${r.texto.trim()}` : "")),
-      general.texto.trim(),
-    ].filter(Boolean).join("\n");
-
-    setEstado("Creando...");
+  /** Crea un informe y sube sus fotos y audios. Cada foto y su audio comparten el prefijo "pNN-". */
+  async function subirInforme(
+    supabase: ReturnType<typeof createClient>,
+    autor: string,
+    fotos: Recuadro[],
+    gen: Recuadro | null,
+    notas: string,
+    tanda: { id: string; orden: number } | null,
+    avance?: (i: number, n: number) => void,
+  ) {
     const { data: informe, error: e1 } = await supabase
       .from("informes")
-      .insert({ obra_id: obraId, autor_id: user.id, notas: notas || null, tipo })
+      .insert({ obra_id: obraId, autor_id: autor, notas: notas || null, tipo, tanda_id: tanda?.id ?? null, tanda_orden: tanda?.orden ?? null })
       .select("id")
       .single();
-    if (e1 || !informe) {
-      setEstado(null);
-      return setError(e1?.message ?? "No se pudo crear");
-    }
+    if (e1 || !informe) throw new Error(e1?.message ?? "No se pudo crear el informe");
 
-    // Cada foto y su audio comparten el prefijo "pNN-": así la IA sabe qué audio explica qué foto
     const archivos: { tipo: "foto" | "audio"; medio: Medio; nombre: string }[] = [];
-    conFoto.forEach((r, i) => {
+    fotos.forEach((r, i) => {
       const p = `p${String(i + 1).padStart(2, "0")}`;
       archivos.push({ tipo: "foto", medio: r.foto!, nombre: `${p}-foto.${r.foto!.ext}` });
       if (r.audio) archivos.push({ tipo: "audio", medio: r.audio, nombre: `${p}-audio.${r.audio.ext}` });
       (r.mas ?? []).forEach((m, j) => archivos.push({ tipo: "audio", medio: m, nombre: `${p}-audio-${j + 2}.${m.ext}` }));
     });
-    if (general.audio) archivos.push({ tipo: "audio", medio: general.audio, nombre: `general-audio.${general.audio.ext}` });
-    (general.mas ?? []).forEach((m, j) => archivos.push({ tipo: "audio", medio: m, nombre: `general-audio-${j + 2}.${m.ext}` }));
+    if (gen?.audio) archivos.push({ tipo: "audio", medio: gen.audio, nombre: `general-audio.${gen.audio.ext}` });
+    (gen?.mas ?? []).forEach((m, j) => archivos.push({ tipo: "audio", medio: m, nombre: `general-audio-${j + 2}.${m.ext}` }));
 
     for (const [i, a] of archivos.entries()) {
-      setEstado(`Subiendo ${i + 1} de ${archivos.length}...`);
+      avance?.(i + 1, archivos.length);
       const path = `${obraId}/${informe.id}/${a.nombre}`;
       const mime = a.medio.blob.type || "application/octet-stream";
       const { error: e2 } = await supabase.storage.from("evidencias").upload(path, a.medio.blob, { contentType: mime });
       if (e2) {
-        setEstado(null);
-        return setError(`Error subiendo ${a.nombre}: ${e2.message}`);
+        await supabase.from("informes").delete().eq("id", informe.id);
+        throw new Error(`Error subiendo ${a.nombre}: ${e2.message}`);
       }
       await supabase.from("archivos").insert({ informe_id: informe.id, tipo: a.tipo, storage_path: path, mime });
     }
+    return informe.id as string;
+  }
 
+  async function generar() {
+    setError(null);
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return setError("Tu sesión expiró. Volvé a ingresar.");
+    const conFoto = recuadros.filter((r) => r.foto);
+    const hayGeneral = !!(general.audio || general.texto.trim());
+
+    // Informe de visita: una tanda, con un informe por foto (y el comentario general como uno más).
+    // Así en la app y en ClickUp queda: Tanda > Foto > tareas.
+    if (tipo === "visita") {
+      const tandaId = crypto.randomUUID();
+      const { error: et } = await supabase.from("tandas").insert({ id: tandaId, obra_id: obraId });
+      if (et) return setError(`No se pudo empezar la carga (${et.message}). Revisá la señal y probá de nuevo.`);
+      const trabajos = [
+        ...conFoto.map((r, i) => ({ fotos: [r], gen: null, notas: r.texto.trim(), orden: i + 1, id: r.id })),
+        ...(hayGeneral ? [{ fotos: [] as Recuadro[], gen: general, notas: general.texto.trim(), orden: 1, id: "general" }] : []),
+      ];
+      const fallas: string[] = [];
+      let hechos = 0;
+      setEstado(`Subiendo 0 de ${trabajos.length}...`);
+      const cola = [...trabajos];
+      await Promise.all(
+        Array.from({ length: Math.min(3, cola.length) }, async () => {
+          for (let t = cola.shift(); t; t = cola.shift()) {
+            try {
+              const id = await subirInforme(supabase, user.id, t.fotos, t.gen, t.notas, { id: tandaId, orden: t.orden });
+              await fetch(`/api/informes/${id}/procesar?fondo=1`, { method: "POST" });
+              // Ya enviado: se saca de lo pendiente
+              if (t.id === "general") setGeneral({ id: "general", texto: "" });
+              else setRecuadros((rs) => rs.filter((x) => x.id !== t.id));
+            } catch (e) {
+              fallas.push(e instanceof Error ? e.message : "error");
+            }
+            hechos++;
+            setEstado(`Subiendo ${hechos} de ${trabajos.length}...`);
+          }
+        }),
+      );
+      setEstado(null);
+      if (fallas.length) {
+        return setError(`No se pudieron subir ${fallas.length} de ${trabajos.length} (${fallas[0]}). Quedaron guardados acá: revisá la señal y tocá Generar de nuevo.`);
+      }
+      await guardarCarga(clave, null);
+      return router.push(`/obras/${obraId}`);
+    }
+
+    // Parte semanal: todo junto en un solo parte. Los textos de cada foto van como notas.
+    const notas = [
+      ...conFoto.map((r, i) => (r.texto.trim() ? `Foto ${i + 1}: ${r.texto.trim()}` : "")),
+      general.texto.trim(),
+    ].filter(Boolean).join("\n");
+    setEstado("Creando...");
+    let id: string;
+    try {
+      id = await subirInforme(supabase, user.id, conFoto, general, notas, null, (i, n) => setEstado(`Subiendo ${i} de ${n}...`));
+    } catch (e) {
+      setEstado(null);
+      return setError(e instanceof Error ? e.message : "No se pudo crear");
+    }
     await guardarCarga(clave, null); // ya subido: se borra lo guardado en el celular
     setEstado("La IA está transcribiendo y armando todo. Puede tardar un par de minutos...");
-    const res = await fetch(`/api/informes/${informe.id}/procesar`, { method: "POST" });
+    const res = await fetch(`/api/informes/${id}/procesar`, { method: "POST" });
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
       setError(j.error ?? "Error al procesar. Podés reintentar desde el informe.");
     }
-    router.push(`/informes/${informe.id}`);
+    router.push(`/informes/${id}`);
   }
 
   const ocupado = estado !== null;
