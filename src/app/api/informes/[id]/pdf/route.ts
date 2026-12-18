@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { generarPdf } from "@/lib/pdf";
+import { generarDocumento } from "@/lib/pdf-documento";
 import { datosPdf, nombreArchivo } from "@/lib/niveles";
 
 export const maxDuration = 60;
@@ -11,7 +11,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/informes/[id]/p
   const { data: informe } = await supabase.from("informes").select("created_at").eq("id", id).maybeSingle();
   if (!informe) return Response.json({ error: "No encontrado" }, { status: 404 });
   const [d] = await datosPdf(supabase, [id]);
-  const pdf = await generarPdf(d);
+  const pdf = await generarDocumento({ tipo: d.tipo, titulo: d.titulo, obra: d.obra, informes: [d] });
   const archivo = `${nombreArchivo(d.titulo)}-${nombreArchivo(d.obra)}-${new Date(informe.created_at).toISOString().slice(0, 10)}.pdf`;
   return new Response(new Uint8Array(pdf), {
     headers: {
