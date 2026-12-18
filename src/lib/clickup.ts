@@ -429,3 +429,32 @@ export async function adjuntarArchivo(taskId: string, archivo: Blob, nombre: str
   form.append("attachment", archivo, nombre);
   await llamar(`/task/${taskId}/attachment`, { method: "POST", body: form });
 }
+
+// ---------------- Tipo de tarea (Nota de reunión) ----------------
+
+let tipoNotaReunion: Promise<number | null> | null = null;
+
+/** ID del tipo de tarea "Nota de reunión" (Meeting Note) del Workspace, o null si no existe. */
+export function idNotaDeReunion(): Promise<number | null> {
+  tipoNotaReunion ??= (async () => {
+    const { teams } = await llamar<{ teams: { id: string }[] }>(`/team`);
+    for (const t of teams) {
+      const { custom_items } = await llamar<{ custom_items: { id: number; name: string }[] }>(`/team/${t.id}/custom_item`);
+      const tipo = custom_items.find((c) => /nota de reunion|meeting note/.test(normalizar(c.name)));
+      if (tipo) return tipo.id;
+    }
+    return null;
+  })().catch((e) => {
+    tipoNotaReunion = null; // se vuelve a intentar la próxima vez
+    throw e;
+  });
+  return tipoNotaReunion;
+}
+
+/** Cambia el tipo de una tarea a "Nota de reunión". Devuelve false si el Workspace no tiene ese tipo. */
+export async function marcarNotaDeReunion(taskId: string) {
+  const id = await idNotaDeReunion();
+  if (id == null) return false;
+  await llamar(`/task/${taskId}`, { method: "PUT", body: JSON.stringify({ custom_item_id: id }) });
+  return true;
+}
