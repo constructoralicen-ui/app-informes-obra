@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requerirUsuario } from "@/lib/auth";
 import { CLIENTES, clienteDe } from "@/lib/clientes";
+import { TIPOS } from "@/lib/tipoInforme";
 
 export default async function Inicio() {
   const { supabase, perfil } = await requerirUsuario();
@@ -53,7 +54,7 @@ export default async function Inicio() {
                     <p className="text-xs text-slate-400">{n} {n === 1 ? "informe" : "informes"}</p>
                   </Link>
                   <div className="flex w-36 shrink-0 flex-col gap-2">
-                    <Link href={`/obras/${o.id}`} className="btn-secondary w-full whitespace-nowrap px-2 py-2 text-sm">Ver</Link>
+                    <Link href={`/obras/${o.id}/nuevo?tipo=semanal`} className={`btn w-full whitespace-nowrap px-2 py-2 text-sm ${TIPOS.semanal.boton}`}>+ Nuevo parte</Link>
                     <Link href={`/obras/${o.id}/nuevo`} className="btn-primary w-full whitespace-nowrap px-2 py-2 text-sm">+ Nuevo informe</Link>
                   </div>
                 </div>

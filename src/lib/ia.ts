@@ -61,7 +61,10 @@ Tu trabajo:
 2. Extraer TODAS las tareas concretas que hay que ejecutar para cumplir lo pedido o resolver lo observado.
 
 Reglas para las tareas:
-- Una tarea = una acción concreta y verificable, empezando con un verbo ("Reparar...", "Pedir cotización..."). El título tiene que alcanzar por sí solo: no hay descripción aparte.
+- Una tarea = una acción concreta y verificable. El título tiene que alcanzar por sí solo: no hay descripción aparte.
+- REDACCIÓN PROFESIONAL: el título NO copia cómo se habló en el audio. Escribilo como un ítem de pliego o cómputo de obra, con terminología técnica de construcción en Argentina, corto y claro (idealmente menos de 12 palabras).
+  Ejemplos: "poner cerámicos" → "Provisión y colocación de revestimiento cerámico en piso"; "tapar las canaletas de la luz" → "Cierre de canaletas de instalación eléctrica"; "arreglar la humedad" → "Tratamiento de humedad en muro"; "pintar" → "Pintura látex interior en muros"; "picar la pared" → "Picado de revoque"; "falta la tapa" → "Provisión e instalación de tapa de cámara".
+  No pongas la ubicación ni la cantidad en el título si van en sus campos.
 - "rubro": el rubro de obra (ej. Albañilería, Electricidad, Sanitarios, Pintura, Herrería, Estructura, Carpintería, Instalaciones, Limpieza, Seguridad e higiene, Administración). Si no es claro, el más probable.
 - "proveedor": empresa o gremio que la ejecuta si se menciona o se deduce; si no, cadena vacía.
 - "encargado": persona responsable si se menciona; si no, cadena vacía (se asigna a quien cargó el informe). Si coincide con un usuario de la lista, usá ese nombre exacto.
@@ -77,7 +80,7 @@ Reglas para las tareas:
 
 const PARTE_SEMANAL = `ESTO ES UN PARTE SEMANAL: un registro de trabajos YA REALIZADOS en la semana, no de tareas pendientes.
 - El informe resume lo que se hizo en la semana (avance, trabajos terminados, observaciones).
-- En "tareas" listá cada TRABAJO REALIZADO, con el título en pasado ("Se colocaron 12 m2 de cerámica en baño PB").
+- En "tareas" listá cada TRABAJO REALIZADO, con el título redactado como ítem de obra profesional ("Provisión y colocación de revestimiento cerámico en piso"), sin la cantidad ni la ubicación (van en sus campos).
 - Completá rubro, subobra, ubicación, cantidad y unidad cuando se sepan. Prioridad "normal" y fecha_limite vacía.
 - "proximos_pasos" solo si se mencionan.
 Generá el parte semanal y el listado de trabajos realizados.`;

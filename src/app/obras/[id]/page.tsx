@@ -19,7 +19,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
     supabase.from("obras").select("*").eq("id", id).single(),
     supabase
       .from("informes")
-      .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, tipo, profiles(nombre, email), tareas(count)")
+      .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, tipo, tanda_id, tanda_orden, tandas(titulo), profiles(nombre, email), tareas(count)")
       .eq("obra_id", id)
       .order("created_at", { ascending: false }),
   ]);
@@ -32,6 +32,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
     return {
       ...i,
       autorNombre: autor?.nombre ?? autor?.email ?? "Sin autor",
+      tandaTitulo: (i.tandas as unknown as { titulo: string | null } | null)?.titulo ?? null,
       nTareas: (i.tareas as unknown as { count: number }[])[0]?.count ?? 0,
       dia: d.toLocaleDateString("en-CA", { timeZone: ZONA }), // 2026-12-17
       mes: d.toLocaleDateString("en-CA", { timeZone: ZONA }).slice(0, 7), // 2026-12
@@ -46,6 +47,38 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
     dias.set(f.dia, [...(dias.get(f.dia) ?? []), f]);
     meses.set(f.mes, dias);
   }
+
+  /** Agrupa los informes de un día por tanda (lo que se mandó junto desde la carga rápida). */
+  function porTanda(lista: Fila[]) {
+    const grupos: { clave: string; tanda: boolean; items: Fila[] }[] = [];
+    for (const f of lista) {
+      const g = f.tanda_id ? grupos.find((x) => x.clave === f.tanda_id) : undefined;
+      if (g) g.items.push(f);
+      else grupos.push({ clave: f.tanda_id ?? f.id, tanda: !!f.tanda_id, items: [f] });
+    }
+    for (const g of grupos) g.items.sort((a, b) => a.created_at.localeCompare(b.created_at));
+    return grupos;
+  }
+
+  const fila = (i: Fila, sangria: string) => (
+    <div key={i.id} className={`card flex items-center gap-2 py-3 hover:border-orange-300 ${sangria}`}>
+      <Link href={`/informes/${i.id}`} className="flex min-w-0 flex-1 items-center gap-4">
+        <div className="flex-1">
+          <p className="font-semibold">{i.titulo ?? "Informe sin procesar"}</p>
+          <p className="text-xs text-slate-500">
+            {new Date(i.created_at).toLocaleTimeString("es-AR", { timeStyle: "short", timeZone: ZONA })} ·{" "}
+            {i.autorNombre} · {plural(i.nTareas, ver === "semanal" ? "trabajo" : "tarea", ver === "semanal" ? "trabajos" : "tareas")}
+            {i.clickup_task_id && <span className="text-emerald-700"> · ✓ en ClickUp</span>}
+            {i.estado === "listo" && i.error?.startsWith("ClickUp:") && <span className="text-red-600"> · falta enviar a ClickUp</span>}
+          </p>
+        </div>
+        <EstadoBadge estado={i.estado} />
+      </Link>
+      {(perfil.rol === "admin" || i.autor_id === user.id) && (
+        <EliminarInforme id={i.id} obraId={id} chico enClickUp={!!i.clickup_task_id} />
+      )}
+    </div>
+  );
 
   const procesando = filas.filter((f) => f.estado === "procesando").length;
 
@@ -119,25 +152,25 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
                     </div>
                     {ver === "visita" && <Link href={`/obras/${id}/visita/${dia}`} className="btn-secondary text-sm">📋 Informe del día</Link>}
                   </summary>
-                  {lista.map((i) => (
-                    <div key={i.id} className="card ml-4 flex items-center gap-2 py-3 hover:border-orange-300 sm:ml-8">
-                    <Link href={`/informes/${i.id}`} className="flex min-w-0 flex-1 items-center gap-4">
-                      <div className="flex-1">
-                        <p className="font-semibold">{i.titulo ?? "Informe sin procesar"}</p>
-                        <p className="text-xs text-slate-500">
-                          {new Date(i.created_at).toLocaleTimeString("es-AR", { timeStyle: "short", timeZone: ZONA })} ·{" "}
-                          {i.autorNombre} · {plural(i.nTareas, ver === "semanal" ? "trabajo" : "tarea", ver === "semanal" ? "trabajos" : "tareas")}
-                          {i.clickup_task_id && <span className="text-emerald-700"> · ✓ en ClickUp</span>}
-                          {i.estado === "listo" && i.error?.startsWith("ClickUp:") && <span className="text-red-600"> · falta enviar a ClickUp</span>}
-                        </p>
-                      </div>
-                      <EstadoBadge estado={i.estado} />
-                    </Link>
-                    {(perfil.rol === "admin" || i.autor_id === user.id) && (
-                      <EliminarInforme id={i.id} obraId={id} chico enClickUp={!!i.clickup_task_id} />
-                    )}
-                    </div>
-                  ))}
+                  {porTanda(lista).map((g) =>
+                    !g.tanda ? (
+                      fila(g.items[0], "ml-4 sm:ml-8")
+                    ) : (
+                      <details key={g.clave} className="group/tanda ml-4 space-y-2 sm:ml-8">
+                        <summary className="card flex cursor-pointer list-none items-center gap-3 border-orange-300 py-3 [&::-webkit-details-marker]:hidden">
+                          <span className="text-orange-700 transition-transform group-open/tanda:rotate-90">▶</span>
+                          <div className="flex-1">
+                            <p className="font-semibold">{g.items[0].tandaTitulo ?? `Informe de visita (${g.items[0].autorNombre})`}</p>
+                            <p className="text-xs text-slate-500">
+                              {plural(g.items.length, "foto", "fotos")} · {plural(g.items.reduce((n, f) => n + f.nTareas, 0), "tarea", "tareas")}
+                              {g.items.some((f) => f.estado === "procesando") && <span className="text-amber-700"> · procesando…</span>}
+                            </p>
+                          </div>
+                        </summary>
+                        {g.items.map((i) => fila(i, "ml-4 sm:ml-6"))}
+                      </details>
+                    ),
+                  )}
                 </details>
               );
             })}

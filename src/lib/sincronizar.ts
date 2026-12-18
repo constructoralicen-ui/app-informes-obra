@@ -96,7 +96,11 @@ export async function sincronizarDesdeClickUp(taskId: string, evento: string) {
   const { data: informe } = tarea
     ? { data: null }
     : await admin.from("informes").select("id").eq("clickup_task_id", taskId).maybeSingle();
-  if (!tarea && !informe) return "ignorada";
+  if (!tarea && !informe) {
+    // Tarea que agrupa una tanda: si la borran en ClickUp, la próxima foto crea una nueva
+    if (evento === "taskDeleted") await admin.from("tandas").update({ clickup_task_id: null, clickup_url: null }).eq("clickup_task_id", taskId);
+    return "ignorada";
+  }
 
   if (evento === "taskDeleted") {
     if (tarea) await admin.from("tareas").update({ clickup_task_id: null, clickup_url: null, incluir: false }).eq("id", tarea.id);
@@ -104,7 +108,7 @@ export async function sincronizarDesdeClickUp(taskId: string, evento: string) {
     return "borrada";
   }
 
-  // La tarea principal se llama "Tareas según visita de obra fecha: ..."; su nombre no cambia el título del informe
+  // El nombre de la tarea del informe en ClickUp no cambia el título en la app
   if (informe) return "informe";
   const remota = await leerTareaClickUp(taskId);
   const datos = { ...remota.datos };

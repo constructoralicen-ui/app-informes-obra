@@ -1,4 +1,4 @@
-import type { Tarea } from "@/lib/tipos";
+import type { Prioridad, Tarea } from "@/lib/tipos";
 
 const API = "https://api.clickup.com/api/v2";
 const PRIORIDAD_CLICKUP = { urgente: 1, alta: 2, normal: 3, baja: 4 } as const;
@@ -397,7 +397,7 @@ export async function registrarWebhooks(endpoint: string, anteriores: WebhookGua
  */
 export async function crearTareaInforme(
   listId: string,
-  datos: { titulo: string; descripcion: string; obra: string; subobra: string | null; fecha: string },
+  datos: { titulo: string; descripcion: string; obra: string; subobra: string | null; fecha: string; parent?: string | null; prioridad?: Prioridad | null },
   contexto: ContextoLista,
 ) {
   const custom_fields: { id: string; value: unknown; value_options?: unknown }[] = [];
@@ -417,6 +417,8 @@ export async function crearTareaInforme(
       description: datos.descripcion,
       start_date: fechaMs(datos.fecha),
       custom_fields,
+      ...(datos.parent ? { parent: datos.parent } : {}),
+      ...(datos.prioridad ? { priority: PRIORIDAD_CLICKUP[datos.prioridad] } : {}),
     }),
   });
 }
