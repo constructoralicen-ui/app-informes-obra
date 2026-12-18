@@ -5,10 +5,18 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { EXT, comprimirFoto } from "@/lib/medios";
 import { TIPOS, type TipoInforme } from "@/lib/tipoInforme";
+import { useGrabadora } from "@/lib/useGrabadora";
+import { guardarCarga, leerCarga } from "@/lib/borrador";
 
 type Medio = { blob: Blob; url: string; ext: string };
 /** Un recuadro: una foto con su texto y/o su audio. Sin foto = audio o nota general. */
-type Recuadro = { id: string; foto?: Medio; audio?: Medio; texto: string };
+type Recuadro = { id: string; foto?: Medio; audio?: Medio; mas?: Medio[]; texto: string };
+type MedioG = { blob: Blob; ext: string };
+type RecuadroG = { id: string; foto?: MedioG; audio?: MedioG; mas?: MedioG[]; texto: string };
+const conUrl = (m?: MedioG): Medio | undefined => m && { ...m, url: URL.createObjectURL(m.blob) };
+const sinUrl = (m?: Medio): MedioG | undefined => m && { blob: m.blob, ext: m.ext };
+const aGuardar = (r: Recuadro): RecuadroG => ({ id: r.id, texto: r.texto, foto: sinUrl(r.foto), audio: sinUrl(r.audio), mas: r.mas?.map((m) => sinUrl(m)!) });
+const deGuardado = (r: RecuadroG): Recuadro => ({ id: r.id, texto: r.texto, foto: conUrl(r.foto), audio: conUrl(r.audio), mas: r.mas?.map((m) => conUrl(m)!) });
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const ACEPTA_AUDIO = "audio/*,.opus,.ogg,.m4a,.mp3,.aac,.wav";
@@ -28,19 +36,38 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
   const router = useRouter();
   const [recuadros, setRecuadros] = useState<Recuadro[]>([]);
   const [general, setGeneral] = useState<Recuadro>({ id: "general", texto: "" });
-  const [grabandoEn, setGrabandoEn] = useState<string | null>(null);
-  const [segundos, setSegundos] = useState(0);
   const [estado, setEstado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const recorder = useRef<MediaRecorder | null>(null);
-  const trozos = useRef<Blob[]>([]);
+  const [aviso, setAviso] = useState<string | null>(null);
   const t = TIPOS[tipo];
+  function agregarAudio(id: string, audio: Medio) {
+    const sumar = (r: Recuadro): Recuadro => (r.audio ? { ...r, mas: [...(r.mas ?? []), audio] } : { ...r, audio });
+    if (id === "general") setGeneral(sumar);
+    else setRecuadros((rs) => rs.map((r) => (r.id === id ? sumar(r) : r)));
+  }
 
+  const { grabandoEn, segundos, grabar: empezar, detener } = useGrabadora((id, audio, cortado) => {
+    agregarAudio(id, audio);
+    if (cortado) setAviso("La grabación se cortó (seguramente se bloqueó la pantalla). Se guardó lo grabado hasta ahí: tocá \"Seguir grabando\" para continuar.");
+  });
+
+  // Lo cargado y sin enviar queda guardado en el celular (si se cierra la app o se tilda, no se pierde)
+  const clave = `carga-${obraId}-${tipo}`;
+  const cargado = useRef(false);
   useEffect(() => {
-    if (!grabandoEn) return;
-    const i = setInterval(() => setSegundos((s) => s + 1), 1000);
-    return () => clearInterval(i);
-  }, [grabandoEn]);
+    leerCarga<{ recuadros: RecuadroG[]; general: RecuadroG }>(clave).then((b) => {
+      if (b) {
+        setRecuadros(b.recuadros.map(deGuardado));
+        setGeneral(deGuardado(b.general));
+      }
+      cargado.current = true;
+    });
+  }, [clave]);
+  useEffect(() => {
+    if (!cargado.current) return;
+    const vacio = !recuadros.length && !general.audio && !general.texto.trim();
+    guardarCarga(clave, vacio ? null : { recuadros: recuadros.map(aGuardar), general: aGuardar(general) });
+  }, [clave, recuadros, general]);
 
   function cambiar(id: string, cambios: Partial<Recuadro>) {
     if (id === "general") setGeneral((g) => ({ ...g, ...cambios }));
@@ -59,29 +86,9 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
 
   async function grabar(id: string) {
     setError(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "audio/mp4";
-      const rec = new MediaRecorder(stream, { mimeType: mime });
-      trozos.current = [];
-      rec.ondataavailable = (e) => e.data.size && trozos.current.push(e.data);
-      rec.onstop = () => {
-        stream.getTracks().forEach((tr) => tr.stop());
-        const blob = new Blob(trozos.current, { type: mime });
-        cambiar(id, { audio: { blob, url: URL.createObjectURL(blob), ext: EXT[mime] ?? "webm" } });
-      };
-      rec.start();
-      recorder.current = rec;
-      setSegundos(0);
-      setGrabandoEn(id);
-    } catch {
-      setError("No se pudo usar el micrófono. Revisá que el navegador tenga permiso.");
-    }
-  }
-
-  function detener() {
-    recorder.current?.stop();
-    setGrabandoEn(null);
+    setAviso(null);
+    const e = await empezar(id);
+    if (e) setError(e);
   }
 
   async function generar() {
@@ -114,8 +121,10 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
       const p = `p${String(i + 1).padStart(2, "0")}`;
       archivos.push({ tipo: "foto", medio: r.foto!, nombre: `${p}-foto.${r.foto!.ext}` });
       if (r.audio) archivos.push({ tipo: "audio", medio: r.audio, nombre: `${p}-audio.${r.audio.ext}` });
+      (r.mas ?? []).forEach((m, j) => archivos.push({ tipo: "audio", medio: m, nombre: `${p}-audio-${j + 2}.${m.ext}` }));
     });
     if (general.audio) archivos.push({ tipo: "audio", medio: general.audio, nombre: `general-audio.${general.audio.ext}` });
+    (general.mas ?? []).forEach((m, j) => archivos.push({ tipo: "audio", medio: m, nombre: `general-audio-${j + 2}.${m.ext}` }));
 
     for (const [i, a] of archivos.entries()) {
       setEstado(`Subiendo ${i + 1} de ${archivos.length}...`);
@@ -129,6 +138,7 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
       await supabase.from("archivos").insert({ informe_id: informe.id, tipo: a.tipo, storage_path: path, mime });
     }
 
+    await guardarCarga(clave, null); // ya subido: se borra lo guardado en el celular
     setEstado("La IA está transcribiendo y armando todo. Puede tardar un par de minutos...");
     const res = await fetch(`/api/informes/${informe.id}/procesar`, { method: "POST" });
     if (!res.ok) {
@@ -155,11 +165,24 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
         disabled={ocupado}
       />
       {r.audio ? (
-        <div className="flex items-center gap-2">
-          <audio controls src={r.audio.url} className="h-10 min-w-0 flex-1" />
-          <button className="text-sm text-red-600" onClick={() => cambiar(r.id, { audio: undefined })} disabled={ocupado || grabando}>
-            Quitar audio
-          </button>
+        <div className="space-y-2">
+          {[r.audio, ...(r.mas ?? [])].map((a, j) => (
+            <div key={j} className="flex items-center gap-2">
+              <audio controls src={a.url} className="h-10 min-w-0 flex-1" />
+              {j === 0 && (
+                <button className="text-sm text-red-600" onClick={() => cambiar(r.id, { audio: undefined, mas: undefined })} disabled={ocupado || grabando}>
+                  Quitar audio
+                </button>
+              )}
+            </div>
+          ))}
+          {grabandoEn === r.id ? (
+            <button className="btn w-full animate-pulse bg-red-600 py-3 text-white" onClick={detener}>
+              ■ Terminar audio ({fmt(segundos)})
+            </button>
+          ) : (
+            <button className="btn-secondary w-full" onClick={() => grabar(r.id)} disabled={ocupado || grabando}>🎙️ Seguir grabando</button>
+          )}
         </div>
       ) : grabandoEn === r.id ? (
         <button className="btn w-full animate-pulse bg-red-600 py-3 text-white" onClick={detener}>
@@ -213,6 +236,8 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
         {complementos(general, "Algo que quieras agregar por escrito...")}
       </div>
 
+      {aviso && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{aviso}</p>}
+      {grabando && <p className="text-center text-xs text-slate-500">Mientras grabás, la pantalla queda encendida. Si se corta, lo grabado no se pierde.</p>}
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {estado && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{estado}</p>}
 

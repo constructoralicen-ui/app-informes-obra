@@ -3,16 +3,22 @@
 import { useState } from "react";
 
 /** Descarga el PDF y, en el celular, permite compartirlo (WhatsApp, mail, etc.). */
-export function CompartirPdf({ informeId }: { informeId: string }) {
+export function CompartirPdf({ informeId, url, compacto = false }: { informeId?: string; url?: string; compacto?: boolean }) {
   const [ocupado, setOcupado] = useState<"compartir" | "descargar" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function obtener() {
-    const res = await fetch(`/api/informes/${informeId}/pdf`);
+    const res = await fetch(url ?? `/api/informes/${informeId}/pdf`);
     if (!res.ok) throw new Error("No se pudo generar el PDF");
     const nombre = res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "informe.pdf";
     return new File([await res.blob()], nombre, { type: "application/pdf" });
   }
+
+  // Dentro de una lista plegable: el botón no tiene que abrir/cerrar la lista
+  const frenar = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   async function compartir() {
     setError(null);
@@ -20,7 +26,13 @@ export function CompartirPdf({ informeId }: { informeId: string }) {
     try {
       const archivo = await obtener();
       if (navigator.canShare?.({ files: [archivo] })) {
-        await navigator.share({ files: [archivo], title: archivo.name });
+        try {
+          await navigator.share({ files: [archivo], title: archivo.name });
+        } catch (e) {
+          // Si el PDF tardó en armarse, el celular a veces no deja compartir: se descarga
+          if (e instanceof DOMException && e.name === "NotAllowedError") bajar(archivo);
+          else throw e;
+        }
       } else {
         bajar(archivo);
       }
@@ -50,6 +62,30 @@ export function CompartirPdf({ informeId }: { informeId: string }) {
     } finally {
       setOcupado(null);
     }
+  }
+
+  if (compacto) {
+    return (
+      <span className="flex shrink-0 items-center gap-1">
+        <button
+          className="rounded-lg border border-slate-300 bg-panel px-2 py-1 text-sm hover:border-slate-400 disabled:opacity-50"
+          title="Compartir PDF"
+          onClick={(e) => { frenar(e); compartir(); }}
+          disabled={!!ocupado}
+        >
+          {ocupado === "compartir" ? "⏳" : "📤"}
+        </button>
+        <button
+          className="rounded-lg border border-slate-300 bg-panel px-2 py-1 text-sm hover:border-slate-400 disabled:opacity-50"
+          title="Descargar PDF"
+          onClick={(e) => { frenar(e); descargar(); }}
+          disabled={!!ocupado}
+        >
+          {ocupado === "descargar" ? "⏳" : "⬇"}
+        </button>
+        {error && <span className="text-xs text-red-600">!</span>}
+      </span>
+    );
   }
 
   return (

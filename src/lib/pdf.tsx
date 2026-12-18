@@ -387,3 +387,100 @@ function InformePdf({ d }: { d: DatosPdf }) {
 export function generarPdf(d: DatosPdf) {
   return renderToBuffer(<InformePdf d={d} />);
 }
+
+/* ───────────── Varios informes juntos (tanda, día o mes) ───────────── */
+
+export type DatosGrupo = {
+  tipo: TipoInforme;
+  /** "Tanda", "Día" o "Mes" */
+  nivel: string;
+  titulo: string;
+  obra: string;
+  informes: DatosPdf[];
+};
+
+/** Portada con el resumen general y el índice; después cada informe con su propio diseño. */
+function Portada({ g }: { g: DatosGrupo }) {
+  const semanal = g.tipo === "semanal";
+  const color = semanal ? CELESTE_OSC : CORAL;
+  const tareas = g.informes.flatMap((d) => d.tareas.filter((t) => t.incluir));
+  const urgentes = tareas.filter((t) => t.prioridad === "urgente").length;
+  const fotos = g.informes.reduce((n, d) => n + d.fotos.length, 0);
+  const autores = [...new Set(g.informes.map((d) => d.autor).filter(Boolean))];
+  const porRubro = new Map<string, number>();
+  for (const t of tareas) porRubro.set(t.rubro?.trim() || "Otros", (porRubro.get(t.rubro?.trim() || "Otros") ?? 0) + 1);
+  const rubros = [...porRubro.entries()].sort((a, b) => b[1] - a[1]);
+  const numeros: [string, string][] = [
+    [String(g.informes.length), semanal ? (g.informes.length === 1 ? "Parte" : "Partes") : g.informes.length === 1 ? "Informe" : "Informes"],
+    [String(tareas.length), semanal ? "Trabajos" : "Tareas"],
+    [String(fotos), fotos === 1 ? "Foto" : "Fotos"],
+    ...(!semanal && urgentes ? [[String(urgentes), urgentes === 1 ? "Urgente" : "Urgentes"] as [string, string]] : []),
+  ];
+
+  return (
+    <Page size="A4" style={s.page}>
+      <View style={{ fontSize: 9.5, lineHeight: 1.4 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+          <Logo alto={20} color={AZUL} />
+          <View style={{ alignItems: "flex-end" }}>
+            <Text style={{ fontFamily: "Kargen", color, fontSize: 11, letterSpacing: 0.6 }}>
+              {semanal ? "PARTES SEMANALES" : "INFORME DE VISITA"} · {g.nivel.toUpperCase()}
+            </Text>
+            {autores.length ? <Text style={s.sm}>{autores.join(", ")}</Text> : null}
+          </View>
+        </View>
+
+        <View style={{ marginTop: 12, marginBottom: 12, backgroundColor: semanal ? CELESTE : AZUL, borderRadius: 10, padding: 14 }}>
+          <Text style={{ fontFamily: "Kargen", color: semanal ? AZUL : "white", fontSize: 18, lineHeight: 1.15 }}>{g.titulo}</Text>
+          <Text style={{ color: semanal ? "white" : "#d6deea", fontSize: 9.5, marginTop: 4 }}>{g.obra}</Text>
+        </View>
+
+        <View style={{ flexDirection: "row", marginBottom: 10 }}>
+          {numeros.map(([n, et], i) => (
+            <View key={i} style={{ flex: 1, backgroundColor: FONDO, borderRadius: 8, padding: 8, alignItems: "center", marginRight: i < numeros.length - 1 ? 6 : 0 }}>
+              <Text style={{ fontFamily: "Kargen", fontSize: 18, color: i === 3 ? CORAL : AZUL }}>{n}</Text>
+              <Text style={s.sm}>{et}</Text>
+            </View>
+          ))}
+        </View>
+
+        {rubros.length ? (
+          <Card titulo={semanal ? "Trabajos por rubro" : "Tareas por rubro"}>
+            {rubros.map(([r, n]) => (
+              <View key={r} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 2, borderBottomWidth: 0.5, borderBottomColor: LINEA }}>
+                <Text>{r}</Text>
+                <Text style={{ fontWeight: 700, color: AZUL }}>{n}</Text>
+              </View>
+            ))}
+          </Card>
+        ) : null}
+
+        <Card titulo="Contenido" etiqueta={`${g.informes.length} ${semanal ? "PARTES" : "INFORMES"}`} wrap>
+          {g.informes.map((d, i) => {
+            const n = d.tareas.filter((t) => t.incluir).length;
+            return (
+              <View key={i} wrap={false} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 4, borderBottomWidth: 0.5, borderBottomColor: LINEA }}>
+                <Text style={{ fontFamily: "Kargen", color, width: 22 }}>{i + 1}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontWeight: 500 }}>{d.titulo}</Text>
+                  <Text style={s.sm}>{d.fecha}{d.autor ? ` · ${d.autor}` : ""}</Text>
+                </View>
+                <Text style={s.sm}>{n} {semanal ? (n === 1 ? "trabajo" : "trabajos") : n === 1 ? "tarea" : "tareas"}</Text>
+              </View>
+            );
+          })}
+        </Card>
+      </View>
+      <Pie />
+    </Page>
+  );
+}
+
+export function generarPdfGrupo(g: DatosGrupo) {
+  return renderToBuffer(
+    <Document title={`${g.titulo} - ${g.obra}`} author="Licen">
+      <Portada g={g} />
+      {g.informes.map((d, i) => (d.tipo === "semanal" ? <ParteSemanal key={i} d={d} /> : <InformeVisita key={i} d={d} />))}
+    </Document>,
+  );
+}
