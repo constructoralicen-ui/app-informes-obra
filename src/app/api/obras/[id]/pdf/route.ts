@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { generarPdfGrupo } from "@/lib/pdf";
+import { generarDocumento } from "@/lib/pdf-documento";
 import { ETIQUETA_NIVEL, datosPdf, informesDelNivel, nivelDe, nombreArchivo, nombreNivel } from "@/lib/niveles";
 
 export const maxDuration = 300;
@@ -18,7 +18,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/obras/[id]/pdf">
   const { data: tanda } = n.nivel === "tanda" ? await supabase.from("tandas").select("titulo").eq("id", n.valor).maybeSingle() : { data: null };
   const titulo = nombreNivel(n, tanda?.titulo);
 
-  const pdf = await generarPdfGrupo({ tipo: n.tipo, nivel: ETIQUETA_NIVEL[n.nivel], titulo, obra: obra.nombre, informes: await datosPdf(supabase, ids) });
+  const pdf = await generarDocumento({ tipo: n.tipo, nivel: ETIQUETA_NIVEL[n.nivel], titulo, obra: obra.nombre, informes: await datosPdf(supabase, ids) });
   const archivo = `${n.tipo === "semanal" ? "Partes-semanales" : "Informe-visita"}-${nombreArchivo(obra.nombre)}-${nombreArchivo(n.nivel === "tanda" ? titulo : n.valor)}.pdf`;
   return new Response(new Uint8Array(pdf), {
     headers: {

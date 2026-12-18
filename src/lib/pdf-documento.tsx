@@ -580,7 +580,7 @@ function Documento({ d, variante }: { d: DatosDocumento; variante: Variante }) {
             padding: 10,
             marginTop: 12,
           }}
-          wrap={false}
+          wrap={pendientes.length > 8}
         >
           <Text style={[s.h, { marginTop: 0, fontSize: 11 }]}>
             A tener en cuenta
@@ -717,7 +717,7 @@ function Documento({ d, variante }: { d: DatosDocumento; variante: Variante }) {
                 padding: 10,
                 marginBottom: 10,
               }}
-              wrap={false}
+              wrap={resumenes.length > 8}
             >
               <Text style={[s.h, { marginTop: 0, fontSize: 11 }]}>Resumen</Text>
               {varios ? (
@@ -785,7 +785,7 @@ function Documento({ d, variante }: { d: DatosDocumento; variante: Variante }) {
                             justifyContent: "space-between",
                             alignItems: "center",
                             marginBottom: 10,
-                            marginTop: 14,
+                            marginTop: 8,
                           }}
                         >
                           <Text style={[s.h, { margin: 0, fontSize: 14 }]}>
@@ -809,7 +809,7 @@ function Documento({ d, variante }: { d: DatosDocumento; variante: Variante }) {
                             src={f.f}
                             style={{
                               width: "100%",
-                              height: 205,
+                              height: 160,
                               objectFit: "cover",
                               borderRadius: 6,
                             }}
@@ -889,6 +889,6 @@ function Documento({ d, variante }: { d: DatosDocumento; variante: Variante }) {
   );
 }
 
-export function generarDocumento(d: DatosDocumento, variante: Variante = "A") {
+export function generarDocumento(d: DatosDocumento, variante: Variante = "C") {
   return renderToBuffer(<Documento d={d} variante={variante} />);
 }
