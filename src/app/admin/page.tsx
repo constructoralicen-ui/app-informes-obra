@@ -3,6 +3,7 @@ import { actualizarUsuario, asignarMiembro, crearUsuario, guardarIndicacionesGen
 import type { Obra, Perfil } from "@/lib/tipos";
 import { ImportarGuia } from "@/components/ImportarGuia";
 import { ActivarSincronizacion } from "@/components/ActivarSincronizacion";
+import { BarrasConsumo } from "@/components/BarrasConsumo";
 
 export default async function AdminPage() {
   const { supabase } = await requerirAdmin();
@@ -20,6 +21,12 @@ export default async function AdminPage() {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold">Administración</h1>
+
+      {/* ---------------- Consumo y espacio ---------------- */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Consumo y espacio</h2>
+        <BarrasConsumo supabase={supabase} />
+      </section>
 
       {/* ---------------- Indicaciones para la IA ---------------- */}
       <section className="space-y-3">

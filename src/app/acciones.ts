@@ -299,3 +299,18 @@ export async function borrarInforme(id: string, obraId: string): Promise<{ ok: b
   revalidatePath("/");
   return { ok: true, mensaje: "Eliminado" };
 }
+
+// ---------- Crédito de IA (admin) ----------
+/** Guarda el saldo que figura hoy en la página de Claude u OpenAI; desde ahora se descuenta lo que gasta la app. */
+export async function guardarCredito(formData: FormData) {
+  const { supabase } = await requerirAdmin();
+  const proveedor = String(formData.get("proveedor"));
+  if (proveedor !== "claude" && proveedor !== "openai") throw new Error("Proveedor desconocido");
+  const saldo = Number(String(formData.get("saldo") ?? "").replace(",", "."));
+  if (!Number.isFinite(saldo) || saldo < 0) throw new Error("Escribí un monto en dólares, por ejemplo 5");
+  const { error } = await supabase
+    .from("ajustes")
+    .upsert({ clave: `credito_${proveedor}`, valor: JSON.stringify({ saldo, desde: new Date().toISOString() }) });
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin");
+}
