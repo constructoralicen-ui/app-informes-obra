@@ -2,18 +2,28 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import OpenAI, { toFile } from "openai";
 import { z } from "zod/v4";
+import { costoClaude, costoTranscripcion, registrarConsumo } from "@/lib/consumo";
 
 const MODELO_CLAUDE = process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
 const MODELO_TRANSCRIPCION = process.env.TRANSCRIPTION_MODEL ?? "gpt-4o-transcribe";
 
 /** Transcribe un audio a texto (español). */
-export async function transcribirAudio(datos: ArrayBuffer, nombre: string, mime: string) {
+export async function transcribirAudio(datos: ArrayBuffer, nombre: string, mime: string, informeId?: string) {
   const openai = new OpenAI({ maxRetries: 5 }); // usa OPENAI_API_KEY
   const archivo = await toFile(Buffer.from(datos), nombre, { type: mime });
   const res = await openai.audio.transcriptions.create({
     file: archivo,
     model: MODELO_TRANSCRIPCION,
     language: "es",
+  });
+  const c = costoTranscripcion(res.usage);
+  await registrarConsumo({
+    proveedor: "openai",
+    modelo: MODELO_TRANSCRIPCION,
+    informe_id: informeId,
+    tokens_entrada: c.entrada,
+    tokens_salida: c.salida,
+    costo_usd: c.costo,
   });
   return res.text;
 }
@@ -110,6 +120,7 @@ export async function generarInforme(params: {
   opciones?: OpcionesIA | null;
   indicaciones?: string | null;
   semanal?: boolean;
+  informeId?: string;
 }): Promise<Resultado> {
   const client = new Anthropic({ maxRetries: 8 }); // usa ANTHROPIC_API_KEY; reintenta si hay muchos informes a la vez
   const hoy = new Date().toISOString().slice(0, 10);
@@ -148,6 +159,14 @@ export async function generarInforme(params: {
     messages: [{ role: "user", content: contenido }],
   });
   const msg = await stream.finalMessage();
+  await registrarConsumo({
+    proveedor: "claude",
+    modelo: msg.model,
+    informe_id: params.informeId,
+    tokens_entrada: msg.usage.input_tokens + (msg.usage.cache_creation_input_tokens ?? 0) + (msg.usage.cache_read_input_tokens ?? 0),
+    tokens_salida: msg.usage.output_tokens,
+    costo_usd: costoClaude(msg.model, msg.usage),
+  });
 
   if (msg.stop_reason === "refusal") throw new Error("La IA no pudo procesar este contenido.");
   if (msg.stop_reason === "max_tokens") throw new Error("La respuesta de la IA quedó cortada.");

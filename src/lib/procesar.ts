@@ -77,7 +77,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
         const { data: blob, error } = await admin.storage.from("evidencias").download(a.storage_path);
         if (error || !blob) throw new Error(`No se pudo leer el audio ${a.storage_path}`);
         const nombre = a.storage_path.split("/").pop() ?? "audio.webm";
-        const texto = await transcribirAudio(await blob.arrayBuffer(), nombre, a.mime ?? blob.type);
+        const texto = await transcribirAudio(await blob.arrayBuffer(), nombre, a.mime ?? blob.type, id);
         await admin.from("archivos").update({ transcripcion: texto }).eq("id", a.id);
         transcripciones.push(etiqueta(a.storage_path) + texto);
       } else {
@@ -143,6 +143,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
       usuarios: (perfiles ?? []).map((p) => p.nombre).filter(Boolean) as string[],
       opciones,
       semanal: informe.tipo === "semanal",
+      informeId: id,
       indicaciones: [ajuste("indicaciones_ia"), ajuste("indicaciones_guia"), ajuste("indicaciones_glosario"), obraInfo?.indicaciones_ia].filter(Boolean).join("\n\n"),
     });
 
