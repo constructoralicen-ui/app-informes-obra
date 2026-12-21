@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requerirAdmin } from "@/lib/auth";
+import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { leerPlanillaMadre } from "@/lib/presupuestos/excel";
 import { importarPlanilla, type ResumenImportacion } from "@/lib/presupuestos/importar";
 import { INDICADORES } from "@/lib/presupuestos/indicadores";

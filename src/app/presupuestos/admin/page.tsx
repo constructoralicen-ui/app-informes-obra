@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requerirAdmin } from "@/lib/auth";
+import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { guardarRubro, guardarTarea } from "./acciones";
 import { ImportarMadre } from "@/components/presupuestos/ImportarMadre";
 import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
