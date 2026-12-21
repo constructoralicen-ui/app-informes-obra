@@ -3,7 +3,10 @@ import { requerirAdmin } from "@/lib/auth";
 import { deshacerAjuste, guardarIndicadores } from "../acciones";
 import { AplicarAjuste } from "@/components/presupuestos/AplicarAjuste";
 import { numeroCampo } from "@/lib/presupuestos/formato";
+import { Fragment } from "react";
+import { PAGINA_CAC, combinar, obtenerCac } from "@/lib/presupuestos/cac";
 import {
+  FAMILIAS,
   INDICADORES,
   NOMBRE_GRUPO,
   mesAnterior,
@@ -40,7 +43,7 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
   // Últimos 7 meses (más uno anterior para calcular variaciones)
   const meses: string[] = [periodo];
   for (let i = 0; i < 7; i++) meses.push(mesAnterior(meses[meses.length - 1]));
-  const [{ data: filas }, { data: ajustes }] = await Promise.all([
+  const [{ data: filas }, { data: ajustes }, cac] = await Promise.all([
     supabase.from("pres_indicadores").select("periodo, indicador, valor, variacion").in("periodo", meses).returns<FilaIndicador[]>(),
     supabase
       .from("pres_ajustes")
@@ -48,8 +51,11 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
       .order("id", { ascending: false })
       .limit(50)
       .returns<Ajuste[]>(),
+    obtenerCac(),
   ]);
-  const datos = filas ?? [];
+  const datos = combinar(filas ?? [], cac.filter((f) => meses.includes(f.periodo)));
+  const publicadoDelMes = (clave: string) => cac.find((f) => f.periodo === periodo && f.indicador === clave)?.valor;
+  const ultimoCac = cac.reduce((max, f) => (f.periodo > max ? f.periodo : max), "");
   const delMes = (clave: string) => datos.find((f) => f.periodo === periodo && f.indicador === clave);
   const recMat = recomendacion(datos, periodo, "material");
   const recMo = recomendacion(datos, periodo, "mano_obra");
@@ -57,6 +63,7 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
   const sugerido = (v: number | null | undefined) => (v == null ? "" : numeroCampo(v * 100, 2));
   const columnas = meses.slice(0, 6).reverse();
   const grupos: Grupo[] = ["material", "mano_obra", "referencia"];
+  const indicadorDe = (familia: string, grupo: Grupo) => INDICADORES.find((i) => i.familia === familia && i.grupo === grupo);
 
   return (
     <div className="space-y-6">
@@ -92,26 +99,66 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
             Cargá el <b>valor</b> del índice (o el valor hora de UOCRA) y la variación se calcula sola contra el mes
             anterior. Si ya tenés el porcentaje publicado, escribilo directo en <b>Variación %</b>.
           </p>
-          {grupos.map((g) => (
-            <div key={g} className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{NOMBRE_GRUPO[g]}</p>
-              {INDICADORES.filter((i) => i.grupo === g).map((i) => {
-                const f = delMes(i.clave);
-                const calculada = variacionDe(datos, periodo, i.clave);
-                return (
-                  <div key={i.clave} className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[1fr_9rem_8rem_7rem]">
-                    <div className="col-span-2 sm:col-span-1">
-                      <p className="text-sm font-medium">{i.nombre}</p>
-                      <p className="text-xs text-slate-500">{i.fuente}</p>
-                    </div>
-                    <input name={`valor_${i.clave}`} defaultValue={numeroCampo(f?.valor, 4)} inputMode="decimal" className="input" placeholder={i.valor} aria-label={`${i.nombre} valor`} />
-                    <input name={`var_${i.clave}`} defaultValue={f?.variacion != null ? numeroCampo(Number(f.variacion) * 100, 2) : ""} inputMode="decimal" className="input" placeholder="Variación %" aria-label={`${i.nombre} variación`} />
-                    <span className="text-right text-sm font-semibold text-slate-700">{pct(calculada)}</span>
-                  </div>
-                );
-              })}
-            </div>
-          ))}
+          <p className="text-sm text-slate-600">
+            {ultimoCac ? (
+              <>
+                El <b>CAC</b> se completa solo desde <a href={PAGINA_CAC} target="_blank" rel="noreferrer" className="underline">iKiwi</a>.
+                Último mes publicado: <Link href={`?mes=${ultimoCac.slice(0, 7)}`} className="underline">{nombreMes(ultimoCac)}</Link>.
+                Si escribís otro valor, vale el tuyo; si lo borrás, vuelve el publicado.
+              </>
+            ) : (
+              <>No se pudo traer el CAC de <a href={PAGINA_CAC} target="_blank" rel="noreferrer" className="underline">iKiwi</a> en este momento. Podés cargarlo a mano.</>
+            )}
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[56rem] text-sm">
+              <thead className="text-xs uppercase text-slate-500">
+                <tr>
+                  <th rowSpan={2} className="py-1 pr-3 text-left align-bottom">Indicador</th>
+                  {grupos.map((g) => <th key={g} colSpan={2} className="border-l border-slate-200 px-3 py-1">{NOMBRE_GRUPO[g]}</th>)}
+                </tr>
+                <tr>
+                  {grupos.map((g) => (
+                    <Fragment key={g}>
+                      <th className="border-l border-slate-200 px-3 py-1 text-left">Valor</th>
+                      <th className="px-3 py-1 text-left">Variación %</th>
+                    </Fragment>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {FAMILIAS.map((fam) => (
+                  <tr key={fam.clave} className="align-top">
+                    <td className="py-2 pr-3">
+                      <p className="font-medium">{fam.nombre}</p>
+                      <p className="text-xs text-slate-500">{fam.detalle}</p>
+                    </td>
+                    {grupos.map((g) => {
+                      const i = indicadorDe(fam.clave, g);
+                      if (!i) return <td key={g} colSpan={2} className="border-l border-slate-200 px-3 py-4 text-center text-slate-400">—</td>;
+                      const f = delMes(i.clave);
+                      const publicado = numeroCampo(publicadoDelMes(i.clave), 4);
+                      const valor = numeroCampo(f?.valor, 4);
+                      return (
+                        // La key incluye el mes para que los campos se renueven al cambiarlo
+                        <Fragment key={`${g}-${mes}`}>
+                          <td className="border-l border-slate-200 px-3 py-2">
+                            <input type="hidden" name={`publicado_${i.clave}`} value={publicado} />
+                            <input name={`valor_${i.clave}`} defaultValue={valor} inputMode="decimal" className="input" placeholder={i.valor} aria-label={`${i.nombre} valor`} />
+                            {publicado && valor !== publicado && <p className="mt-1 text-xs text-amber-600">Publicado: {publicado}</p>}
+                          </td>
+                          <td className="px-3 py-2">
+                            <input name={`var_${i.clave}`} defaultValue={f?.variacion != null ? numeroCampo(Number(f.variacion) * 100, 2) : ""} inputMode="decimal" className="input" placeholder="%" aria-label={`${i.nombre} variación`} />
+                            <p className="mt-1 text-xs font-semibold text-slate-700">{pct(variacionDe(datos, periodo, i.clave))}</p>
+                          </td>
+                        </Fragment>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <button className="btn-primary">Guardar indicadores</button>
         </form>
       </section>
@@ -134,11 +181,21 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {INDICADORES.map((i) => (
-                <tr key={i.clave}>
-                  <td className="px-4 py-2">{i.nombre}</td>
-                  {columnas.map((m) => <td key={m} className="px-3 py-2 text-right">{pct(variacionDe(datos, m, i.clave))}</td>)}
-                </tr>
+              {FAMILIAS.map((fam) => (
+                <Fragment key={fam.clave}>
+                  <tr className="bg-slate-100">
+                    <th colSpan={columnas.length + 1} className="px-4 py-1.5 text-left text-xs font-bold uppercase tracking-wide text-slate-600">{fam.nombre}</th>
+                  </tr>
+                  {grupos.map((g) => {
+                    const i = indicadorDe(fam.clave, g);
+                    return i && (
+                      <tr key={g}>
+                        <td className="py-2 pl-8 pr-4">{NOMBRE_GRUPO[g]}</td>
+                        {columnas.map((m) => <td key={m} className="px-3 py-2 text-right">{pct(variacionDe(datos, m, i.clave))}</td>)}
+                      </tr>
+                    );
+                  })}
+                </Fragment>
               ))}
               {(["material", "mano_obra"] as const).map((g) => (
                 <tr key={g} className="font-semibold text-celeste">
