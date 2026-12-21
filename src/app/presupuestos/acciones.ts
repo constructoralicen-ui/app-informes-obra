@@ -3,19 +3,21 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requerirUsuario } from "@/lib/auth";
+import { esCelular } from "@/lib/dispositivo";
 import type { Item } from "@/lib/presupuestos/calculo";
 
 const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
-/** Crea un presupuesto (con obra existente, obra nueva o sin nombre) y abre el armado. */
+const SOLO_WEB = "Los presupuestos se arman desde la web, no desde el celular.";
+
+/** Crea un presupuesto (con una obra de la app o sin obra) y abre el armado. */
 export async function crearPresupuesto(formData: FormData) {
   const { supabase, user } = await requerirUsuario();
-  const obra = txt(formData, "obra"); // id de obra, "nueva" o ""
+  if (await esCelular()) throw new Error(SOLO_WEB);
   const datos = {
     autor_id: user.id,
     titulo: txt(formData, "titulo") || null,
-    obra_id: obra && obra !== "nueva" && !obra.startsWith("nombre:") ? obra : null,
-    obra_nombre: obra === "nueva" ? txt(formData, "obra_nombre") || null : obra.startsWith("nombre:") ? obra.slice(7) : null,
+    obra_id: txt(formData, "obra") || null,
   };
   const { data, error } = await supabase.from("pres_presupuestos").insert(datos).select("id").single();
   if (error) throw new Error(error.message);
@@ -25,7 +27,8 @@ export async function crearPresupuesto(formData: FormData) {
 export interface DatosPresupuesto {
   titulo: string;
   obra_id: string | null;
-  obra_nombre: string | null;
+  /** Solo en presupuestos viejos con una obra escrita a mano: true la conserva. */
+  conservarObraNombre: boolean;
   iva: number;
   notas: string;
   items: Item[];
@@ -39,7 +42,7 @@ export async function guardarPresupuesto(id: string, d: DatosPresupuesto): Promi
     .update({
       titulo: d.titulo.trim() || null,
       obra_id: d.obra_id,
-      obra_nombre: d.obra_id ? null : d.obra_nombre?.trim() || null,
+      ...(d.conservarObraNombre && !d.obra_id ? {} : { obra_nombre: null }),
       iva: Math.max(0, Math.min(1, Number(d.iva) || 0)),
       notas: d.notas.trim() || null,
       updated_at: new Date().toISOString(),
@@ -82,6 +85,7 @@ export async function eliminarPresupuesto(formData: FormData) {
 
 export async function duplicarPresupuesto(formData: FormData) {
   const { supabase, user } = await requerirUsuario();
+  if (await esCelular()) throw new Error(SOLO_WEB);
   const id = txt(formData, "id");
   const { data: p } = await supabase.from("pres_presupuestos").select("*").eq("id", id).single();
   const { data: items } = await supabase.from("pres_items").select("*").eq("presupuesto_id", id);
@@ -107,7 +111,11 @@ export async function duplicarPresupuesto(formData: FormData) {
   redirect(`/presupuestos/${nuevo.id}`);
 }
 
-/** Tarea que no está en la planilla madre: queda pendiente para que el administrador la apruebe. */
+/**
+ * Tarea que no está en la planilla madre (nueva, o una de la madre modificada): queda pendiente para que
+ * el administrador la apruebe. Con propuestaId corrige esa propuesta en lugar de crear otra, si todavía
+ * está pendiente, es del usuario y no la usa otro presupuesto.
+ */
 export async function proponerTarea(d: {
   presupuestoId: string;
   origen: string;
@@ -117,21 +125,39 @@ export async function proponerTarea(d: {
   ubicacion: string;
   precio_material: number | null;
   precio_mano_obra: number | null;
+  propuestaId?: string | null;
 }): Promise<{ ok: true; id: string } | { ok: false; mensaje: string }> {
   const { supabase, user } = await requerirUsuario();
   if (!d.nombre.trim() || !d.unidad.trim()) return { ok: false, mensaje: "Completá el nombre y la unidad de la tarea." };
+  const datos = {
+    rubro_id: d.rubro_id,
+    nombre: d.nombre.trim(),
+    unidad: d.unidad.trim().toUpperCase(),
+    ubicaciones: d.ubicacion.trim() || null,
+    precio_material: d.precio_material,
+    precio_mano_obra: d.precio_mano_obra,
+  };
+  if (d.propuestaId) {
+    const { count } = await supabase
+      .from("pres_items")
+      .select("id", { count: "exact", head: true })
+      .eq("tarea_nueva_id", d.propuestaId)
+      .neq("presupuesto_id", d.presupuestoId);
+    if (!count) {
+      const { data: corregida } = await supabase
+        .from("pres_tareas_nuevas")
+        .update(datos)
+        .eq("id", d.propuestaId)
+        .eq("autor_id", user.id)
+        .eq("estado", "pendiente")
+        .select("id")
+        .maybeSingle();
+      if (corregida) return { ok: true, id: corregida.id };
+    }
+  }
   const { data, error } = await supabase
     .from("pres_tareas_nuevas")
-    .insert({
-      autor_id: user.id,
-      origen: d.origen,
-      rubro_id: d.rubro_id,
-      nombre: d.nombre.trim(),
-      unidad: d.unidad.trim().toUpperCase(),
-      ubicaciones: d.ubicacion.trim() || null,
-      precio_material: d.precio_material,
-      precio_mano_obra: d.precio_mano_obra,
-    })
+    .insert({ ...datos, autor_id: user.id, origen: d.origen })
     .select("id")
     .single();
   if (error) return { ok: false, mensaje: error.message };

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requerirUsuario } from "@/lib/auth";
+import { esCelular } from "@/lib/dispositivo";
 import type { Tarea } from "@/lib/tipos";
 import { cargarConsumos, cargarMadre } from "@/lib/presupuestos/datos";
 import { buscadorParecidas, opcionParecida } from "@/lib/presupuestos/parecidas";
@@ -18,7 +19,8 @@ export default async function PresupuestoInformePage({ params, searchParams }: P
   const { data: informe } = await supabase.from("informes").select("id, titulo, tipo, created_at, obra_id, obras(nombre)").eq("id", id).maybeSingle();
   if (!informe) notFound();
   const { data: puede } = await supabase.rpc("puede_editar", { o: informe.obra_id });
-  if (!puede || informe.tipo === "semanal") redirect(`/informes/${id}`);
+  // Desde el celular no se arman presupuestos, solo el listado de materiales
+  if (!puede || informe.tipo === "semanal" || (tipo === "presupuesto" && (await esCelular()))) redirect(`/informes/${id}`);
 
   const [{ data: tareas }, rubros, consumos] = await Promise.all([
     supabase.from("tareas").select("*").eq("informe_id", id).eq("incluir", true).order("created_at").returns<Tarea[]>(),

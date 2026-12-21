@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requerirAdmin } from "@/lib/auth";
+import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { deshacerAjuste, guardarIndicadores } from "../acciones";
 import { AplicarAjuste } from "@/components/presupuestos/AplicarAjuste";
 import { numeroCampo } from "@/lib/presupuestos/formato";

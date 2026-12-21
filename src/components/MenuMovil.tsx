@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 
 /** Menú tipo hamburguesa para el celular, con todas las opciones. */
-export function MenuMovil({ esAdmin }: { esAdmin: boolean }) {
+export function MenuMovil({ esAdmin, backPresupuestos }: { esAdmin: boolean; backPresupuestos: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const cerrar = () => setAbierto(false);
   const item = "block rounded-lg px-3 py-3 text-base text-slate-800 hover:bg-slate-100";
@@ -35,7 +35,7 @@ export function MenuMovil({ esAdmin }: { esAdmin: boolean }) {
             <Link href="/presupuestos" className={item} onClick={cerrar}>🧾 Presupuestos</Link>
             <Link href="/seguridad" className={item} onClick={cerrar}>🔒 Ingreso con huella o PIN</Link>
             {esAdmin && <Link href="/admin" className={item} onClick={cerrar}>🛠️ Administración</Link>}
-            {esAdmin && <Link href="/presupuestos/admin" className={item} onClick={cerrar}>🧮 Back de presupuestos</Link>}
+            {backPresupuestos && <Link href="/presupuestos/admin" className={item} onClick={cerrar}>🧮 Back de presupuestos</Link>}
             <form action="/logout" method="post">
               <button className={`${item} w-full text-left text-red-600`}>↩ Salir</button>
             </form>

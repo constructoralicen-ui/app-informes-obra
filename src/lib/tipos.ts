@@ -7,6 +7,8 @@ export interface Perfil {
   nombre: string | null;
   rol: Rol;
   clickup_user_id: string | null;
+  /** Puede usar el back de presupuestos sin ser administrador (migración 013). */
+  pres_admin?: boolean;
 }
 
 export interface Obra {

@@ -28,3 +28,12 @@ export async function requerirAdmin() {
   if (ctx.perfil.rol !== "admin") redirect("/");
   return ctx;
 }
+
+/** El back de presupuestos lo usan el administrador y los usuarios que él habilite. */
+export const puedeBackPresupuestos = (perfil: Perfil | null) => perfil?.rol === "admin" || !!perfil?.pres_admin;
+
+export async function requerirBackPresupuestos() {
+  const ctx = await requerirUsuario();
+  if (!puedeBackPresupuestos(ctx.perfil)) redirect("/presupuestos");
+  return ctx;
+}

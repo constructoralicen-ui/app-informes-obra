@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requerirAdmin } from "@/lib/auth";
+import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { eliminarConsumo, guardarConsumo } from "../acciones";
 import { claveTexto } from "@/lib/presupuestos/texto";
 import { numeroCampo, UNIDADES } from "@/lib/presupuestos/formato";

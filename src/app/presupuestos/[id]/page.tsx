@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requerirUsuario } from "@/lib/auth";
+import { esCelular } from "@/lib/dispositivo";
 import { cargarConsumos, cargarMadre, cargarPresupuesto } from "@/lib/presupuestos/datos";
 import { obraDe } from "@/lib/presupuestos/calculo";
 import { datosPedido } from "@/lib/presupuestos/datosPedido";
@@ -10,20 +11,19 @@ import { duplicarPresupuesto, eliminarPresupuesto } from "../acciones";
 
 export default async function PresupuestoPage({ params }: PageProps<"/presupuestos/[id]">) {
   const { id } = await params;
+  if (await esCelular()) redirect(`/presupuestos/${id}/ver`); // los presupuestos se arman solo en la web
   const { supabase, user, perfil } = await requerirUsuario();
   const datos = await cargarPresupuesto(supabase, id);
   if (!datos) notFound();
   const { presupuesto: p, items } = datos;
 
-  const [rubros, consumos, { data: obras }, { data: otros }, { data: puede }, pedido] = await Promise.all([
+  const [rubros, consumos, { data: obras }, { data: puede }, pedido] = await Promise.all([
     cargarMadre(supabase),
     cargarConsumos(supabase),
     supabase.from("obras").select("id, nombre").eq("activa", true).order("nombre"),
-    supabase.from("pres_presupuestos").select("obra_nombre").not("obra_nombre", "is", null),
     supabase.rpc("pres_puede_editar", { p: id }),
     datosPedido(supabase, { obra: obraDe(p), informe_id: p.informe_id, autor: p.profiles?.nombre ?? null }),
   ]);
-  const obrasNuevas = [...new Set((otros ?? []).map((o) => o.obra_nombre as string))].sort();
   const puedeBorrar = p.autor_id === user.id || perfil.rol === "admin";
 
   return (
@@ -34,6 +34,7 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
         <span className="text-slate-500">Creado por {p.profiles?.nombre ?? p.profiles?.email ?? "—"}</span>
         {p.informe_id && <Link href={`/informes/${p.informe_id}?presupuesto=${id}#presupuestos`} className="text-celeste hover:underline">Ver el informe</Link>}
         <div className="ml-auto flex gap-2">
+          <Link href={`/presupuestos/${id}/ver`} className="btn-secondary px-3 py-1.5 text-xs">👁 Ver</Link>
           <form action={duplicarPresupuesto}>
             <input type="hidden" name="id" value={id} />
             <button className="btn-secondary px-3 py-1.5 text-xs">Duplicar</button>
@@ -52,7 +53,6 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
         rubros={rubros}
         consumos={consumos}
         obras={obras ?? []}
-        obrasNuevas={obrasNuevas}
         puedeEditar={!!puede}
         pedido={pedido}
       />

@@ -1,12 +1,14 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { agrupar, listadoMateriales, nombrePresupuesto, totales, type Item } from "@/lib/presupuestos/calculo";
+import { listadoMateriales, nombrePresupuesto, totales } from "@/lib/presupuestos/calculo";
+import { esCelular } from "@/lib/dispositivo";
 import { cargarConsumos, itemDeFila, type FilaItem } from "@/lib/presupuestos/datos";
 import { pesos } from "@/lib/presupuestos/formato";
 import { datosPedido } from "@/lib/presupuestos/datosPedido";
 import { enlacePedido, textoMateriales } from "@/lib/presupuestos/pedidoMateriales";
 import { ListaMateriales } from "./ListaMateriales";
 import { PedirMateriales } from "./PedirMateriales";
+import { VistaPresupuesto } from "./VistaPresupuesto";
 
 interface Fila {
   id: string;
@@ -33,6 +35,7 @@ export async function PresupuestosInforme({ supabase, informeId, obra, puedeEdit
     .eq("informe_id", informeId)
     .order("created_at", { ascending: false })
     .returns<Fila[]>();
+  const celular = await esCelular();
   const lista = (data ?? []).map((p) => ({ ...p, items: p.pres_items.map(itemDeFila) }));
   if (!puedeEditar && !lista.length) return null;
 
@@ -50,9 +53,9 @@ export async function PresupuestosInforme({ supabase, informeId, obra, puedeEdit
       ) : (
         puedeEditar && (
           <div className="flex flex-wrap items-center gap-2">
-            <Link href={`/informes/${informeId}/presupuesto`} className="btn-primary hidden sm:inline-flex">Generar presupuesto con materiales</Link>
+            {!celular && <Link href={`/informes/${informeId}/presupuesto`} className="btn-primary">Generar presupuesto con materiales</Link>}
             <Link href={`/informes/${informeId}/presupuesto?tipo=materiales`} className="btn-secondary">Generar solo listado de materiales</Link>
-            <p className="text-xs text-slate-500 sm:hidden">Los presupuestos se arman desde la computadora.</p>
+            {celular && <p className="text-xs text-slate-500">Los presupuestos se arman desde la computadora.</p>}
           </div>
         )
       )}
@@ -74,12 +77,12 @@ export async function PresupuestosInforme({ supabase, informeId, obra, puedeEdit
             </summary>
             <div className="space-y-4 border-t border-slate-200 p-4">
               <div className="flex flex-wrap items-center gap-2">
-                <Link href={`/presupuestos/${p.id}`} className="btn-secondary">{puedeEditar ? "✏️ Abrir y editar" : "Abrir"}</Link>
+                <Link href={`/presupuestos/${p.id}`} className="btn-secondary">{puedeEditar && !celular ? "✏️ Abrir y editar" : "Abrir"}</Link>
                 <a href={exportar("pdf")} target="_blank" className="btn-secondary">⬇ PDF</a>
                 <a href={exportar("excel")} className="btn-secondary">⬇ Excel</a>
                 {materiales.length > 0 && <PedirMateriales enlace={enlacePedido(pedidos[n], p.titulo ?? "", p.items, consumos)} listado={textoMateriales(materiales)} />}
               </div>
-              {!soloMateriales && <Rubros items={p.items} iva={Number(p.iva)} />}
+              {!soloMateriales && <VistaPresupuesto items={p.items} iva={Number(p.iva)} />}
               <div>
                 {!soloMateriales && <h3 className="mb-1 font-semibold">Listado de materiales</h3>}
                 <ListaMateriales lineas={materiales} />
@@ -89,41 +92,5 @@ export async function PresupuestosInforme({ supabase, informeId, obra, puedeEdit
         );
       })}
     </section>
-  );
-}
-
-/** Rubros, tareas y costos, sin campos para editar. */
-function Rubros({ items, iva }: { items: Item[]; iva: number }) {
-  const { grupos } = agrupar(items, "ambos");
-  const t = totales(items, "ambos", iva);
-  return (
-    <div className="space-y-3 text-sm">
-      {grupos.map((g) => (
-        <div key={g.clave}>
-          <p className="flex gap-2 border-b border-slate-200 pb-1 font-semibold">
-            <span className="text-celeste">{g.codigo}</span>
-            <span className="flex-1">{g.nombre}</span>
-            <span>{pesos(g.subtotal)}</span>
-          </p>
-          <ul className="divide-y divide-slate-200">
-            {g.items.map((i) => (
-              <li key={i.key} className="flex gap-3 py-1.5">
-                <span className="min-w-0 flex-1">
-                  {i.nombre}
-                  <span className="block text-xs text-slate-500">
-                    {[i.cantidad == null ? "sin cantidad" : `${i.cantidad.toLocaleString("es-AR")} ${i.unidad}`, i.ubicacion].filter(Boolean).join(" · ")}
-                  </span>
-                </span>
-                <span className="whitespace-nowrap">{pesos((i.cantidad ?? 0) * (i.precio_material + i.precio_mano_obra))}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      <p className="flex justify-between border-t border-slate-300 pt-2 text-base font-bold text-celeste">
-        <span>Total con IVA</span>
-        <span>{pesos(t.total)}</span>
-      </p>
-    </div>
   );
 }
