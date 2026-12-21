@@ -75,6 +75,7 @@ Solo los administradores entran al back, desde *Ajustes > Back de presupuestos* 
 
 ## Velocidad
 
+- `vercel.json` hace correr la app en São Paulo (`gru1`), al lado de la base de Supabase (`sa-east-1`). Si se muda la base, cambiarlo.
 - Las fotos se muestran achicadas desde `/api/foto` (el navegador las guarda); la original queda intacta en Supabase.
 - Las páginas piden sus datos y el perfil a la vez (`requerirSesion` + `requerirUsuario`), y cada sección tiene su `loading.tsx`.
 - `supabase/migraciones/018_agilizar_permisos.sql`: los mismos permisos, calculados una vez por consulta. En políticas
