@@ -1,4 +1,4 @@
-import { requerirAdmin } from "@/lib/auth";
+import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { resolverTareaNueva } from "../acciones";
 import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
 

@@ -6,6 +6,7 @@ import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { CompartirPdf } from "@/components/CompartirPdf";
 import { ETIQUETA_NIVEL, consultaNivel, informesDelNivel, nivelDe, nombreNivel } from "@/lib/niveles";
+import { agruparPorRubro } from "@/lib/rubros";
 import { TIPOS } from "@/lib/tipoInforme";
 
 const ZONA = "America/Argentina/Buenos_Aires";
@@ -87,6 +88,7 @@ export default async function VerNivelPage({ params, searchParams }: PageProps<"
         </div>
       )}
 
+      <div className={informes.length > 1 ? "grid items-start gap-5 xl:grid-cols-2" : ""}>
       {informes.map((inf, k) => {
         const c = inf.contenido as ContenidoInforme | null;
         const fotos = rutas[k].map((r) => url.get(r)).filter(Boolean) as string[];
@@ -125,21 +127,24 @@ export default async function VerNivelPage({ params, searchParams }: PageProps<"
                 {tareas.length > 0 && (
                   <div>
                     <p className="font-semibold text-slate-900">{semanal ? "Trabajos realizados" : "Tareas"}</p>
+                    {agruparPorRubro(tareas).map(([rubro, lista]) => (
+                    <div key={rubro} className="mt-2">
+                    <p className={`mb-1 border-b border-slate-200 pb-0.5 text-xs font-bold uppercase tracking-wide ${semanal ? "text-teal-700" : "text-orange-700"}`}>{rubro}</p>
                     <ul className="space-y-1">
-                      {tareas.map((t, i) => (
+                      {lista.map((t, i) => (
                         <li key={i} className="flex items-start gap-2">
-                          {semanal ? (
-                            <span className="mt-0.5 rounded bg-teal-50 px-1.5 text-xs font-semibold text-teal-700">{t.rubro ?? "Otros"}</span>
-                          ) : (
+                          {!semanal && (
                             <span className={`mt-0.5 rounded px-1.5 text-xs font-semibold capitalize ${PRIORIDAD[t.prioridad] ?? ""}`}>{t.prioridad}</span>
                           )}
                           <span>
                             {t.titulo}
-                            {semanal && t.cantidad != null ? ` · ${t.cantidad} ${t.unidad ?? ""}` : ""}
+                            {t.cantidad != null ? ` · ${t.cantidad} ${t.unidad ?? ""}` : ""}
                           </span>
                         </li>
                       ))}
                     </ul>
+                    </div>
+                    ))}
                   </div>
                 )}
                 {inf.estado === "error" && <p className="text-red-700">Error: {inf.error}</p>}
@@ -151,6 +156,7 @@ export default async function VerNivelPage({ params, searchParams }: PageProps<"
           </section>
         );
       })}
+      </div>
     </div>
   );
 }

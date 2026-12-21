@@ -12,7 +12,7 @@ export default async function NuevoInforme({ params, searchParams }: PageProps<"
   const { data: obra } = await supabase.from("obras").select("id, nombre").eq("id", id).single();
   if (!obra) notFound();
   return (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-5xl space-y-4">
       <div>
         <Link href={`/obras/${id}`} className="text-sm text-slate-500 hover:underline">← {obra.nombre}</Link>
         <h1 className="text-2xl font-bold">

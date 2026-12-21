@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { requerirAdmin } from "@/lib/auth";
+import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
 import { unidadInvalida } from "@/lib/presupuestos/rubrosMateriales";
 import { sugerirTareas, type Sugerencia } from "@/lib/presupuestos/sugerencias";

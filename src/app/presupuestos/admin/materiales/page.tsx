@@ -1,4 +1,4 @@
-import { requerirAdmin } from "@/lib/auth";
+import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { MaterialesPorTarea, type ConsumoTarea } from "@/components/presupuestos/MaterialesPorTarea";
 import type { MaterialOpcion } from "@/components/presupuestos/ElegirMaterial";
 import { cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";

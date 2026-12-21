@@ -1,12 +1,11 @@
 import ExcelJS from "exceljs";
-import { createClient } from "@/lib/supabase/server";
+import { puedeBackPresupuestos, sesionActual } from "@/lib/auth";
 import { agregarHojaPreciario } from "@/lib/presupuestos/hojaPreciario";
 
 /** Preciario de materiales en Excel, con el mismo formato que se importa. */
 export async function GET() {
-  const supabase = await createClient();
-  const { data: esAdmin } = await supabase.rpc("es_admin");
-  if (!esAdmin) return Response.json({ error: "Solo administradores" }, { status: 403 });
+  const { supabase, perfil } = await sesionActual();
+  if (!puedeBackPresupuestos(perfil)) return Response.json({ error: "No tenés permiso para el back de presupuestos" }, { status: 403 });
   const wb = new ExcelJS.Workbook();
   await agregarHojaPreciario(wb, supabase);
   const buffer = await wb.xlsx.writeBuffer();

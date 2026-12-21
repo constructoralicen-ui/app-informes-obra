@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requerirAdmin } from "@/lib/auth";
+import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { leerPlanillaMadre } from "@/lib/presupuestos/excel";
 import { importarPlanilla, type ResumenImportacion } from "@/lib/presupuestos/importar";
 import { INDICADORES } from "@/lib/presupuestos/indicadores";
@@ -204,7 +204,9 @@ export async function guardarIndicadores(formData: FormData) {
   const guardar = [];
   const borrar = [];
   for (const i of INDICADORES) {
-    const valor = num(formData, `valor_${i.clave}`);
+    // Si quedó el valor publicado que ya venía en el campo, no se guarda: así toma las rectificaciones.
+    const publicado = txt(formData, `publicado_${i.clave}`);
+    const valor = publicado && txt(formData, `valor_${i.clave}`) === publicado ? null : num(formData, `valor_${i.clave}`);
     const variacionPct = num(formData, `var_${i.clave}`);
     if (valor == null && variacionPct == null) borrar.push(i.clave);
     else
