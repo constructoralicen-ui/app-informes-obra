@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { createClient } from "@/lib/supabase/server";
+import { aplicarFuente } from "@/lib/presupuestos/exportar";
 
 /**
  * Descarga la planilla madre en Excel, con el mismo formato que se importa
@@ -41,8 +42,10 @@ export async function GET() {
   const tareaPorId = new Map(tareas.map((t) => [t.id, t]));
   const rubroPorId = new Map(rubros.map((r) => [r.id, r]));
 
+  const titulos = new Set([1, 2]);
   for (const r of rubros.filter((x) => x.activo)) {
     const fila = ws.addRow([r.codigo, r.nombre]);
+    titulos.add(fila.number);
     fila.font = { bold: true };
     fila.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D9D9" } };
     let sub: string | null = null;
@@ -78,6 +81,8 @@ export async function GET() {
     f.getCell(7).numFmt = "0%";
   }
 
+  aplicarFuente(ws, titulos);
+  aplicarFuente(wm, new Set([1, 4]));
   const buffer = await wb.xlsx.writeBuffer();
   const fecha = new Date().toISOString().slice(0, 10);
   return new Response(new Uint8Array(buffer as ArrayBuffer), {

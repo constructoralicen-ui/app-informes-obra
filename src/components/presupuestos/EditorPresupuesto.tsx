@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { guardarPresupuesto, proponerTarea } from "@/app/presupuestos/acciones";
 import {
   agrupar,
+  costoMateriales,
   listadoMateriales,
   NOMBRE_VISTA,
   precioUnitario,
@@ -296,11 +297,14 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[22rem_1fr] 2xl:grid-cols-[26rem_1fr]">
         {/* ---------- Selector de tareas ---------- */}
         {puedeEditar && (
-          <aside className="space-y-2 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
-            <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} className="input" placeholder="🔍 Buscar tarea o rubro…" />
+          <aside className="space-y-2 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+            {/* El buscador queda fijo arriba aunque se desplace la lista (y la página en el celular) */}
+            <div className="sticky top-14 z-10 bg-fondo pb-2 lg:top-0">
+              <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} className="input" placeholder="🔍 Buscar tarea o rubro…" />
+            </div>
             <div className="card space-y-0.5 p-2">
               {!rubros.length && <p className="p-2 text-sm text-slate-500">La planilla madre todavía no tiene tareas.</p>}
               {rubrosVisibles.map(({ r, tareas }) => {
@@ -488,7 +492,9 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                       <th className="px-4 py-2">Material</th>
                       <th className="px-3 py-2">Unidad</th>
                       <th className="px-3 py-2 text-right">Cantidad calculada</th>
-                      <th className="px-4 py-2 text-right">A comprar</th>
+                      <th className="px-3 py-2 text-right">A comprar</th>
+                      <th className="px-3 py-2 text-right">Precio unit.</th>
+                      <th className="px-4 py-2 text-right">Subtotal</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -497,10 +503,23 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                         <td className="px-4 py-2">{m.material}</td>
                         <td className="px-3 py-2 text-slate-500">{m.unidad}</td>
                         <td className="px-3 py-2 text-right text-slate-500">{m.calculada.toLocaleString("es-AR", { maximumFractionDigits: 3 })}</td>
-                        <td className="px-4 py-2 text-right font-semibold">{m.comprar.toLocaleString("es-AR", { maximumFractionDigits: 2 })}</td>
+                        <td className="px-3 py-2 text-right font-semibold">{m.comprar.toLocaleString("es-AR", { maximumFractionDigits: 2 })}</td>
+                        <td className="px-3 py-2 text-right text-slate-500">{m.precio == null ? <span className="text-amber-600">sin precio</span> : pesos(m.precio)}</td>
+                        <td className="px-4 py-2 text-right">{m.subtotal == null ? "—" : pesos(m.subtotal)}</td>
                       </tr>
                     ))}
                   </tbody>
+                  <tfoot>
+                    <tr className="border-t border-slate-300 font-semibold">
+                      <td className="px-4 py-2" colSpan={5}>
+                        Costo estimado de materiales (sin IVA)
+                        {costoMateriales(materiales).sinPrecio > 0 && (
+                          <span className="ml-2 text-xs font-normal text-amber-600">{costoMateriales(materiales).sinPrecio} sin precio en el preciario</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-right text-celeste">{pesos(costoMateriales(materiales).total)}</td>
+                    </tr>
+                  </tfoot>
                 </table>
               )}
             </div>
