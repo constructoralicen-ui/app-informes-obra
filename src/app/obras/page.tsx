@@ -24,12 +24,6 @@ export default async function ObrasPage({ searchParams }: PageProps<"/obras">) {
         <p className="text-slate-500">Elegí una obra para ver o cargar {tipo === "semanal" ? "partes semanales" : tipo === "visita" ? "informes de visita" : "informes y partes"}.</p>
       </div>
 
-      {!!obras?.length && (
-        <Link href={tipo ? `/captura?tipo=${tipo}` : "/captura"} className="btn-primary w-full py-4 text-base sm:w-auto">
-          📷 Carga rápida desde el celular
-        </Link>
-      )}
-
       {!obras?.length && (
         <div className="card text-slate-600">
           {perfil.rol === "admin" ? (

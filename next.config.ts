@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   },
   // El Excel madre de Presupuestos se sube con una Server Action (pesa más que el límite de 1 MB).
   experimental: { serverActions: { bodySizeLimit: "8mb" } },
+  // La carga rápida se eliminó: los accesos directos ya instalados en los celulares van a Obras.
+  redirects: async () => [{ source: "/captura", destination: "/obras", permanent: false }],
   turbopack: {
     rules: {
       "*.css": {

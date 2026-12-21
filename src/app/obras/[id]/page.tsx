@@ -62,7 +62,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
     meses.set(f.mes, dias);
   }
 
-  /** Agrupa los informes de un día por tanda (lo que se mandó junto desde la carga rápida). */
+  /** Agrupa los informes de un día por tanda (lo que se mandó junto en una carga). */
   function porTanda(lista: Fila[]) {
     const grupos: { clave: string; tanda: boolean; items: Fila[] }[] = [];
     for (const f of lista) {
