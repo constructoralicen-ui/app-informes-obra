@@ -40,6 +40,22 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
 - **ID de usuario**: en ClickUp, *Settings > People*, o pedirlo con la API (`GET /api/v2/team`).
 - **Token**: *Settings > Apps > API Token* (empieza con `pk_`).
 
+## Presupuestos (back de administración)
+
+Módulo aparte para armar presupuestos de obra a partir de una planilla madre de rubros, tareas y precios.
+Solo los administradores entran al back, desde *Ajustes > Back de presupuestos* (`/presupuestos/admin`).
+
+- **Instalación**: ejecutar `supabase/migraciones/010_presupuestos.sql` en el SQL Editor de Supabase.
+  Todas las tablas llevan el prefijo `pres_`.
+- **Planilla madre**: subir el Excel (`.xlsx` o `.xlsm`). Se leen las hojas `LISTA MADRE` (col. A código de rubro,
+  B tarea, C unidad, E precio materiales, G precio mano de obra; filas sin unidad = subtítulos) y
+  `MATERIALES POR TAREAS`. Primero se muestra qué cambia y después se confirma. Las tareas que ya no están
+  se desactivan, no se borran. También se puede editar todo desde la pantalla y descargarlo en Excel.
+- **Materiales por tarea**: consumo por unidad y desperdicio de cada material; con esto se arma el listado de materiales.
+- **Tareas nuevas**: las que proponen los usuarios; el administrador las aprueba (se suman a la madre) o las rechaza.
+- **Ajustes e indicadores**: carga mensual de UOCRA, CAC, ICC e IPC; promedio recomendado separado para materiales
+  y mano de obra; ajuste de precios con historial y opción de deshacer el último.
+
 ## Publicación
 
 Se puede publicar gratis en Vercel conectando este repositorio y cargando las mismas variables de entorno.

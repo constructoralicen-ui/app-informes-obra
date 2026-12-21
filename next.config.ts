@@ -6,7 +6,8 @@ const nextConfig: NextConfig = {
     "/api/informes/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
     "/api/obras/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
   },
-  /* config options here */
+  // El Excel madre de Presupuestos se sube con una Server Action (pesa más que el límite de 1 MB).
+  experimental: { serverActions: { bodySizeLimit: "8mb" } },
   turbopack: {
     rules: {
       "*.css": {

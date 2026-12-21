@@ -34,6 +34,7 @@ export function MenuMovil({ esAdmin }: { esAdmin: boolean }) {
             <Link href="/" className={item} onClick={cerrar}>🏗️ Obras</Link>
             <Link href="/seguridad" className={item} onClick={cerrar}>🔒 Ingreso con huella o PIN</Link>
             {esAdmin && <Link href="/admin" className={item} onClick={cerrar}>🛠️ Administración</Link>}
+            {esAdmin && <Link href="/presupuestos/admin" className={item} onClick={cerrar}>🧮 Back de presupuestos</Link>}
             <form action="/logout" method="post">
               <button className={`${item} w-full text-left text-red-600`}>↩ Salir</button>
             </form>
