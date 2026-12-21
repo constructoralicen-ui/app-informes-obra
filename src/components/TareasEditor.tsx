@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { agregarTarea, borrarTarea, guardarCambios } from "@/app/acciones";
-import { PRIORIDADES, type Prioridad, type Tarea } from "@/lib/tipos";
+import { EditarTarea, fechaTarea, type DatosTarea } from "@/components/EditarTarea";
 import type { OpcionesGuia } from "@/lib/guia";
+import { agruparPorRubro, partirRubro } from "@/lib/rubros";
+import type { Prioridad, Tarea } from "@/lib/tipos";
 
 const COLOR_PRIORIDAD: Record<Prioridad, string> = {
   urgente: "bg-red-600 text-white",
@@ -12,10 +15,15 @@ const COLOR_PRIORIDAD: Record<Prioridad, string> = {
   baja: "bg-slate-100 text-slate-600",
 };
 
-function fmt(f: string | null) {
-  return f ? new Date(`${f}T12:00:00`).toLocaleDateString("es-AR") : "-";
-}
+type Cambios = Parameters<typeof guardarCambios>[1]["tareas"][number]["cambios"];
+// En producción Next oculta el detalle de los errores del servidor, así que no sirve mostrarlo
+const NO_GUARDO = "No se pudo guardar. Revisá la conexión y probá de nuevo.";
+const cantidadDe = (t: Tarea) => (t.cantidad != null ? `${t.cantidad.toLocaleString("es-AR")} ${t.unidad ?? ""}`.trim() : "");
 
+/**
+ * Tareas de un informe (o trabajos de un parte) agrupadas por rubro, como un presupuesto.
+ * Tocando una se abre una ventana para editar sus datos; se guarda en el momento.
+ */
 export function TareasEditor(props: {
   informeId: string;
   obraId: string;
@@ -30,7 +38,22 @@ export function TareasEditor(props: {
   enClickUp: boolean;
   semanal?: boolean;
 }) {
+  const semanal = !!props.semanal;
+  const router = useRouter();
   const [tareas, setTareas] = useState(props.tareasIniciales);
+  const [titulo, setTitulo] = useState(props.titulo);
+  const [abierta, setAbierta] = useState<{ id: string | null; rubro: string | null } | null>(null);
+  const [guardandoTitulo, startTitulo] = useTransition();
+  const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
+
+  // Datos nuevos del servidor (al guardar, o por cambios hechos en ClickUp)
+  const [previas, setPrevias] = useState({ tareas: props.tareasIniciales, titulo: props.titulo });
+  if (previas.tareas !== props.tareasIniciales || previas.titulo !== props.titulo) {
+    if (titulo === previas.titulo) setTitulo(props.titulo);
+    setPrevias({ tareas: props.tareasIniciales, titulo: props.titulo });
+    setTareas(props.tareasIniciales);
+  }
+
   // Listas desplegables (de la guía Excel). Subobras: solo las de esta obra, si la guía lo indica.
   const subobras = [
     ...new Set(
@@ -51,271 +74,216 @@ export function TareasEditor(props: {
     );
     return p?.id ?? null;
   }
-  const [titulo, setTitulo] = useState(props.titulo);
-  const [tituloSucio, setTituloSucio] = useState(false);
-  const [sucias, setSucias] = useState<Record<string, Partial<Tarea>>>({});
-  const [guardando, startGuardar] = useTransition();
-  const [, startTransition] = useTransition();
-  const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
 
-  // Si llegan datos nuevos del servidor (por ejemplo, cambios hechos en ClickUp) y no hay nada sin guardar, se muestran
-  const hayCambios = tituloSucio || Object.keys(sucias).length > 0;
-  const [previas, setPrevias] = useState({ tareas: props.tareasIniciales, titulo: props.titulo });
-  if (!hayCambios && (previas.tareas !== props.tareasIniciales || previas.titulo !== props.titulo)) {
-    setPrevias({ tareas: props.tareasIniciales, titulo: props.titulo });
-    setTareas(props.tareasIniciales);
-    setTitulo(props.titulo);
+  function avisar(r: Awaited<ReturnType<typeof guardarCambios>>) {
+    setMensaje({
+      ok: !r.avisos.length,
+      texto:
+        `Guardado${r.actualizadas ? " y actualizado en ClickUp" : ""}.` +
+        (r.avisos.length ? ` Avisos: ${r.avisos.join(" · ")}` : ""),
+    });
   }
 
-  // Aviso si se quiere salir con cambios sin guardar
-  useEffect(() => {
-    if (!hayCambios) return;
-    const fn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", fn);
-    return () => window.removeEventListener("beforeunload", fn);
-  }, [hayCambios]);
-
-  function cambiar(id: string, cambios: Partial<Tarea>) {
+  async function guardarTarea(id: string | null, cambios: Partial<DatosTarea>) {
     setMensaje(null);
-    setTareas((ts) => ts.map((t) => (t.id === id ? { ...t, ...cambios } : t)));
-    setSucias((s) => ({ ...s, [id]: { ...s[id], ...cambios } }));
+    let nuevo: string | null = null;
+    try {
+      if (!id) {
+        const t = (await agregarTarea(props.informeId, props.obraId)) as Tarea;
+        nuevo = t.id;
+        setTareas((ts) => [...ts, t]);
+      }
+      const destino = (id ?? nuevo)!;
+      const r = await guardarCambios(props.informeId, { tareas: [{ id: destino, cambios: cambios as Cambios }] });
+      setTareas((ts) => ts.map((t) => (t.id === destino ? { ...t, ...cambios } : t)));
+      avisar(r);
+      return null;
+    } catch {
+      // La tarea nueva se creó pero no se guardaron sus datos: se saca, así al reintentar no queda repetida
+      if (nuevo) {
+        const sobra = nuevo;
+        await borrarTarea(sobra).catch(() => {});
+        setTareas((ts) => ts.filter((t) => t.id !== sobra));
+      }
+      return NO_GUARDO;
+    }
   }
 
-  function guardar() {
-    const lista = Object.entries(sucias).map(([id, cambios]) => ({
-      id,
-      cambios: cambios as Parameters<typeof guardarCambios>[1]["tareas"][number]["cambios"],
-    }));
-    startGuardar(async () => {
+  async function eliminar(id: string) {
+    setMensaje(null);
+    try {
+      await borrarTarea(id);
+      setTareas((ts) => ts.filter((t) => t.id !== id));
+      router.refresh();
+      return null;
+    } catch {
+      return NO_GUARDO;
+    }
+  }
+
+  async function incluir(t: Tarea, valor: boolean) {
+    const poner = (v: boolean) => setTareas((ts) => ts.map((x) => (x.id === t.id ? { ...x, incluir: v } : x)));
+    setMensaje(null);
+    poner(valor);
+    try {
+      await guardarCambios(props.informeId, { tareas: [{ id: t.id, cambios: { incluir: valor } }] });
+    } catch {
+      poner(!valor);
+      setMensaje({ ok: false, texto: NO_GUARDO });
+    }
+  }
+
+  function guardarTitulo() {
+    setMensaje(null);
+    startTitulo(async () => {
       try {
-        const r = await guardarCambios(props.informeId, { titulo: tituloSucio ? titulo : undefined, tareas: lista });
-        setSucias({});
-        setTituloSucio(false);
-        const enviadas = r.actualizadas ? ` y actualizado en ClickUp (${r.actualizadas} tarea/s)` : "";
-        setMensaje({
-          ok: !r.avisos.length,
-          texto: `Guardado${enviadas}.${r.avisos.length ? " Avisos: " + r.avisos.join(" · ") : ""}`,
-        });
-      } catch (e) {
-        setMensaje({ ok: false, texto: `No se pudo guardar: ${e instanceof Error ? e.message : "error"}` });
+        avisar(await guardarCambios(props.informeId, { titulo, tareas: [] }));
+      } catch {
+        setMensaje({ ok: false, texto: NO_GUARDO });
       }
     });
   }
 
-  async function nueva() {
-    const t = await agregarTarea(props.informeId, props.obraId);
-    setTareas((ts) => [...ts, t as Tarea]);
-  }
-
-  if (!tareas.length && !props.puedeEditar) return <p className="text-sm text-slate-500">Sin tareas.</p>;
+  // Las que no van en el informe se ven apagadas, para poder volver a incluirlas
+  const visibles = tareas.filter((t) => t.incluir || props.puedeEditar);
+  const grupos = agruparPorRubro(visibles);
+  // Mismo número que en el PDF: corrido, y solo las incluidas
+  const numero = new Map(grupos.flatMap(([, l]) => l).filter((t) => t.incluir).map((t, i) => [t.id, i + 1]));
+  const columnas = semanal
+    ? "lg:grid-cols-[2rem_minmax(0,1fr)_14rem_8rem_10rem]"
+    : "lg:grid-cols-[2rem_minmax(0,1fr)_14rem_8rem_10rem_6rem_5rem]";
+  const tareaAbierta = abierta?.id ? (tareas.find((t) => t.id === abierta.id) ?? null) : null;
 
   return (
     <div className="space-y-3">
       {props.puedeEditar && (
-        <div className="print:hidden">
-          <span className="label">Título del informe{props.enClickUp ? " (es el nombre de la tarea principal en ClickUp)" : ""}</span>
-          <input
-            className="input font-semibold"
-            value={titulo}
-            onChange={(e) => {
-              setMensaje(null);
-              setTitulo(e.target.value);
-              setTituloSucio(true);
-            }}
-          />
-        </div>
+        <form
+          className="no-print"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (titulo !== props.titulo) guardarTitulo();
+          }}
+        >
+          <label className="label" htmlFor="titulo-informe">
+            Título del {semanal ? "parte" : "informe"}{props.enClickUp ? " (es el nombre de la tarea principal en ClickUp)" : ""}
+          </label>
+          <div className="flex gap-2">
+            <input id="titulo-informe" className="input font-semibold" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
+            {(titulo !== props.titulo || guardandoTitulo) && (
+              <button className="btn-primary shrink-0" disabled={guardandoTitulo}>{guardandoTitulo ? "Guardando..." : "Guardar"}</button>
+            )}
+          </div>
+        </form>
       )}
-      {/* Vista para imprimir / PDF */}
-      <table className="hidden w-full text-left text-xs print:table">
-        <thead>
-          <tr className="border-b">
-            {["Tarea", "Obra", "SubObra", "Ubicación", "Cant.", "Rubro", "Encargado", "Prioridad", "Límite", "Fotos"].map((h) => (
-              <th key={h} className="py-1 pr-2">{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {tareas.filter((t) => t.incluir).map((t) => (
-            <tr key={t.id} className="border-b align-top">
-              <td className="py-1 pr-2"><b>{t.titulo}</b></td>
-              <td className="pr-2">{props.obraNombre}</td>
-              <td className="pr-2">{t.subobra}</td>
-              <td className="pr-2">{t.ubicacion}</td>
-              <td className="pr-2">{t.cantidad != null ? `${t.cantidad} ${t.unidad ?? ""}` : ""}</td>
-              <td className="pr-2">{t.rubro}</td>
-              <td className="pr-2">{t.encargado}</td>
-              <td className="pr-2 capitalize">{t.prioridad}</td>
-              <td className="pr-2">{fmt(t.fecha_limite)}</td>
-              <td>{(t.fotos ?? []).join(", ")}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
 
-      <div className="space-y-3 print:hidden">
-        {tareas.map((t) => {
-          const enviada = !!t.clickup_task_id;
-          const bloqueada = !props.puedeEditar;
-          return (
-            <div key={t.id} className={`rounded-xl border p-3 ${t.incluir ? "border-slate-200" : "border-dashed border-slate-300 opacity-60"}`}>
-              <div className="flex items-start gap-2">
-                {!props.semanal && <input
-                  type="checkbox"
-                  className="mt-2 h-4 w-4 accent-orange-600"
-                  checked={t.incluir}
-                  disabled={bloqueada || enviada}
-                  onChange={(e) => cambiar(t.id, { incluir: e.target.checked })}
-                  title={enviada ? "Ya está en ClickUp" : "Incluir al enviar a ClickUp"}
-                />}
-                <input
-                  className="input font-semibold"
-                  value={t.titulo}
-                  disabled={bloqueada}
-                  onChange={(e) => cambiar(t.id, { titulo: e.target.value })}
-                />
-                {!props.semanal && (
-                  <span className={`mt-1.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${COLOR_PRIORIDAD[t.prioridad]}`}>
-                    {t.prioridad}
-                  </span>
-                )}
-              </div>
-              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <Campo label="SubObra">
-                  <Desplegable valor={t.subobra} opciones={subobras} disabled={bloqueada}
-                    onChange={(v) => cambiar(t.id, { subobra: v })} />
-                </Campo>
-                <Campo label="Rubro">
-                  <Desplegable valor={t.rubro} opciones={props.opciones.rubros} disabled={bloqueada}
-                    onChange={(v) => cambiar(t.id, { rubro: v })} />
-                </Campo>
-                <Campo label="Ubicación">
-                  <input className="input" value={t.ubicacion ?? ""} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { ubicacion: e.target.value })} />
-                </Campo>
-                <Campo label="Proveedor">
-                  <input className="input" value={t.proveedor ?? ""} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { proveedor: e.target.value })} />
-                </Campo>
-                <Campo label="Cantidad">
-                  <input type="number" step="any" className="input" value={t.cantidad ?? ""} disabled={bloqueada}
-                    onChange={(e) => cambiar(t.id, { cantidad: e.target.value === "" ? null : Number(e.target.value) })} />
-                </Campo>
-                <Campo label="Unidad">
-                  <Desplegable valor={t.unidad} opciones={props.opciones.unidades} disabled={bloqueada}
-                    onChange={(v) => cambiar(t.id, { unidad: v })} />
-                </Campo>
-                <Campo label="Encargado">
-                  <Desplegable
-                    valor={t.encargado}
-                    opciones={encargados}
-                    disabled={bloqueada}
-                    onChange={(v) => cambiar(t.id, { encargado: v, encargado_id: usuarioDe(v) })}
-                  />
-                </Campo>
-                {!props.semanal && (
-                  <Campo label="Prioridad">
-                    <select className="input capitalize" value={t.prioridad} disabled={bloqueada}
-                      onChange={(e) => cambiar(t.id, { prioridad: e.target.value as Prioridad })}>
-                      {PRIORIDADES.map((p) => <option key={p} value={p}>{p}</option>)}
-                    </select>
-                  </Campo>
-                )}
-                <Campo label="Obra"><p className="py-2 text-sm text-slate-600">{props.obraNombre}</p></Campo>
-                <Campo label="Fecha de creación"><p className="py-2 text-sm text-slate-600">{fmt(t.fecha_creacion)}</p></Campo>
-                {!props.semanal && (
-                  <Campo label="Fecha límite">
-                    <input type="date" className="input" value={t.fecha_limite ?? ""} disabled={bloqueada}
-                      onChange={(e) => cambiar(t.id, { fecha_limite: e.target.value || null })} />
-                  </Campo>
-                )}
-                <div className="flex items-end justify-end gap-2">
-                  {enviada ? (
-                    <a href={t.clickup_url ?? "#"} target="_blank" className="text-sm font-semibold text-violet-700 underline">
-                      Ver en ClickUp ↗
-                    </a>
-                  ) : (
-                    props.puedeEditar && (
-                      <button className="text-sm text-red-600" onClick={() => {
-                        setTareas((ts) => ts.filter((x) => x.id !== t.id));
-                        setSucias((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== t.id)));
-                        startTransition(() => borrarTarea(t.id));
-                      }}>Eliminar</button>
-                    )
-                  )}
-                </div>
-              </div>
-              {props.fotos.length > 0 && (
-                <div className="mt-3">
-                  <span className="label">{props.semanal ? "Foto del trabajo" : "Foto que representa la tarea (se adjunta en ClickUp)"}</span>
-                  <div className="flex flex-wrap gap-2">
-                    {props.fotos.map((url, i) => {
-                      const n = i + 1;
-                      const sel = (t.fotos ?? []).includes(n);
-                      return (
-                        <button
-                          key={n}
-                          type="button"
-                          disabled={bloqueada}
-                          onClick={() =>
-                            cambiar(t.id, {
-                              fotos: sel ? t.fotos.filter((x) => x !== n) : [...(t.fotos ?? []), n].sort((a, b) => a - b),
-                            })
-                          }
-                          className={`relative h-16 w-16 overflow-hidden rounded-lg border-2 ${sel ? "border-orange-600" : "border-transparent opacity-50"}`}
-                          title={`Foto ${n}`}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={url} alt={`Foto ${n}`} className="h-full w-full object-cover" />
-                          <span className="absolute left-0.5 top-0.5 rounded bg-black/60 px-1 text-[10px] text-white">{n}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+      {mensaje && (
+        <p role="status" className={`no-print rounded-xl p-3 text-sm ${mensaje.ok ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
+          {mensaje.texto}
+        </p>
+      )}
+
+      {!visibles.length && <p className="text-sm text-slate-500">{semanal ? "Sin trabajos cargados." : "Sin tareas."}</p>}
+
+      {grupos.map(([rubro, lista]) => {
+        const [codigo, nombre] = partirRubro(rubro);
+        return (
+          <section key={rubro} className="overflow-hidden rounded-xl border border-slate-200">
+            <div className="flex items-center gap-3 bg-slate-100 px-3 py-2">
+              {codigo && <span className="font-semibold text-celeste">{codigo}</span>}
+              <h3 className="min-w-0 flex-1 font-semibold">{nombre}</h3>
+              <span className="text-xs text-slate-500">
+                {lista.length} {semanal ? (lista.length === 1 ? "trabajo" : "trabajos") : lista.length === 1 ? "tarea" : "tareas"}
+              </span>
+              {props.puedeEditar && (
+                <button
+                  type="button"
+                  onClick={() => setAbierta({ id: null, rubro: rubro === "Otros" ? null : rubro })}
+                  title={`Agregar en ${nombre}`}
+                  aria-label={`Agregar en ${nombre}`}
+                  className="no-print rounded-lg px-2 text-lg leading-none text-slate-500 hover:text-celeste"
+                >
+                  +
+                </button>
               )}
             </div>
-          );
-        })}
-        {props.puedeEditar && (
-          <button className="btn-secondary" onClick={nueva}>{props.semanal ? "+ Agregar trabajo" : "+ Agregar tarea"}</button>
-        )}
-      </div>
+            <ul className="divide-y divide-slate-200">
+              {lista.map((t) => {
+                const enviada = !!t.clickup_task_id;
+                const lugar = [t.subobra, t.ubicacion].filter(Boolean).join(" · ");
+                const cantidad = cantidadDe(t);
+                const limite = fechaTarea(t.fecha_limite);
+                return (
+                  <li key={t.id} className={`flex items-stretch hover:bg-slate-50 ${t.incluir ? "" : "opacity-50 print:hidden"}`}>
+                    {!semanal && props.puedeEditar && (
+                      <label className="no-print flex shrink-0 items-start py-3 pl-3 lg:items-center" title={enviada ? "Ya está en ClickUp" : "Incluir al enviar a ClickUp"}>
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 h-4 w-4 accent-orange-600 lg:mt-0"
+                          aria-label={`Incluir: ${t.titulo}`}
+                          checked={t.incluir}
+                          disabled={enviada}
+                          onChange={(e) => incluir(t, e.target.checked)}
+                        />
+                      </label>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setAbierta({ id: t.id, rubro: null })}
+                      className={`grid min-w-0 flex-1 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-2 px-3 py-2.5 text-left text-sm lg:items-center lg:gap-x-3 ${columnas}`}
+                    >
+                      <span className="text-xs leading-5 text-slate-500">{numero.get(t.id) ?? "–"}</span>
+                      <span className="min-w-0 break-words font-medium">
+                        {t.titulo}
+                        {enviada && <span className="ml-1.5 text-xs font-normal text-emerald-700" title="Ya está en ClickUp">✓</span>}
+                      </span>
+                      {/* Computadora: una columna por dato */}
+                      <span className="hidden min-w-0 break-words text-slate-600 lg:block">{lugar}</span>
+                      <span className="hidden text-right text-slate-600 lg:block">{cantidad}</span>
+                      <span className="hidden min-w-0 break-words text-slate-600 lg:block">{t.encargado}</span>
+                      {!semanal && <span className="hidden text-slate-600 lg:block">{limite}</span>}
+                      {!semanal && (
+                        <span className={`justify-self-end rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${COLOR_PRIORIDAD[t.prioridad]}`}>{t.prioridad}</span>
+                      )}
+                      {/* Celular: los datos en un renglón debajo del nombre */}
+                      {(lugar || cantidad || t.encargado || (!semanal && limite)) && (
+                        <span className="col-span-2 col-start-2 text-xs text-slate-500 lg:hidden">
+                          {[cantidad, lugar, t.encargado, !semanal && limite && `límite ${limite}`].filter(Boolean).join(" · ")}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
 
       {props.puedeEditar && (
-        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-panel/95 p-3 shadow-lg print:hidden">
-          <button className="btn-primary" disabled={!hayCambios || guardando} onClick={guardar}>
-            {guardando ? "Guardando..." : "Guardar cambios"}
-          </button>
-          <span className={`text-sm ${mensaje ? (mensaje.ok ? "text-green-700" : "text-amber-700") : "text-slate-500"}`}>
-            {mensaje?.texto ??
-              (hayCambios
-                ? "Tenés cambios sin guardar." + (props.enClickUp || tareas.some((t) => t.clickup_task_id) ? " Al guardar se actualizan también en ClickUp." : "")
-                : "Sin cambios.")}
-          </span>
-        </div>
+        <button type="button" className="btn-secondary no-print" onClick={() => setAbierta({ id: null, rubro: null })}>
+          {semanal ? "+ Agregar trabajo" : "+ Agregar tarea"}
+        </button>
       )}
-    </div>
-  );
-}
 
-/** Lista desplegable con las opciones de la guía. Si el valor actual no está en la lista, se muestra igual. */
-function Desplegable(p: { valor: string | null; opciones: string[]; disabled: boolean; onChange: (v: string | null) => void }) {
-  const lista = p.valor && !p.opciones.includes(p.valor) ? [p.valor, ...p.opciones] : p.opciones;
-  return (
-    <select className="input" value={p.valor ?? ""} disabled={p.disabled} onChange={(e) => p.onChange(e.target.value || null)}>
-      <option value="">—</option>
-      {lista.map((o) => (
-        <option key={o} value={o}>{o}</option>
-      ))}
-    </select>
-  );
-}
-
-function Campo({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <span className="label">{label}</span>
-      {children}
+      {abierta && (!abierta.id || tareaAbierta) && (
+        <EditarTarea
+          key={abierta.id ?? "nueva"}
+          tarea={tareaAbierta}
+          rubroInicial={abierta.rubro}
+          obraNombre={props.obraNombre}
+          rubros={props.opciones.rubros}
+          subobras={subobras}
+          unidades={props.opciones.unidades}
+          encargados={encargados}
+          usuarioDe={usuarioDe}
+          fotos={props.fotos}
+          semanal={semanal}
+          soloLectura={!props.puedeEditar}
+          onGuardar={(cambios) => guardarTarea(abierta.id, cambios)}
+          onEliminar={() => eliminar(abierta.id!)}
+          onCerrar={() => setAbierta(null)}
+        />
+      )}
     </div>
   );
 }

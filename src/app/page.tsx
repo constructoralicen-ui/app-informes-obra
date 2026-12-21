@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requerirUsuario } from "@/lib/auth";
+import { AnchoCompleto } from "@/components/AnchoCompleto";
 import { CLIENTES, clienteDe } from "@/lib/clientes";
 import { TIPOS } from "@/lib/tipoInforme";
 
@@ -12,7 +13,7 @@ export default async function Inicio() {
     .order("nombre");
 
   return (
-    <div className="space-y-6">
+    <AnchoCompleto className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Hola, {perfil.nombre ?? perfil.email}</h1>
         <p className="text-slate-500">Elegí una obra para ver o cargar informes.</p>
@@ -44,25 +45,28 @@ export default async function Inicio() {
               <span className="flex-1 text-lg font-semibold">{cliente}</span>
               <span className="text-xs text-white/70">{lista.length} {lista.length === 1 ? "obra" : "obras"}</span>
             </summary>
+            <div className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
             {lista.map((o) => {
               const n = (o.informes as unknown as { count: number }[])[0]?.count ?? 0;
+              // El link a la obra ocupa todo el recuadro; los botones quedan por encima
               return (
-                <div key={o.id} className="card flex items-center gap-4 py-3 hover:border-orange-300">
-                  <Link href={`/obras/${o.id}`} className="min-w-0 flex-1">
-                    <h2 className="line-clamp-2 break-words font-semibold hover:text-orange-600">{o.nombre}</h2>
+                <div key={o.id} className="group/obra card relative flex items-center gap-4 py-3 hover:border-orange-300">
+                  <Link href={`/obras/${o.id}`} className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-2xl">
+                    <h2 className="line-clamp-2 break-words font-semibold group-hover/obra:text-orange-600">{o.nombre}</h2>
                     {o.direccion && <p className="line-clamp-1 text-sm text-slate-500">{o.direccion}</p>}
                     <p className="text-xs text-slate-400">{n} {n === 1 ? "informe" : "informes"}</p>
                   </Link>
-                  <div className="flex w-36 shrink-0 flex-col gap-2">
+                  <div className="relative z-10 flex w-36 shrink-0 flex-col gap-2">
                     <Link href={`/obras/${o.id}/nuevo?tipo=semanal`} className={`btn w-full whitespace-nowrap px-2 py-2 text-sm ${TIPOS.semanal.boton}`}>+ Nuevo parte</Link>
                     <Link href={`/obras/${o.id}/nuevo`} className="btn-primary w-full whitespace-nowrap px-2 py-2 text-sm">+ Nuevo informe</Link>
                   </div>
                 </div>
               );
             })}
+            </div>
           </details>
         );
       })}
-    </div>
+    </AnchoCompleto>
   );
 }
