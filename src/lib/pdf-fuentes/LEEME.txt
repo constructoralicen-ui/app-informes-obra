@@ -1,5 +1,5 @@
 Tipografías para el PDF (convertidas a TTF porque el generador de PDF no lee WOFF2).
-- Kargen-Bold: fuente de la marca (la app usa Arial Narrow; ver src/app/fonts).
+- Kargen-Bold: misma fuente de la marca que src/app/fonts/Kargen-Bold.woff2.
 - Roboto (Regular, Medium, Bold): SIL Open Font License 1.1, The Roboto Project Authors.
 - Liberation Sans Narrow (Regular, Bold) 1.07: mismas medidas que Arial Narrow, que no se puede redistribuir.
   Licencia GPL v2 con excepción de fuentes (ver LiberationSansNarrow-LICENSE.txt). Se usa en los presupuestos.
