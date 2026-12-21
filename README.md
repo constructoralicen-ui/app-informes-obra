@@ -52,6 +52,9 @@ Solo los administradores entran al back, desde *Ajustes > Back de presupuestos* 
   `MATERIALES POR TAREAS`. Primero se muestra qué cambia y después se confirma. Las tareas que ya no están
   se desactivan, no se borran. También se puede editar todo desde la pantalla y descargarlo en Excel.
 - **Materiales por tarea**: consumo por unidad y desperdicio de cada material; con esto se arma el listado de materiales.
+- **Preciario de materiales** (requiere `012_preciario_materiales.sql`): lista única de materiales con precio, código y
+  proveedor; alta manual e importación desde Excel (columnas MATERIAL y PRECIO, opcionales UNIDAD, CÓDIGO, PROVEEDOR).
+  Con esos precios el listado de materiales del presupuesto muestra el costo estimado.
 - **Tareas nuevas**: las que proponen los usuarios; el administrador las aprueba (se suman a la madre) o las rechaza.
 - **Ajustes e indicadores**: carga mensual de UOCRA, CAC, ICC e IPC; promedio recomendado separado para materiales
   y mano de obra; ajuste de precios con historial y opción de deshacer el último.

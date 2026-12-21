@@ -5,6 +5,7 @@ import { requerirAdmin } from "@/lib/auth";
 import { leerPlanillaMadre } from "@/lib/presupuestos/excel";
 import { importarPlanilla, type ResumenImportacion } from "@/lib/presupuestos/importar";
 import { INDICADORES } from "@/lib/presupuestos/indicadores";
+import { importarPreciario, leerPreciario, type ResumenPreciario } from "@/lib/presupuestos/preciario";
 
 const BASE = "/presupuestos/admin";
 
@@ -128,14 +129,53 @@ export async function eliminarConsumo(formData: FormData) {
   revalidatePath(`${BASE}/materiales`);
 }
 
+// ---------- Preciario de materiales ----------
 export async function guardarMaterial(formData: FormData) {
   const { supabase } = await requerirAdmin();
-  const { error } = await supabase
-    .from("pres_materiales")
-    .update({ nombre: txt(formData, "nombre"), unidad: txt(formData, "unidad").toUpperCase() })
-    .eq("id", txt(formData, "id"));
-  if (error) throw new Error(error.message);
+  const id = txt(formData, "id");
+  const datos = {
+    nombre: txt(formData, "nombre").replace(/\s+/g, " "),
+    unidad: txt(formData, "unidad").toUpperCase() || "U",
+    codigo: txt(formData, "codigo") || null,
+    precio: num(formData, "precio"),
+    proveedor: txt(formData, "proveedor") || null,
+    updated_at: new Date().toISOString(),
+  };
+  if (!datos.nombre) throw new Error("El material necesita un nombre");
+  const { error } = id
+    ? await supabase.from("pres_materiales").update(datos).eq("id", id)
+    : await supabase.from("pres_materiales").insert(datos);
+  if (error) throw new Error(error.message.includes("duplicate") ? "Ya existe ese material con esa unidad" : error.message);
+  revalidatePath(`${BASE}/preciario`);
   revalidatePath(`${BASE}/materiales`);
+}
+
+export async function eliminarMaterial(formData: FormData) {
+  const { supabase } = await requerirAdmin();
+  const { error } = await supabase.from("pres_materiales").delete().eq("id", txt(formData, "id"));
+  if (error)
+    throw new Error(error.message.includes("foreign key") ? "Ese material se usa en tareas: quitalo primero de Materiales por tarea" : error.message);
+  revalidatePath(`${BASE}/preciario`);
+}
+
+export type ResultadoPreciario =
+  | null
+  | { ok: false; mensaje: string }
+  | { ok: true; aplicado: boolean; archivo: string; resumen: ResumenPreciario };
+
+export async function importarPreciarioExcel(_prev: ResultadoPreciario, formData: FormData): Promise<ResultadoPreciario> {
+  const { supabase } = await requerirAdmin();
+  const archivo = formData.get("archivo");
+  if (!(archivo instanceof File) || !archivo.size) return { ok: false, mensaje: "Elegí el archivo Excel con los precios." };
+  const aplicar = formData.get("modo") === "aplicar";
+  try {
+    const leido = await leerPreciario(await archivo.arrayBuffer());
+    const resumen = await importarPreciario(supabase, leido, formData.get("nuevos") === "on", aplicar);
+    if (aplicar) revalidatePath(`${BASE}/preciario`);
+    return { ok: true, aplicado: aplicar, archivo: archivo.name, resumen };
+  } catch (e) {
+    return { ok: false, mensaje: `No se pudo leer el archivo: ${(e as Error).message}` };
+  }
 }
 
 // ---------- Tareas nuevas ----------

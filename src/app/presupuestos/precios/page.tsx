@@ -1,13 +1,19 @@
 import Link from "next/link";
 import { requerirUsuario } from "@/lib/auth";
-import { cargarConsumos, cargarMadre } from "@/lib/presupuestos/datos";
+import { cargarConsumos, cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
 import { pesos } from "@/lib/presupuestos/formato";
 import { claveTexto } from "@/lib/presupuestos/texto";
 
 export default async function ConsultarPreciosPage({ searchParams }: PageProps<"/presupuestos/precios">) {
   const { supabase } = await requerirUsuario();
   const q = String((await searchParams).q ?? "").trim();
-  const [rubros, consumos] = await Promise.all([cargarMadre(supabase), cargarConsumos(supabase)]);
+  const [rubros, consumos, preciario] = await Promise.all([
+    cargarMadre(supabase),
+    cargarConsumos(supabase),
+    todasLasFilas<{ id: string; nombre: string; unidad: string; precio: number | null; proveedor: string | null }>((a, b) =>
+      supabase.from("pres_materiales").select("id, nombre, unidad, precio, proveedor").eq("activo", true).order("nombre").range(a, b),
+    ),
+  ]);
   const buscado = claveTexto(q);
 
   const materialesDe = (tareaId: string) => consumos.filter((c) => c.tarea_id === tareaId);
@@ -17,6 +23,7 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
     materialesDe(t.id).some((c) => claveTexto(c.material).includes(buscado));
   const resultados = rubros.map((r) => ({ r, tareas: r.tareas.filter((t) => coincide(r, t)) })).filter((x) => x.tareas.length);
   const cantidad = resultados.reduce((a, x) => a + x.tareas.length, 0);
+  const materiales = buscado ? preciario.filter((m) => claveTexto(`${m.nombre} ${m.proveedor ?? ""}`).includes(buscado)) : [];
 
   return (
     <div className="space-y-5">
@@ -32,8 +39,34 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
         {q && <Link href="/presupuestos/precios" className="btn-secondary">Limpiar</Link>}
       </form>
 
-      {q && <p className="text-sm text-slate-500">{cantidad} tareas encontradas.</p>}
-      {!resultados.length && <p className="card text-sm text-slate-500">No encontré tareas con &quot;{q}&quot;.</p>}
+      {q && <p className="text-sm text-slate-500">{cantidad} tareas y {materiales.length} materiales encontrados.</p>}
+
+      {materiales.length > 0 && (
+        <section className="card overflow-x-auto p-0">
+          <p className="px-5 py-3 font-semibold">Materiales</p>
+          <table className="w-full min-w-[32rem] border-t border-slate-200 text-sm">
+            <thead>
+              <tr className="text-left text-xs uppercase text-slate-500">
+                <th className="px-5 py-2">Material</th>
+                <th className="px-3 py-2">Unidad</th>
+                <th className="px-3 py-2">Proveedor</th>
+                <th className="px-5 py-2 text-right">Precio</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {materiales.map((m) => (
+                <tr key={m.id}>
+                  <td className="px-5 py-2">{m.nombre}</td>
+                  <td className="px-3 py-2 text-slate-500">{m.unidad}</td>
+                  <td className="px-3 py-2 text-slate-500">{m.proveedor ?? ""}</td>
+                  <td className="px-5 py-2 text-right font-semibold">{m.precio == null ? <span className="font-normal text-slate-500">sin precio</span> : pesos(m.precio)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+      {!resultados.length && !materiales.length && <p className="card text-sm text-slate-500">No encontré tareas ni materiales con &quot;{q}&quot;.</p>}
 
       {resultados.map(({ r, tareas }) => (
         <details key={r.id} open={!!q} className="card p-0">

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const PESTANAS = [
   { href: "/presupuestos/admin", texto: "Planilla madre" },
   { href: "/presupuestos/admin/materiales", texto: "Materiales por tarea" },
+  { href: "/presupuestos/admin/preciario", texto: "Preciario de materiales" },
   { href: "/presupuestos/admin/tareas-nuevas", texto: "Tareas nuevas" },
   { href: "/presupuestos/admin/ajustes", texto: "Ajustes e indicadores" },
 ];

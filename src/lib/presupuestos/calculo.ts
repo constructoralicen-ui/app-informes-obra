@@ -31,6 +31,7 @@ export interface ConsumoMaterial {
   unidad: string;
   consumo: number;
   desperdicio: number;
+  precio: number | null; // del preciario de materiales
 }
 
 export const precioUnitario = (i: Pick<Item, "precio_material" | "precio_mano_obra">, vista: Vista) =>
@@ -88,6 +89,9 @@ export interface LineaMaterial {
   unidad: string;
   calculada: number;
   comprar: number;
+  /** Precio unitario del preciario (o el de la tarea, en las "Provisión de…"); null si no tiene. */
+  precio: number | null;
+  subtotal: number | null;
 }
 
 /**
@@ -96,10 +100,11 @@ export interface LineaMaterial {
  */
 export function listadoMateriales(items: Item[], consumos: ConsumoMaterial[]): LineaMaterial[] {
   const suma = new Map<string, LineaMaterial>();
-  const sumar = (material: string, unidad: string, cantidad: number) => {
+  const sumar = (material: string, unidad: string, cantidad: number, precio: number | null) => {
     if (!cantidad) return;
     const k = `${material.toLowerCase()}|${unidad}`;
-    const l = suma.get(k) ?? { material, unidad, calculada: 0, comprar: 0 };
+    const l = suma.get(k) ?? { material, unidad, calculada: 0, comprar: 0, precio, subtotal: null };
+    if (l.precio == null && precio != null) l.precio = precio;
     l.calculada += cantidad;
     suma.set(k, l);
   };
@@ -108,19 +113,25 @@ export function listadoMateriales(items: Item[], consumos: ConsumoMaterial[]): L
     if (!cant) continue;
     const propios = it.tarea_id ? consumos.filter((c) => c.tarea_id === it.tarea_id) : [];
     if (propios.length) {
-      for (const c of propios) sumar(c.material, c.unidad.toUpperCase(), cant * Number(c.consumo) * (1 + Number(c.desperdicio)));
+      for (const c of propios) sumar(c.material, c.unidad.toUpperCase(), cant * Number(c.consumo) * (1 + Number(c.desperdicio)), c.precio == null ? null : Number(c.precio));
     } else if (/^provisión de /i.test(it.nombre)) {
       const nombre = it.nombre.slice("provisión de ".length);
-      sumar(nombre.charAt(0).toUpperCase() + nombre.slice(1), it.unidad, cant);
+      sumar(nombre.charAt(0).toUpperCase() + nombre.slice(1), it.unidad, cant, Number(it.precio_material) || null);
     }
   }
   return [...suma.values()]
-    .map((l) => ({
-      ...l,
-      comprar: ENTERAS.has(l.unidad) ? Math.ceil(l.calculada - 1e-9) : Math.ceil(l.calculada * 100 - 1e-9) / 100,
-    }))
+    .map((l) => {
+      const comprar = ENTERAS.has(l.unidad) ? Math.ceil(l.calculada - 1e-9) : Math.ceil(l.calculada * 100 - 1e-9) / 100;
+      return { ...l, comprar, subtotal: l.precio == null ? null : comprar * l.precio };
+    })
     .sort((a, b) => a.material.localeCompare(b.material, "es"));
 }
+
+/** Costo estimado de los materiales que tienen precio, y cuántos no tienen. */
+export const costoMateriales = (lineas: LineaMaterial[]) => ({
+  total: lineas.reduce((a, l) => a + (l.subtotal ?? 0), 0),
+  sinPrecio: lineas.filter((l) => l.precio == null).length,
+});
 
 export const nombrePresupuesto = (p: { titulo: string | null; obra_nombre?: string | null; obras?: { nombre: string } | null }) =>
   p.titulo?.trim() || "Sin nombre";

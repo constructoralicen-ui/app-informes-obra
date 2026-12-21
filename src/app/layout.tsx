@@ -29,7 +29,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
 
   return (
     <html lang="es" className={`${roboto.variable} ${kargen.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col font-sans">
+      <body className="min-h-full flex flex-col overflow-x-clip font-sans">
         <RegistrarSW />
         {user && (
           <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-panel/90 backdrop-blur">

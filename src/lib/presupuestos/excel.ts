@@ -35,7 +35,7 @@ export interface PlanillaExcel {
 }
 
 /** Texto de una celda de ExcelJS (fórmulas, texto enriquecido, vínculos). */
-function texto(v: unknown): string {
+export function texto(v: unknown): string {
   if (v == null) return "";
   if (typeof v === "object") {
     if (v instanceof Date) return v.toISOString().slice(0, 10);
@@ -50,7 +50,7 @@ function texto(v: unknown): string {
 }
 
 /** Número de una celda: acepta 1234.5, "1.234,50", "$ 1234" o el resultado de una fórmula. */
-function numero(v: unknown): number | null {
+export function numero(v: unknown): number | null {
   if (v == null) return null;
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
   if (typeof v === "object" && !(v instanceof Date)) {
@@ -81,7 +81,7 @@ function hoja(wb: ExcelJS.Workbook, ...nombres: string[]) {
  * ExcelJS falla al leer tablas de Excel con filtros ("Cannot set properties of undefined (setting
  * 'filterButton')"). Como no necesitamos los filtros, se sacan de las tablas antes de leer el archivo.
  */
-async function sinFiltrosDeTablas(datos: ArrayBuffer): Promise<ArrayBuffer> {
+export async function sinFiltrosDeTablas(datos: ArrayBuffer): Promise<ArrayBuffer> {
   const zip = await JSZip.loadAsync(datos);
   const tablas = Object.keys(zip.files).filter((n) => /^xl\/tables\/[^/]+\.xml$/i.test(n));
   if (!tablas.length) return datos;
