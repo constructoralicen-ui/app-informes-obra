@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requerirUsuario } from "@/lib/auth";
+import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import type { ContenidoInforme } from "@/lib/tipos";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { CompartirPdf } from "@/components/CompartirPdf";
 import { ETIQUETA_NIVEL, consultaNivel, informesDelNivel, nivelDe, nombreNivel } from "@/lib/niveles";
+import { urlFoto } from "@/lib/fotos";
 import { agruparPorRubro } from "@/lib/rubros";
 import { TIPOS } from "@/lib/tipoInforme";
 
@@ -24,12 +25,13 @@ export default async function VerNivelPage({ params, searchParams }: PageProps<"
   const { id } = await params;
   const n = nivelDe(await searchParams);
   if (!n) notFound();
-  const { supabase } = await requerirUsuario();
-  const { data: obra } = await supabase.from("obras").select("id, nombre, direccion").eq("id", id).single();
-  if (!obra) notFound();
-
-  const ids = await informesDelNivel(supabase, id, n);
-  if (!ids.length) notFound();
+  const { supabase } = await requerirSesion();
+  const [, { data: obra }, ids] = await Promise.all([
+    requerirUsuario(),
+    supabase.from("obras").select("id, nombre, direccion").eq("id", id).single(),
+    informesDelNivel(supabase, id, n),
+  ]);
+  if (!obra || !ids.length) notFound();
   const [{ data: lista }, { data: tanda }] = await Promise.all([
     supabase
       .from("informes")
@@ -47,9 +49,6 @@ export default async function VerNivelPage({ params, searchParams }: PageProps<"
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map((a) => a.storage_path),
   );
-  const todas = rutas.flat();
-  const { data: firmadas } = todas.length ? await supabase.storage.from("evidencias").createSignedUrls(todas, 3600) : { data: [] };
-  const url = new Map((firmadas ?? []).map((f) => [f.path, f.signedUrl]));
 
   const autores = [...new Set(informes.map((i) => {
     const p = i.profiles as unknown as { nombre: string | null; email: string } | null;
@@ -91,7 +90,7 @@ export default async function VerNivelPage({ params, searchParams }: PageProps<"
       <div className={informes.length > 1 ? "grid items-start gap-5 xl:grid-cols-2" : ""}>
       {informes.map((inf, k) => {
         const c = inf.contenido as ContenidoInforme | null;
-        const fotos = rutas[k].map((r) => url.get(r)).filter(Boolean) as string[];
+        const fotos = rutas[k].map((r) => urlFoto(r));
         const tareas = (inf.tareas as Tarea[]).filter((t) => t.incluir);
         const cuando = new Date(inf.created_at).toLocaleString("es-AR", { dateStyle: n.nivel === "mes" ? "short" : undefined, timeStyle: "short", timeZone: ZONA });
         return (
@@ -115,7 +114,7 @@ export default async function VerNivelPage({ params, searchParams }: PageProps<"
                 <div className="space-y-2">
                   {fotos.map((f, i) => (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img key={i} src={f} alt="" className="w-full rounded-xl object-cover" />
+                    <img key={i} src={f} alt="" loading="lazy" decoding="async" className="min-h-40 w-full rounded-xl bg-slate-100 object-cover" />
                   ))}
                 </div>
               )}

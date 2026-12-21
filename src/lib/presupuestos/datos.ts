@@ -1,16 +1,23 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ConsumoMaterial, Item } from "./calculo";
 
-/** Lee todas las filas en páginas de 1000 (límite de Supabase). */
+/**
+ * Lee todas las filas en páginas de 1000 (límite de Supabase). Si hay más de una página, pide las
+ * siguientes de a varias a la vez. La consulta tiene que tener un orden sin empates (terminar en id).
+ */
 export async function todasLasFilas<T>(
   consulta: (desde: number, hasta: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
 ): Promise<T[]> {
   const out: T[] = [];
-  for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await consulta(desde, desde + 999);
-    if (error) throw new Error(error.message);
-    out.push(...((data ?? []) as T[]));
-    if (!data || data.length < 1000) return out;
+  for (let pagina = 0, juntas = 1; ; pagina += juntas, juntas = 4) {
+    const respuestas = await Promise.all(
+      Array.from({ length: juntas }, (_, i) => consulta((pagina + i) * 1000, (pagina + i) * 1000 + 999)),
+    );
+    for (const { data, error } of respuestas) {
+      if (error) throw new Error(error.message);
+      out.push(...((data ?? []) as T[]));
+      if (!data || data.length < 1000) return out;
+    }
   }
 }
 
@@ -35,6 +42,7 @@ export async function cargarMadre(supabase: SupabaseClient) {
         .select("id, rubro_id, subtitulo, nombre, unidad, precio_material, precio_mano_obra, orden")
         .eq("activa", true)
         .order("orden")
+        .order("id")
         .range(a, b),
     ),
   ]);
@@ -53,7 +61,7 @@ export async function cargarConsumos(supabase: SupabaseClient, tareas?: string[]
     (a, b) => {
       let q = supabase.from("pres_consumos").select("tarea_id, consumo, desperdicio, pres_materiales(nombre, unidad, precio)");
       if (tareas) q = q.in("tarea_id", tareas.length ? tareas : ["00000000-0000-0000-0000-000000000000"]);
-      return q.order("orden").range(a, b);
+      return q.order("orden").order("id").range(a, b);
     },
   );
   return filas.map((f) => ({

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requerirUsuario } from "@/lib/auth";
+import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import { cargarConsumos, cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
 import { pesos } from "@/lib/presupuestos/formato";
 import { claveTexto } from "@/lib/presupuestos/texto";
@@ -12,7 +12,7 @@ const VISTAS: Record<Vista, { nombre: string; titulo: string; buscar: string }> 
 };
 
 export default async function ConsultarPreciosPage({ searchParams }: PageProps<"/presupuestos/precios">) {
-  const { supabase } = await requerirUsuario();
+  const { supabase } = await requerirSesion();
   const parametros = await searchParams;
   const q = String(parametros.q ?? "").trim();
   const vista: Vista = parametros.ver === "mdo" || parametros.ver === "materiales" ? parametros.ver : "ambos";
@@ -22,11 +22,12 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
     const p = new URLSearchParams({ ...(v !== "ambos" && { ver: v }), ...(texto && { q: texto }) }).toString();
     return `/presupuestos/precios${p && `?${p}`}`;
   };
-  const [rubros, consumos, preciario] = await Promise.all([
+  const [, rubros, consumos, preciario] = await Promise.all([
+    requerirUsuario(),
     cargarMadre(supabase),
     conMateriales ? cargarConsumos(supabase) : [],
     !conMateriales ? [] : todasLasFilas<{ id: string; nombre: string; unidad: string; precio: number | null; proveedor: string | null }>((a, b) =>
-      supabase.from("pres_materiales").select("id, nombre, unidad, precio, proveedor").eq("activo", true).order("nombre").range(a, b),
+      supabase.from("pres_materiales").select("id, nombre, unidad, precio, proveedor").eq("activo", true).order("nombre").order("id").range(a, b),
     ),
   ]);
   const buscado = claveTexto(q);

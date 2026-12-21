@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requerirUsuario } from "@/lib/auth";
+import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import { esCelular } from "@/lib/dispositivo";
 import { listadoMateriales, nombrePresupuesto, obraDe } from "@/lib/presupuestos/calculo";
 import { cargarConsumos, cargarPresupuesto } from "@/lib/presupuestos/datos";
@@ -14,8 +14,9 @@ import { VistaPresupuesto } from "@/components/presupuestos/VistaPresupuesto";
 /** Presupuesto en modo lectura. Desde el celular es la única forma de abrirlo. */
 export default async function VerPresupuestoPage({ params }: PageProps<"/presupuestos/[id]/ver">) {
   const { id } = await params;
-  const { supabase } = await requerirUsuario();
-  const [datos, { data: puede }, celular] = await Promise.all([
+  const { supabase } = await requerirSesion();
+  const [, datos, { data: puede }, celular] = await Promise.all([
+    requerirUsuario(),
     cargarPresupuesto(supabase, id),
     supabase.rpc("pres_puede_editar", { p: id }),
     esCelular(),

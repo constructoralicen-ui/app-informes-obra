@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Roboto } from "next/font/google";
 import localFont from "next/font/local";
+import { Suspense } from "react";
 import Link from "next/link";
 import { puedeBackPresupuestos, sesionActual } from "@/lib/auth";
 import { RegistrarSW } from "@/components/RegistrarSW";
@@ -22,37 +23,45 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#111318", colorScheme: "dark" };
 
-export default async function RootLayout({ children }: LayoutProps<"/">) {
+async function Encabezado() {
   const { user, perfil } = await sesionActual();
+  if (!user) return null;
   const esAdmin = perfil?.rol === "admin";
   const backPresupuestos = puedeBackPresupuestos(perfil);
   const link = "text-slate-600 hover:text-slate-900";
 
   return (
+    <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-panel/90 backdrop-blur">
+      <nav className="mx-auto flex h-14 max-w-5xl items-center gap-4 px-4 text-sm">
+        <Link href="/" className="flex items-center" aria-label="Licen - inicio">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-licen.svg" alt="Licen" className="h-7 w-auto" />
+        </Link>
+        <div className="ml-auto flex items-center gap-4">
+          <div className="hidden items-center gap-5 sm:flex">
+            <Link href="/captura" className="font-medium text-orange-600 hover:text-orange-700">📷 Carga rápida</Link>
+            <Link href="/" className={link}>Inicio</Link>
+            <Link href="/obras" className={link}>Obras</Link>
+            <Link href="/presupuestos" className={link}>Presupuestos</Link>
+            <MenuAjustes esAdmin={esAdmin} backPresupuestos={backPresupuestos} />
+          </div>
+          <InstalarApp />
+          <MenuMovil esAdmin={esAdmin} backPresupuestos={backPresupuestos} />
+        </div>
+      </nav>
+    </header>
+  );
+}
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
     <html lang="es" className={`${roboto.variable} ${kargen.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col overflow-x-clip font-sans">
         <RegistrarSW />
-        {user && (
-          <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-panel/90 backdrop-blur">
-            <nav className="mx-auto flex h-14 max-w-5xl items-center gap-4 px-4 text-sm">
-              <Link href="/" className="flex items-center" aria-label="Licen - inicio">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/logo-licen.svg" alt="Licen" className="h-7 w-auto" />
-              </Link>
-              <div className="ml-auto flex items-center gap-4">
-                <div className="hidden items-center gap-5 sm:flex">
-                  <Link href="/captura" className="font-medium text-orange-600 hover:text-orange-700">📷 Carga rápida</Link>
-                  <Link href="/" className={link}>Inicio</Link>
-                  <Link href="/obras" className={link}>Obras</Link>
-                  <Link href="/presupuestos" className={link}>Presupuestos</Link>
-                  <MenuAjustes esAdmin={esAdmin} backPresupuestos={backPresupuestos} />
-                </div>
-                <InstalarApp />
-                <MenuMovil esAdmin={esAdmin} backPresupuestos={backPresupuestos} />
-              </div>
-            </nav>
-          </header>
-        )}
+        {/* La página no espera al encabezado: se muestra enseguida y el menú aparece cuando llega el perfil */}
+        <Suspense fallback={<div className="no-print h-14 border-b border-slate-200 bg-panel/90" />}>
+          <Encabezado />
+        </Suspense>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">{children}</main>
       </body>
     </html>

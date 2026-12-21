@@ -7,14 +7,14 @@ import { BarrasConsumo } from "@/components/BarrasConsumo";
 
 export default async function AdminPage() {
   const { supabase } = await requerirAdmin();
-  const [{ data: obras }, { data: usuarios }, { data: miembros }, { data: ajuste }] = await Promise.all([
+  const [{ data: obras }, { data: usuarios }, { data: miembros }, { data: ajuste }, { data: importada }, { data: sync }] = await Promise.all([
     supabase.from("obras").select("*").order("nombre").returns<Obra[]>(),
     supabase.from("profiles").select("*").order("nombre").returns<Perfil[]>(),
     supabase.from("obra_miembros").select("*"),
     supabase.from("ajustes").select("valor").eq("clave", "indicaciones_ia").maybeSingle(),
+    supabase.from("ajustes").select("valor").eq("clave", "guia_importada").maybeSingle(),
+    supabase.from("ajustes").select("valor").eq("clave", "clickup_webhooks_activado").maybeSingle(),
   ]);
-  const { data: importada } = await supabase.from("ajustes").select("valor").eq("clave", "guia_importada").maybeSingle();
-  const { data: sync } = await supabase.from("ajustes").select("valor").eq("clave", "clickup_webhooks_activado").maybeSingle();
   const permisoDe = (obra: string, user: string) =>
     miembros?.find((m) => m.obra_id === obra && m.user_id === user)?.permiso ?? "ninguno";
 

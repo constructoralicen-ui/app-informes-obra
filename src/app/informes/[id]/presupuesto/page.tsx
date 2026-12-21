@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requerirUsuario } from "@/lib/auth";
+import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import { esCelular } from "@/lib/dispositivo";
 import type { Tarea } from "@/lib/tipos";
 import { cargarConsumos, cargarMadre } from "@/lib/presupuestos/datos";
@@ -15,18 +15,19 @@ export const maxDuration = 300;
 export default async function PresupuestoInformePage({ params, searchParams }: PageProps<"/informes/[id]/presupuesto">) {
   const { id } = await params;
   const tipo = (await searchParams).tipo === "materiales" ? "materiales" : "presupuesto";
-  const { supabase } = await requerirUsuario();
-  const { data: informe } = await supabase.from("informes").select("id, titulo, tipo, created_at, obra_id, obras(nombre)").eq("id", id).maybeSingle();
+  const { supabase } = await requerirSesion();
+  const [, { data: informe }, { data: tareas }, rubros, consumos] = await Promise.all([
+    requerirUsuario(),
+    supabase.from("informes").select("id, titulo, tipo, created_at, obra_id, obras(nombre)").eq("id", id).maybeSingle(),
+    supabase.from("tareas").select("*").eq("informe_id", id).eq("incluir", true).order("created_at").returns<Tarea[]>(),
+    cargarMadre(supabase),
+    cargarConsumos(supabase),
+  ]);
   if (!informe) notFound();
   const { data: puede } = await supabase.rpc("puede_editar", { o: informe.obra_id });
   // Desde el celular no se arman presupuestos, solo el listado de materiales
   if (!puede || informe.tipo === "semanal" || (tipo === "presupuesto" && (await esCelular()))) redirect(`/informes/${id}`);
 
-  const [{ data: tareas }, rubros, consumos] = await Promise.all([
-    supabase.from("tareas").select("*").eq("informe_id", id).eq("incluir", true).order("created_at").returns<Tarea[]>(),
-    cargarMadre(supabase),
-    cargarConsumos(supabase),
-  ]);
   const obra = (informe.obras as unknown as { nombre: string } | null)?.nombre ?? "";
 
   // Primera sugerencia por palabras, para que la pantalla sirva desde el principio; después la mejora la IA

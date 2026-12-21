@@ -53,6 +53,17 @@ export async function informesDelNivel(supabase: SupabaseClient, obraId: string,
   return (data ?? []).map((i) => i.id as string);
 }
 
+/** Achica la foto para el PDF (se ve nítida impresa y el archivo pesa mucho menos). Si no se puede, va la original. */
+async function fotoParaPdf(data: Buffer, mime: string | null): Promise<DatosPdf["fotos"][number]> {
+  try {
+    const { default: sharp } = await import("sharp");
+    const chica = await sharp(data).rotate().resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true }).flatten({ background: "#fff" }).jpeg({ quality: 78 }).toBuffer();
+    return { data: chica, format: "jpg" };
+  } catch {
+    return { data, format: mime === "image/png" ? "png" : "jpg" };
+  }
+}
+
 /** Todo lo que necesita el PDF de cada informe (fotos incluidas). */
 export async function datosPdf(supabase: SupabaseClient, ids: string[]): Promise<DatosPdf[]> {
   if (!ids.length) return [];
@@ -66,8 +77,9 @@ export async function datosPdf(supabase: SupabaseClient, ids: string[]): Promise
     (archivos ?? []).map(async (a, i) => {
       const { data } = await supabase.storage.from("evidencias").download(a.storage_path);
       if (!data) return;
+      const foto = await fotoParaPdf(Buffer.from(await data.arrayBuffer()), a.mime);
       const lista = fotos.get(a.informe_id) ?? [];
-      lista[i] = { data: Buffer.from(await data.arrayBuffer()), format: a.mime === "image/png" ? "png" : "jpg" };
+      lista[i] = foto;
       fotos.set(a.informe_id, lista);
     }),
   );

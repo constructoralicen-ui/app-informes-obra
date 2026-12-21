@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requerirUsuario } from "@/lib/auth";
+import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import { CLIENTES, clienteDe } from "@/lib/clientes";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
@@ -7,14 +7,14 @@ import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 export default async function ObrasPage({ searchParams }: PageProps<"/obras">) {
   const elegido = (await searchParams).tipo;
   const tipo = elegido ? tipoDe(elegido) : null;
-  const { supabase, perfil } = await requerirUsuario();
+  const { supabase } = await requerirSesion();
   let consulta = supabase
     .from("obras")
     .select("id, nombre, direccion, activa, informes(count)")
     .eq("activa", true)
     .order("nombre");
   if (tipo) consulta = consulta.eq("informes.tipo", tipo);
-  const { data: obras } = await consulta;
+  const [{ perfil }, { data: obras }] = await Promise.all([requerirUsuario(), consulta]);
 
   return (
     <div className="space-y-6">

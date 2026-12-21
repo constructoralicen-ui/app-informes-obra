@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requerirUsuario } from "@/lib/auth";
+import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { EliminarInforme } from "@/components/EliminarInforme";
@@ -18,20 +18,24 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   const enPresupuestos = pestana === "presupuestos";
   const ver = tipoDe(pestana);
   const T = TIPOS[ver];
-  const { supabase, user, perfil } = await requerirUsuario();
-  const [{ data: obra }, { data: informes }, { data: presupuestos }] = await Promise.all([
+  const { supabase, user } = await requerirSesion();
+  const presupuestosDeObra = supabase.from("pres_presupuestos");
+  const [{ perfil }, { data: obra }, { data: informes }, { data: presupuestos, count: nPresupuestos }] = await Promise.all([
+    requerirUsuario(),
     supabase.from("obras").select("*").eq("id", id).single(),
     supabase
       .from("informes")
       .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, tipo, tanda_id, tanda_orden, tandas(titulo), profiles(nombre, email), tareas(count)")
       .eq("obra_id", id)
       .order("created_at", { ascending: false }),
-    supabase
-      .from("pres_presupuestos")
-      .select("*, profiles(nombre, email), pres_items(cantidad, precio_material, precio_mano_obra)")
-      .eq("obra_id", id)
-      .order("updated_at", { ascending: false })
-      .returns<PresupuestoDeObra[]>(),
+    // El detalle solo hace falta en su pestaña; en las otras alcanza con la cantidad
+    enPresupuestos
+      ? presupuestosDeObra
+          .select("*, profiles(nombre, email), pres_items(cantidad, precio_material, precio_mano_obra)", { count: "exact" })
+          .eq("obra_id", id)
+          .order("updated_at", { ascending: false })
+          .returns<PresupuestoDeObra[]>()
+      : presupuestosDeObra.select("id", { count: "exact", head: true }).eq("obra_id", id).returns<PresupuestoDeObra[]>(),
   ]);
   if (!obra) notFound();
 
@@ -136,7 +140,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           href={`/obras/${id}?ver=presupuestos`}
           className={`-mb-px rounded-t-lg border-b-4 px-4 py-2 text-sm font-semibold ${enPresupuestos ? "border-celeste text-celeste" : "border-transparent text-slate-500"}`}
         >
-          Presupuestos ({presupuestos?.length ?? 0})
+          Presupuestos ({nPresupuestos ?? 0})
         </Link>
       </div>
 

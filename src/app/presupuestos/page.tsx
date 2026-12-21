@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requerirUsuario } from "@/lib/auth";
+import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import { esCelular } from "@/lib/dispositivo";
 import { crearPresupuesto } from "./acciones";
 import { nombrePresupuesto, obraDe } from "@/lib/presupuestos/calculo";
@@ -24,8 +24,9 @@ const fecha = (f: string) =>
   new Date(f).toLocaleDateString("es-AR", { dateStyle: "medium", timeZone: "America/Argentina/Buenos_Aires" });
 
 export default async function PresupuestosPage() {
-  const { supabase, user, perfil } = await requerirUsuario();
-  const [{ data: presupuestos }, { data: obras }, { data: permisos }, celular] = await Promise.all([
+  const { supabase, user } = await requerirSesion();
+  const [{ perfil }, { data: presupuestos }, { data: obras }, { data: permisos }, celular] = await Promise.all([
+    requerirUsuario(),
     supabase
       .from("pres_presupuestos")
       .select("*, obras(nombre), profiles(nombre, email), pres_items(cantidad, precio_material, precio_mano_obra)")

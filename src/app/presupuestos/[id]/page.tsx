@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requerirUsuario } from "@/lib/auth";
+import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import { esCelular } from "@/lib/dispositivo";
 import { cargarConsumos, cargarMadre, cargarPresupuesto } from "@/lib/presupuestos/datos";
 import { obraDe } from "@/lib/presupuestos/calculo";
-import { datosPedido } from "@/lib/presupuestos/datosPedido";
+import { ajustesGuia, datosPedido } from "@/lib/presupuestos/datosPedido";
 import { EditorPresupuesto } from "@/components/presupuestos/EditorPresupuesto";
 import { BotonConfirmar } from "@/components/presupuestos/BotonConfirmar";
 import { duplicarPresupuesto, eliminarPresupuesto } from "../acciones";
@@ -12,18 +12,19 @@ import { duplicarPresupuesto, eliminarPresupuesto } from "../acciones";
 export default async function PresupuestoPage({ params }: PageProps<"/presupuestos/[id]">) {
   const { id } = await params;
   if (await esCelular()) redirect(`/presupuestos/${id}/ver`); // los presupuestos se arman solo en la web
-  const { supabase, user, perfil } = await requerirUsuario();
-  const datos = await cargarPresupuesto(supabase, id);
-  if (!datos) notFound();
-  const { presupuesto: p, items } = datos;
-
-  const [rubros, consumos, { data: obras }, { data: puede }, pedido] = await Promise.all([
+  const { supabase, user } = await requerirSesion();
+  const [{ perfil }, datos, rubros, consumos, { data: obras }, { data: puede }] = await Promise.all([
+    requerirUsuario(),
+    cargarPresupuesto(supabase, id),
     cargarMadre(supabase),
     cargarConsumos(supabase),
     supabase.from("obras").select("id, nombre").eq("activa", true).order("nombre"),
     supabase.rpc("pres_puede_editar", { p: id }),
-    datosPedido(supabase, { obra: obraDe(p), informe_id: p.informe_id, autor: p.profiles?.nombre ?? null }),
+    ajustesGuia(supabase), // la usa datosPedido
   ]);
+  if (!datos) notFound();
+  const { presupuesto: p, items } = datos;
+  const pedido = await datosPedido(supabase, { obra: obraDe(p), informe_id: p.informe_id, autor: p.profiles?.nombre ?? null });
   const puedeBorrar = p.autor_id === user.id || perfil.rol === "admin";
 
   return (
