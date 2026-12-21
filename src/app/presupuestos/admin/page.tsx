@@ -1,0 +1,162 @@
+import Link from "next/link";
+import { requerirAdmin } from "@/lib/auth";
+import { guardarRubro, guardarTarea } from "./acciones";
+import { ImportarMadre } from "@/components/presupuestos/ImportarMadre";
+import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
+import { claveTexto } from "@/lib/presupuestos/excel";
+
+interface Rubro { id: string; codigo: string; nombre: string; orden: number; activo: boolean }
+interface Tarea {
+  id: string;
+  rubro_id: string;
+  subtitulo: string | null;
+  nombre: string;
+  unidad: string;
+  precio_material: number;
+  precio_mano_obra: number;
+  activa: boolean;
+}
+
+export default async function PlanillaMadrePage({ searchParams }: PageProps<"/presupuestos/admin">) {
+  const { supabase } = await requerirAdmin();
+  const sp = await searchParams;
+  const q = String(sp.q ?? "").trim();
+  const verInactivas = sp.inactivas === "1";
+
+  const tareas: Tarea[] = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data } = await supabase
+      .from("pres_tareas")
+      .select("id, rubro_id, subtitulo, nombre, unidad, precio_material, precio_mano_obra, activa")
+      .order("orden")
+      .range(desde, desde + 999);
+    tareas.push(...((data ?? []) as Tarea[]));
+    if (!data || data.length < 1000) break;
+  }
+  const [{ data: rubros }, { data: importacion }] = await Promise.all([
+    supabase.from("pres_rubros").select("*").order("orden").returns<Rubro[]>(),
+    supabase.from("pres_importaciones").select("created_at, archivo").order("id", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+
+  const buscado = claveTexto(q);
+  const visibles = tareas.filter(
+    (t) => (verInactivas || t.activa) && (!buscado || claveTexto(`${t.nombre} ${t.subtitulo ?? ""}`).includes(buscado)),
+  );
+  const activas = tareas.filter((t) => t.activa);
+  const sinPrecio = activas.filter((t) => !Number(t.precio_material) && !Number(t.precio_mano_obra)).length;
+  const ultima = importacion
+    ? `${new Date(importacion.created_at).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" })} (${importacion.archivo})`
+    : null;
+
+  return (
+    <div className="space-y-6">
+      <ImportarMadre ultima={ultima} />
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">Planilla madre</h2>
+            <p className="text-sm text-slate-500">
+              {rubros?.filter((r) => r.activo).length ?? 0} rubros · {activas.length} tareas activas
+              {sinPrecio > 0 && <span className="text-amber-600"> · {sinPrecio} sin precio</span>}
+            </p>
+          </div>
+          <a href="/api/presupuestos/madre/excel" className="btn-secondary">⬇ Descargar Excel</a>
+        </div>
+
+        <form className="flex flex-wrap gap-2">
+          <input name="q" defaultValue={q} placeholder="Buscar tarea…" className="input max-w-sm" />
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            <input type="checkbox" name="inactivas" value="1" defaultChecked={verInactivas} /> Ver desactivadas
+          </label>
+          <button className="btn-secondary">Buscar</button>
+          {(q || verInactivas) && <Link href="/presupuestos/admin" className="btn-secondary">Limpiar</Link>}
+        </form>
+
+        {!rubros?.length && (
+          <p className="card text-sm text-slate-600">Todavía no hay rubros. Importá el Excel madre o creá un rubro abajo.</p>
+        )}
+
+        {rubros?.map((rubro) => {
+          const suyas = visibles.filter((t) => t.rubro_id === rubro.id);
+          if ((q && !suyas.length) || (!rubro.activo && !verInactivas)) return null;
+          let sub: string | null = null;
+          return (
+            <details key={rubro.id} open={!!q} className="card p-0">
+              <summary className="cursor-pointer px-5 py-3 font-semibold">
+                <span className="mr-2 text-celeste">{rubro.codigo}</span>
+                {rubro.nombre}
+                <span className="ml-2 text-xs font-normal text-slate-500">{suyas.length} tareas</span>
+                {!rubro.activo && <span className="ml-2 text-xs font-normal text-amber-600">desactivado</span>}
+              </summary>
+              <div className="space-y-2 border-t border-slate-200 px-3 py-3 sm:px-5">
+                <div className="hidden grid-cols-[1fr_5rem_8rem_8rem_7rem_5.5rem] gap-2 px-1 text-xs font-semibold uppercase text-slate-500 lg:grid">
+                  <span>Tarea</span><span>Unidad</span><span>$ Materiales</span><span>$ Mano de obra</span><span>Total</span><span />
+                </div>
+                {suyas.map((t) => {
+                  const titulo = t.subtitulo !== sub ? (sub = t.subtitulo) : null;
+                  return (
+                    <div key={t.id}>
+                      {titulo && <p className="mt-3 px-1 text-xs font-bold uppercase tracking-wide text-slate-500">{titulo}</p>}
+                      <form
+                        action={guardarTarea}
+                        className={`grid grid-cols-2 items-center gap-2 rounded-xl p-1 hover:bg-slate-50 lg:grid-cols-[1fr_5rem_8rem_8rem_7rem_5.5rem] ${t.activa ? "" : "opacity-50"}`}
+                      >
+                        <input type="hidden" name="id" value={t.id} />
+                        <input type="hidden" name="rubro_id" value={rubro.id} />
+                        <input type="hidden" name="subtitulo" value={t.subtitulo ?? ""} />
+                        <input name="nombre" defaultValue={t.nombre} className="input col-span-2 lg:col-span-1" aria-label="Tarea" />
+                        <input name="unidad" defaultValue={t.unidad} list="unidades" className="input" aria-label="Unidad" />
+                        <input name="precio_material" defaultValue={numeroCampo(t.precio_material)} inputMode="decimal" className="input" aria-label="Precio materiales" />
+                        <input name="precio_mano_obra" defaultValue={numeroCampo(t.precio_mano_obra)} inputMode="decimal" className="input" aria-label="Precio mano de obra" />
+                        <span className="text-right text-sm text-slate-700">{pesos(Number(t.precio_material) + Number(t.precio_mano_obra))}</span>
+                        <div className="flex gap-1">
+                          <button className="btn-secondary px-2 py-1.5" title="Guardar">💾</button>
+                          <button
+                            name="activa"
+                            value={t.activa ? "false" : "true"}
+                            className="btn-secondary px-2 py-1.5"
+                            title={t.activa ? "Desactivar (no aparece para presupuestar)" : "Volver a activar"}
+                          >
+                            {t.activa ? "🚫" : "↺"}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  );
+                })}
+
+                <form action={guardarTarea} className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-dashed border-slate-300 p-2 lg:grid-cols-[1fr_5rem_8rem_8rem_auto]">
+                  <input type="hidden" name="rubro_id" value={rubro.id} />
+                  <input name="nombre" required placeholder="Nueva tarea en este rubro" className="input col-span-2 lg:col-span-1" />
+                  <input name="unidad" required placeholder="Unidad" list="unidades" className="input" />
+                  <input name="precio_material" placeholder="$ Materiales" inputMode="decimal" className="input" />
+                  <input name="precio_mano_obra" placeholder="$ Mano de obra" inputMode="decimal" className="input" />
+                  <button className="btn-primary">+ Agregar</button>
+                </form>
+
+                <form action={guardarRubro} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                  <input type="hidden" name="id" value={rubro.id} />
+                  <span className="text-slate-500">Rubro:</span>
+                  <input name="codigo" defaultValue={rubro.codigo} className="input w-16" aria-label="Código" />
+                  <input name="nombre" defaultValue={rubro.nombre} className="input max-w-xs" aria-label="Nombre del rubro" />
+                  <button className="btn-secondary px-3 py-1.5">Guardar rubro</button>
+                  <button name="activo" value={rubro.activo ? "false" : "true"} className="btn-secondary px-3 py-1.5">
+                    {rubro.activo ? "Desactivar rubro" : "Activar rubro"}
+                  </button>
+                </form>
+              </div>
+            </details>
+          );
+        })}
+
+        <form action={guardarRubro} className="card flex flex-wrap items-end gap-2">
+          <div><label className="label">Código</label><input name="codigo" placeholder="41" className="input w-20" /></div>
+          <div className="flex-1"><label className="label">Nuevo rubro</label><input name="nombre" required className="input" /></div>
+          <button className="btn-primary">+ Crear rubro</button>
+        </form>
+        <datalist id="unidades">{UNIDADES.map((u) => <option key={u} value={u} />)}</datalist>
+      </section>
+    </div>
+  );
+}
