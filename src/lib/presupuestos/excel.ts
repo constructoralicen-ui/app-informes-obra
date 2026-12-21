@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
+import { claveTexto as normal } from "./texto";
 
 /** Rubro de la planilla madre con sus tareas, tal como viene del Excel. */
 export interface RubroExcel {
@@ -64,8 +65,6 @@ function numero(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-const normal = (s: string) =>
-  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** Busca una hoja por nombre, sin importar prefijo (FT-/BK-), mayúsculas ni tildes. */
 function hoja(wb: ExcelJS.Workbook, ...nombres: string[]) {
@@ -195,4 +194,4 @@ export async function leerPlanillaMadre(datos: ArrayBuffer): Promise<PlanillaExc
   return { rubros, consumos, avisos };
 }
 
-export const claveTexto = normal;
+export { claveTexto } from "./texto";

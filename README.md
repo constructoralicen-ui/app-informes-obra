@@ -55,6 +55,10 @@ Solo los administradores entran al back, desde *Ajustes > Back de presupuestos* 
 - **Tareas nuevas**: las que proponen los usuarios; el administrador las aprueba (se suman a la madre) o las rechaza.
 - **Ajustes e indicadores**: carga mensual de UOCRA, CAC, ICC e IPC; promedio recomendado separado para materiales
   y mano de obra; ajuste de precios con historial y opción de deshacer el último.
+- **Front** (`/presupuestos`, todos los usuarios; requiere también `011_presupuestos_front.sql`): presupuestos por obra
+  de la app, obra nueva o sin nombre; armado con rubros desplegables y checkbox por tarea, cantidades, subtotales,
+  incidencia, IVA y vista materiales / mano de obra / ambos; listado de materiales; tareas nuevas que van al back;
+  consulta de precios (`/presupuestos/precios`); exportación a PDF y Excel. Cada ítem guarda el precio del día.
 
 ## Publicación
 

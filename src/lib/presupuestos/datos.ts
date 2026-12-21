@@ -1,0 +1,105 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ConsumoMaterial, Item } from "./calculo";
+
+/** Lee todas las filas en páginas de 1000 (límite de Supabase). */
+export async function todasLasFilas<T>(
+  consulta: (desde: number, hasta: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await consulta(desde, desde + 999);
+    if (error) throw new Error(error.message);
+    out.push(...((data ?? []) as T[]));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+export interface TareaActiva {
+  id: string;
+  rubro_id: string;
+  subtitulo: string | null;
+  nombre: string;
+  unidad: string;
+  precio_material: number;
+  precio_mano_obra: number;
+  orden: number;
+}
+
+/** Rubros activos con sus tareas activas, en el orden de la planilla madre. */
+export async function cargarMadre(supabase: SupabaseClient) {
+  const [{ data: rubros }, tareas] = await Promise.all([
+    supabase.from("pres_rubros").select("id, codigo, nombre, orden").eq("activo", true).order("orden"),
+    todasLasFilas<TareaActiva>((a, b) =>
+      supabase
+        .from("pres_tareas")
+        .select("id, rubro_id, subtitulo, nombre, unidad, precio_material, precio_mano_obra, orden")
+        .eq("activa", true)
+        .order("orden")
+        .range(a, b),
+    ),
+  ]);
+  return (rubros ?? [])
+    .map((r) => ({
+      ...r,
+      tareas: tareas
+        .filter((t) => t.rubro_id === r.id)
+        .map((t) => ({ ...t, precio_material: Number(t.precio_material), precio_mano_obra: Number(t.precio_mano_obra) })),
+    }))
+    .filter((r) => r.tareas.length);
+}
+
+export async function cargarConsumos(supabase: SupabaseClient, tareas?: string[]): Promise<ConsumoMaterial[]> {
+  const filas = await todasLasFilas<{ tarea_id: string; consumo: number; desperdicio: number; pres_materiales: { nombre: string; unidad: string } | null }>(
+    (a, b) => {
+      let q = supabase.from("pres_consumos").select("tarea_id, consumo, desperdicio, pres_materiales(nombre, unidad)");
+      if (tareas) q = q.in("tarea_id", tareas.length ? tareas : ["00000000-0000-0000-0000-000000000000"]);
+      return q.order("orden").range(a, b);
+    },
+  );
+  return filas.map((f) => ({
+    tarea_id: f.tarea_id,
+    material: f.pres_materiales?.nombre ?? "",
+    unidad: f.pres_materiales?.unidad ?? "U",
+    consumo: Number(f.consumo),
+    desperdicio: Number(f.desperdicio),
+  }));
+}
+
+export interface PresupuestoDB {
+  id: string;
+  autor_id: string | null;
+  titulo: string | null;
+  obra_id: string | null;
+  obra_nombre: string | null;
+  iva: number;
+  notas: string | null;
+  created_at: string;
+  updated_at: string;
+  obras: { nombre: string } | null;
+  profiles: { nombre: string | null; email: string } | null;
+}
+
+export async function cargarPresupuesto(supabase: SupabaseClient, id: string) {
+  const [{ data: p }, { data: filas }] = await Promise.all([
+    supabase.from("pres_presupuestos").select("*, obras(nombre), profiles(nombre, email)").eq("id", id).maybeSingle<PresupuestoDB>(),
+    supabase.from("pres_items").select("*").eq("presupuesto_id", id).order("rubro_orden").order("orden"),
+  ]);
+  if (!p) return null;
+  const items: Item[] = (filas ?? []).map((f) => ({
+    key: f.id,
+    tarea_id: f.tarea_id,
+    tarea_nueva_id: f.tarea_nueva_id,
+    rubro_id: f.rubro_id,
+    rubro_codigo: f.rubro_codigo,
+    rubro_nombre: f.rubro_nombre,
+    rubro_orden: f.rubro_orden,
+    nombre: f.nombre,
+    unidad: f.unidad,
+    precio_material: Number(f.precio_material),
+    precio_mano_obra: Number(f.precio_mano_obra),
+    ubicacion: f.ubicacion ?? "",
+    cantidad: f.cantidad == null ? null : Number(f.cantidad),
+    orden: f.orden,
+  }));
+  return { presupuesto: { ...p, iva: Number(p.iva) }, items };
+}
