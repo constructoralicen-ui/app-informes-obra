@@ -8,7 +8,16 @@ const FORMULARIO = "https://forms.clickup.com/90132356183/f/2ky4x72q-14093/BPBC4
  * Título de cada pregunta en el formulario. ClickUp precarga una pregunta solo si el título coincide
  * exactamente (mayúsculas y tildes incluidas) y, en las listas desplegables, si el valor es una de sus opciones.
  */
-const PREGUNTAS = { obra: "OBRA", rubro: "RUBRO", encargado: "ENCARGADO" } as const;
+const PREGUNTAS = {
+  titulo: "Descripcion",
+  obra: "Obra",
+  rubro: "Rubro",
+  encargado: "Encargado",
+  listado: "Descripcion del Pedido",
+} as const;
+
+/** Con un enlace más largo el navegador o ClickUp pueden cortarlo: ahí el listado se pega a mano. */
+const LARGO_MAXIMO = 6000;
 
 /** Lo que no depende de las tareas del presupuesto, con los nombres que usa ClickUp. */
 export interface DatosPedido {
@@ -18,14 +27,23 @@ export interface DatosPedido {
   rubros: string[];
 }
 
-/** Enlace al formulario con obra, encargado y el rubro que más materiales tiene. */
-export function enlacePedido(d: DatosPedido, items: Item[], consumos: ConsumoMaterial[]) {
+/** Enlace al formulario con el listado, la obra, el encargado y el rubro que más materiales tiene. */
+export function enlacePedido(d: DatosPedido, titulo: string, items: Item[], consumos: ConsumoMaterial[]) {
   const rubro = rubroConMasMateriales(items, consumos);
-  const valores = { obra: d.obra, rubro: rubro && (opcionParecida(rubro, d.rubros) ?? rubro), encargado: d.encargado };
-  const partes = (Object.keys(PREGUNTAS) as (keyof typeof PREGUNTAS)[])
-    .filter((k) => valores[k])
-    .map((k) => `${encodeURIComponent(PREGUNTAS[k])}=${encodeURIComponent(valores[k]!)}`);
-  return partes.length ? `${FORMULARIO}?${partes.join("&")}` : FORMULARIO;
+  const valores = {
+    titulo: titulo.trim().replace(/^Presupuesto\b/, "Materiales") || "Pedido de materiales",
+    obra: d.obra,
+    rubro: rubro && (opcionParecida(rubro, d.rubros) ?? rubro),
+    encargado: d.encargado,
+    listado: textoMateriales(listadoMateriales(items, consumos)).replace(/\n/g, "\r\n"),
+  };
+  const armar = (claves: (keyof typeof PREGUNTAS)[]) =>
+    `${FORMULARIO}?${claves
+      .filter((k) => valores[k])
+      .map((k) => `${encodeURIComponent(PREGUNTAS[k])}=${encodeURIComponent(valores[k]!)}`)
+      .join("&")}`;
+  const completo = armar(["titulo", "obra", "rubro", "encargado", "listado"]);
+  return completo.length <= LARGO_MAXIMO ? completo : armar(["titulo", "obra", "rubro", "encargado"]);
 }
 
 /** El listado como texto, para pegar en el pedido. */

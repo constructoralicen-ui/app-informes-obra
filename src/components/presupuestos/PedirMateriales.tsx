@@ -16,7 +16,7 @@ export function PedirMateriales({ enlace, listado }: { enlace: string; listado: 
       >
         🛒 Pedir materiales ↗
       </a>
-      {copiado && <span className="text-xs text-emerald-700" role="status">Listado copiado: pegalo en el formulario.</span>}
+      {copiado && <span className="text-xs text-emerald-700" role="status">Listado copiado: si no aparece cargado, pegalo en &quot;Descripcion del Pedido&quot;.</span>}
       {copiado === false && <span className="text-xs text-amber-700" role="status">No se pudo copiar el listado: copialo a mano.</span>}
     </span>
   );

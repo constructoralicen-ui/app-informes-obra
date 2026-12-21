@@ -483,7 +483,7 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
           )}
 
           {pestana === "materiales" && materiales.length > 0 && (
-            <PedirMateriales enlace={enlacePedido(pedido, items, consumos)} listado={textoMateriales(materiales)} />
+            <PedirMateriales enlace={enlacePedido(pedido, titulo, items, consumos)} listado={textoMateriales(materiales)} />
           )}
           {pestana === "materiales" && (
             <div className="card overflow-x-auto p-0">

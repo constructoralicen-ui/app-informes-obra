@@ -48,7 +48,7 @@ export default async function PresupuestoInformePage({ params, searchParams }: P
         key={tipo}
         informeId={id}
         tipo={tipo}
-        tituloInicial={`${tipo === "materiales" ? "Materiales" : "Presupuesto"} · ${informe.titulo ?? "Informe"} · ${fechaCorta(informe.created_at)}`}
+        tituloInicial={`${tipo === "materiales" ? "Materiales" : "Presupuesto"} - ${informe.titulo ?? "Informe"} - ${fechaCorta(informe.created_at)}`}
         iniciales={iniciales}
         rubros={rubros}
         consumos={consumos}
