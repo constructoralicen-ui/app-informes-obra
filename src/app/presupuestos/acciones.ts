@@ -88,7 +88,7 @@ export async function duplicarPresupuesto(formData: FormData) {
   if (!p) throw new Error("No encontré el presupuesto");
   const { data: nuevo, error } = await supabase
     .from("pres_presupuestos")
-    .insert({ autor_id: user.id, titulo: `${p.titulo ?? "Sin nombre"} (copia)`, obra_id: p.obra_id, obra_nombre: p.obra_nombre, iva: p.iva, notas: p.notas })
+    .insert({ autor_id: user.id, titulo: `${p.titulo ?? "Sin nombre"} (copia)`, obra_id: p.obra_id, obra_nombre: p.obra_nombre, iva: p.iva, notas: p.notas, ...(p.tipo ? { tipo: p.tipo } : {}) })
     .select("id")
     .single();
   if (error) throw new Error(error.message);

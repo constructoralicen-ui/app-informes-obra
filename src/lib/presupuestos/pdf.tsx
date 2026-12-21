@@ -59,8 +59,8 @@ export async function presupuestoPdf(d: DatosExportacion) {
   );
 
   const doc = (
-    <Document title={`Presupuesto ${d.titulo}`} author="Licen">
-      <Page size="A4" orientation="landscape" style={s.page}>
+    <Document title={`${d.soloMateriales ? "Materiales" : "Presupuesto"} ${d.titulo}`} author="Licen">
+      {!d.soloMateriales && <Page size="A4" orientation="landscape" style={s.page}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
           <View>
             <Text style={s.h}>Presupuesto · {d.titulo}</Text>
@@ -128,10 +128,11 @@ export async function presupuestoPdf(d: DatosExportacion) {
           <Text>Licen · licen.ar · Precios sin IVA salvo indicación</Text>
           <Text render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
         </View>
-      </Page>
-        {d.materiales.length > 0 && (
+      </Page>}
+        {(d.soloMateriales || d.materiales.length > 0) && (
           <Page size="A4" orientation="landscape" style={s.page}>
-            <Text style={[s.h, { marginBottom: 8 }]}>Listado de materiales</Text>
+            <Text style={[s.h, { marginBottom: 8 }]}>Listado de materiales{d.soloMateriales ? ` · ${d.titulo}` : ""}</Text>
+            {d.soloMateriales && <Text style={[s.sub, { marginTop: 0, marginBottom: 8 }]}>Obra: {d.obra ?? "—"}   ·   {d.fecha}</Text>}
             <View style={s.cab}>
               <Text style={{ flex: 1, paddingLeft: 4 }}>MATERIAL</Text>
               <Text style={{ width: 60 }}>UNIDAD</Text>

@@ -1,0 +1,395 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { confirmarPresupuesto, type FilaConfirmada } from "@/app/informes/[id]/presupuesto/acciones";
+import type { ConsumoMaterial } from "@/lib/presupuestos/calculo";
+import type { cargarMadre } from "@/lib/presupuestos/datos";
+import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
+import { claveUnidad } from "@/lib/presupuestos/parecidas";
+import { claveTexto } from "@/lib/presupuestos/texto";
+import type { Confianza, Sugerencia } from "@/lib/presupuestos/sugerir";
+
+type Rubros = Awaited<ReturnType<typeof cargarMadre>>;
+type TareaMadre = Rubros[number]["tareas"][number] & { rubro: Rubros[number] };
+
+interface TareaInforme {
+  id: string;
+  titulo: string;
+  rubro: string | null;
+  unidad: string | null;
+  cantidad: number | null;
+  ubicacion: string;
+}
+
+interface Props {
+  informeId: string;
+  tipo: "presupuesto" | "materiales";
+  tituloInicial: string;
+  iniciales: { tarea: TareaInforme; opciones: string[]; rubro_id: string | null }[];
+  rubros: Rubros;
+  consumos: ConsumoMaterial[];
+}
+
+interface Fila {
+  key: string;
+  original: TareaInforme | null;
+  incluir: boolean;
+  opciones: string[];
+  confianza: Confianza | null;
+  madre_id: string | null;
+  nombre: string;
+  unidad: string;
+  /** Como texto, para poder escribir la coma decimal. */
+  cantidad: string;
+  ubicacion: string;
+  rubro_id: string;
+  material: string;
+  manoObra: string;
+  buscando: boolean;
+  /** La persona ya eligió o escribió: las sugerencias de la IA no la pisan. */
+  tocada: boolean;
+}
+
+const leer = (s: string) => {
+  let t = s.replace(/\s/g, "");
+  if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+const ETIQUETA: Record<Confianza, { texto: string; clase: string }> = {
+  alta: { texto: "Coincide", clase: "bg-emerald-100 text-emerald-800" },
+  media: { texto: "Parecida", clase: "bg-amber-100 text-amber-800" },
+  baja: { texto: "Revisar", clase: "bg-red-100 text-red-700" },
+};
+
+let contador = 0;
+
+export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rubros, consumos }: Props) {
+  const router = useRouter();
+  const conPrecios = tipo === "presupuesto";
+  const madre = useMemo(() => new Map<string, TareaMadre>(rubros.flatMap((r) => r.tareas.map((t) => [t.id, { ...t, rubro: r }] as const))), [rubros]);
+  const conMateriales = useMemo(() => new Set(consumos.map((c) => c.tarea_id)), [consumos]);
+
+  /** Lo que se completa al elegir una tarea de la madre (o ninguna: tarea nueva). */
+  const eleccion = (original: TareaInforme | null, id: string | null): Partial<Fila> => {
+    const m = id ? madre.get(id) : undefined;
+    // La cantidad del informe sirve solo si está en la misma unidad que la tarea elegida
+    const sirve = !!original && original.cantidad != null && (!m || !original.unidad || claveUnidad(original.unidad) === claveUnidad(m.unidad));
+    return {
+      madre_id: m?.id ?? null,
+      nombre: m?.nombre ?? original?.titulo ?? "",
+      unidad: m?.unidad ?? original?.unidad?.toUpperCase() ?? "",
+      material: m ? numeroCampo(m.precio_material) : "",
+      manoObra: m ? numeroCampo(m.precio_mano_obra) : "",
+      buscando: false,
+      ...(original ? { cantidad: sirve ? numeroCampo(original.cantidad, 3) : "" } : {}),
+    };
+  };
+
+  const filaNueva = (original: TareaInforme | null, opciones: string[], rubro_id: string | null, key: string): Fila => ({
+    key,
+    original,
+    incluir: true,
+    opciones,
+    confianza: null,
+    madre_id: null,
+    nombre: "",
+    unidad: "",
+    cantidad: "",
+    ubicacion: original?.ubicacion ?? "",
+    rubro_id: rubro_id ?? "",
+    material: "",
+    manoObra: "",
+    buscando: false,
+    tocada: false,
+    ...eleccion(original, opciones[0] ?? null),
+  });
+
+  const [titulo, setTitulo] = useState(tituloInicial);
+  const [filas, setFilas] = useState<Fila[]>(() => iniciales.map((i) => filaNueva(i.tarea, i.opciones, i.rubro_id, i.tarea.id)));
+  const [ia, setIa] = useState<"buscando" | "lista" | "error">(iniciales.length && rubros.length ? "buscando" : "lista");
+  const [error, setError] = useState("");
+  const [hecho, setHecho] = useState<{ id: string; avisos: string[] } | null>(null);
+  const [guardando, iniciar] = useTransition();
+
+  useEffect(() => {
+    if (!iniciales.length || !rubros.length) return;
+    const corte = new AbortController();
+    fetch(`/api/informes/${informeId}/sugerencias`, { method: "POST", signal: corte.signal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error();
+        const { sugerencias } = (await r.json()) as { sugerencias: Record<string, Sugerencia> };
+        setFilas((fs) =>
+          fs.map((f) => {
+            const s = f.original && sugerencias[f.original.id];
+            if (!s) return f;
+            const opciones = s.opciones.filter((id) => madre.has(id));
+            return { ...f, opciones, confianza: s.confianza, ...(f.tocada ? {} : eleccion(f.original, opciones[0] ?? null)) };
+          }),
+        );
+        setIa("lista");
+      })
+      .catch(() => {
+        if (!corte.signal.aborted) setIa("error");
+      });
+    return () => corte.abort();
+    // Se pide una sola vez, al entrar
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const cambiar = (key: string, c: Partial<Fila>) => setFilas((fs) => fs.map((f) => (f.key === key ? { ...f, tocada: true, ...c } : f)));
+  const agregar = () => setFilas((fs) => [...fs, { ...filaNueva(null, [], null, `n${contador++}`), buscando: true, tocada: true }]);
+
+  /** Distinta de la lista madre: va a "Tareas nuevas" para que la apruebe el administrador. */
+  const esNueva = (f: Fila) => {
+    const m = f.madre_id ? madre.get(f.madre_id) : undefined;
+    return !m || claveTexto(m.nombre) !== claveTexto(f.nombre) || claveUnidad(m.unidad) !== claveUnidad(f.unidad);
+  };
+  const precios = (f: Fila) => {
+    const m = f.madre_id ? madre.get(f.madre_id) : undefined;
+    return m && !esNueva(f)
+      ? { material: m.precio_material, manoObra: m.precio_mano_obra }
+      : { material: leer(f.material) ?? 0, manoObra: leer(f.manoObra) ?? 0 };
+  };
+  const sinMateriales = (f: Fila) => {
+    const m = f.madre_id ? madre.get(f.madre_id) : undefined;
+    if (m && claveUnidad(m.unidad) === claveUnidad(f.unidad) && conMateriales.has(m.id)) return false;
+    return !/^provisión de /i.test(f.nombre);
+  };
+
+  const elegidas = filas.filter((f) => f.incluir);
+  const incompletas = elegidas.filter((f) => !f.nombre.trim() || !f.unidad.trim()).length;
+  const sinCantidad = elegidas.filter((f) => !leer(f.cantidad)).length;
+  const nuevas = elegidas.filter(esNueva).length;
+  const neto = elegidas.reduce((a, f) => a + (leer(f.cantidad) ?? 0) * (precios(f).material + precios(f).manoObra), 0);
+
+  const confirmar = () => {
+    setError("");
+    const datos: FilaConfirmada[] = elegidas.map((f) => ({
+      tarea_informe_id: f.original?.id ?? null,
+      madre_id: f.madre_id,
+      nombre: f.nombre,
+      unidad: f.unidad,
+      cantidad: leer(f.cantidad),
+      ubicacion: f.ubicacion,
+      rubro_id: f.rubro_id || null,
+      precio_material: leer(f.material),
+      precio_mano_obra: leer(f.manoObra),
+    }));
+    iniciar(async () => {
+      try {
+        const r = await confirmarPresupuesto(informeId, { tipo, titulo, filas: datos });
+        if (!r.ok) return setError(r.mensaje);
+        if (r.avisos.length) return setHecho(r);
+        router.push(`/informes/${informeId}?presupuesto=${r.id}#presupuestos`);
+      } catch {
+        setError("Se cortó la conexión. Antes de reintentar, fijate en el informe si ya quedó guardado.");
+      }
+    });
+  };
+
+  if (hecho)
+    return (
+      <div className="card space-y-3">
+        <p className="font-semibold text-emerald-700">✓ {conPrecios ? "Presupuesto guardado" : "Listado guardado"} en la obra y en Presupuestos.</p>
+        <p className="text-sm text-slate-600">Al actualizar las tareas hubo estos avisos:</p>
+        <ul className="list-disc space-y-1 pl-5 text-sm text-amber-700">
+          {hecho.avisos.map((a, i) => <li key={i}>{a}</li>)}
+        </ul>
+        <Link href={`/informes/${informeId}?presupuesto=${hecho.id}#presupuestos`} className="btn-primary">Ver en el informe</Link>
+      </div>
+    );
+
+  return (
+    <div className="space-y-4">
+      <div className="card grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+        <div>
+          <label className="label" htmlFor="titulo-presupuesto">Título</label>
+          <input id="titulo-presupuesto" className="input" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
+        </div>
+        <p className="text-sm text-slate-500" role="status">
+          {ia === "buscando" ? (
+            <span className="text-celeste"><span className="mr-2 inline-block h-2 w-2 animate-ping rounded-full bg-celeste" />Buscando las tareas más parecidas…</span>
+          ) : ia === "error" ? (
+            <span className="text-amber-700">La IA no respondió: las sugerencias son por coincidencia de palabras.</span>
+          ) : (
+            "Revisá cada tarea y confirmá al final."
+          )}
+        </p>
+      </div>
+
+      {!filas.length && <p className="card text-sm text-slate-500">El informe no tiene tareas. Podés agregarlas acá abajo.</p>}
+      {!rubros.length && <p className="card text-sm text-amber-700">La lista madre todavía no tiene tareas cargadas: todo va a quedar como tarea nueva.</p>}
+
+      {filas.map((f) => {
+        const m = f.madre_id ? madre.get(f.madre_id) : undefined;
+        const nueva = esNueva(f);
+        // La elegida con el buscador también se muestra entre las opciones
+        const opciones = m && !f.opciones.includes(m.id) ? [...f.opciones, m.id] : f.opciones;
+        const otraUnidad = f.original?.cantidad != null && m && f.original.unidad && claveUnidad(f.original.unidad) !== claveUnidad(m.unidad);
+        const p = precios(f);
+        return (
+          <article key={f.key} className={`card space-y-3 p-4 ${f.incluir ? "" : "opacity-60"}`}>
+            <div className="flex items-start gap-3">
+              {f.original ? (
+                <input type="checkbox" className="mt-1 h-4 w-4 accent-[#1ab6ce]" checked={f.incluir} onChange={(e) => cambiar(f.key, { incluir: e.target.checked })} aria-label={`Incluir ${f.original.titulo}`} />
+              ) : null}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs uppercase tracking-wide text-slate-500">{f.original ? "Del informe" : "Tarea agregada"}</p>
+                {f.original && (
+                  <p className="font-semibold">
+                    {f.original.titulo}
+                    <span className="ml-2 text-sm font-normal text-slate-500">
+                      {[f.original.cantidad != null ? `${numeroCampo(f.original.cantidad, 3)} ${f.original.unidad ?? ""}`.trim() : "", f.original.ubicacion, f.original.rubro].filter(Boolean).join(" · ")}
+                    </span>
+                  </p>
+                )}
+              </div>
+              {f.incluir && f.confianza && !f.tocada && (
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${ETIQUETA[f.confianza].clase}`}>{ETIQUETA[f.confianza].texto}</span>
+              )}
+              {!f.original && (
+                <button type="button" className="text-slate-500 hover:text-red-600" aria-label="Quitar tarea agregada" onClick={() => setFilas((fs) => fs.filter((x) => x.key !== f.key))}>✕</button>
+              )}
+            </div>
+
+            {f.incluir && (
+              <>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Tarea de la lista madre">
+                  {opciones.map((id) => {
+                    const t = madre.get(id);
+                    if (!t) return null;
+                    const activa = f.madre_id === id;
+                    return (
+                      <button key={id} type="button" aria-pressed={activa} onClick={() => cambiar(f.key, eleccion(f.original, id))}
+                        className={`rounded-xl border px-3 py-1.5 text-left text-sm ${activa ? "border-celeste bg-teal-50 text-slate-900" : "border-slate-300 text-slate-600 hover:border-slate-400"}`}>
+                        <span className="block text-[0.65rem] uppercase tracking-wide text-celeste">{t.rubro.codigo} {t.rubro.nombre}</span>
+                        {t.nombre} <span className="text-slate-500">({t.unidad})</span>
+                      </button>
+                    );
+                  })}
+                  <button type="button" className="btn-secondary px-3 py-1.5" aria-expanded={f.buscando} onClick={() => cambiar(f.key, { buscando: !f.buscando })}>🔍 Buscar otra</button>
+                  <button type="button" aria-pressed={!f.madre_id} onClick={() => cambiar(f.key, eleccion(f.original, null))}
+                    className={`rounded-xl border px-3 py-1.5 text-sm ${!f.madre_id ? "border-celeste bg-teal-50 text-slate-900" : "border-slate-300 text-slate-600 hover:border-slate-400"}`}>
+                    + Tarea nueva
+                  </button>
+                </div>
+
+                {f.buscando && <Buscador madre={madre} onElegir={(id) => cambiar(f.key, eleccion(f.original, id))} />}
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_6rem_12rem]">
+                  <label className="col-span-2 sm:col-span-1">
+                    <span className="label">Texto de la tarea</span>
+                    <input className="input" value={f.nombre} onChange={(e) => cambiar(f.key, { nombre: e.target.value })} />
+                  </label>
+                  <label>
+                    <span className="label">Cantidad</span>
+                    <input className="input text-right" inputMode="decimal" placeholder="0" value={f.cantidad} onChange={(e) => cambiar(f.key, { cantidad: e.target.value })} />
+                  </label>
+                  <label>
+                    <span className="label">Unidad</span>
+                    <input className="input" list="unidades-confirmar" value={f.unidad} onChange={(e) => cambiar(f.key, { unidad: e.target.value })} />
+                  </label>
+                  <label className="col-span-2 sm:col-span-1">
+                    <span className="label">Ubicación</span>
+                    <input className="input" value={f.ubicacion} onChange={(e) => cambiar(f.key, { ubicacion: e.target.value })} />
+                  </label>
+                </div>
+
+                {nueva && (
+                  <div className="grid gap-3 rounded-xl bg-amber-50 p-3 sm:grid-cols-3">
+                    <p className="text-sm text-amber-800 sm:col-span-3">
+                      {m ? "Cambiaste la tarea de la lista madre: queda como tarea nueva" : "No está en la lista madre: queda como tarea nueva"} para aprobar en el back de presupuestos.
+                    </p>
+                    {!m && (
+                      <label>
+                        <span className="label">Rubro</span>
+                        <select className="input" value={f.rubro_id} onChange={(e) => cambiar(f.key, { rubro_id: e.target.value })}>
+                          <option value="">Sin rubro</option>
+                          {rubros.map((r) => <option key={r.id} value={r.id}>{r.codigo} - {r.nombre}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    <label>
+                      <span className="label">Precio unit. materiales</span>
+                      <input className="input text-right" inputMode="decimal" value={f.material} onChange={(e) => cambiar(f.key, { material: e.target.value })} />
+                    </label>
+                    <label>
+                      <span className="label">Precio unit. mano de obra</span>
+                      <input className="input text-right" inputMode="decimal" value={f.manoObra} onChange={(e) => cambiar(f.key, { manoObra: e.target.value })} />
+                    </label>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                  {otraUnidad && <span className="text-amber-700">El informe dice {numeroCampo(f.original!.cantidad, 3)} {f.original!.unidad}: cargá la cantidad en {m!.unidad}.</span>}
+                  {sinMateriales(f) && <span>Sin materiales cargados para esta tarea: no suma al listado.</span>}
+                  {conPrecios && (
+                    <span className="ml-auto text-sm">
+                      {pesos(p.material + p.manoObra)} × {f.cantidad || "0"} = <b className="text-slate-800">{pesos((leer(f.cantidad) ?? 0) * (p.material + p.manoObra))}</b>
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+          </article>
+        );
+      })}
+      <datalist id="unidades-confirmar">{UNIDADES.map((u) => <option key={u} value={u} />)}</datalist>
+
+      <button type="button" className="btn-secondary w-full" onClick={agregar}>+ Agregar otra tarea</button>
+
+      <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-slate-200 bg-panel/95 p-4 shadow-lg">
+        <div className="min-w-0 flex-1 text-sm text-slate-600">
+          <p>
+            {elegidas.length} {elegidas.length === 1 ? "tarea" : "tareas"}
+            {nuevas > 0 && ` · ${nuevas} para aprobar`}
+            {sinCantidad > 0 && <span className="text-amber-700"> · {sinCantidad} sin cantidad</span>}
+            {incompletas > 0 && <span className="text-red-700"> · {incompletas} sin texto o unidad</span>}
+          </p>
+          <p className="text-xs text-slate-500">Al confirmar, los cambios de texto, cantidad y ubicación pasan al informe y a ClickUp.</p>
+          {error && <p className="mt-1 text-red-700" role="alert">{error}</p>}
+        </div>
+        {conPrecios && <p className="text-lg font-bold text-celeste">{pesos(neto)} <span className="text-xs font-normal text-slate-500">+ IVA</span></p>}
+        <button type="button" className="btn-primary" disabled={guardando || !elegidas.length || incompletas > 0} onClick={confirmar}>
+          {guardando ? "Guardando y actualizando ClickUp…" : conPrecios ? "Confirmar y crear presupuesto" : "Confirmar y crear listado"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Búsqueda en toda la lista madre: cada palabra escrita tiene que estar en la tarea o en su rubro. */
+function Buscador({ madre, onElegir }: { madre: Map<string, TareaMadre>; onElegir: (id: string) => void }) {
+  const [texto, setTexto] = useState("");
+  const buscadas = claveTexto(texto).split(" ").filter(Boolean);
+  const resultados = buscadas.length
+    ? [...madre.values()].filter((t) => {
+        const donde = claveTexto(`${t.nombre} ${t.rubro.nombre}`);
+        return buscadas.every((p) => donde.includes(p));
+      })
+    : [];
+  return (
+    <div className="space-y-2">
+      <input autoFocus className="input" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="🔍 Buscar tarea o rubro en la lista madre…" aria-label="Buscar en la lista madre" />
+      {buscadas.length > 0 && (
+        <ul className="max-h-64 overflow-y-auto rounded-xl border border-slate-200">
+          {resultados.slice(0, 50).map((t) => (
+            <li key={t.id}>
+              <button type="button" onClick={() => onElegir(t.id)} className="w-full px-3 py-1.5 text-left text-sm hover:bg-slate-100">
+                <span className="mr-2 text-xs text-celeste">{t.rubro.codigo} {t.rubro.nombre}</span>
+                {t.nombre} <span className="text-slate-500">({t.unidad})</span>
+              </button>
+            </li>
+          ))}
+          {!resultados.length && <li className="px-3 py-2 text-sm text-slate-500">No hay tareas con esas palabras.</li>}
+          {resultados.length > 50 && <li className="px-3 py-2 text-xs text-slate-500">Hay {resultados.length - 50} más: escribí otra palabra para afinar.</li>}
+        </ul>
+      )}
+    </div>
+  );
+}

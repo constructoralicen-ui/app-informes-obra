@@ -15,6 +15,8 @@ import {
   type Vista,
 } from "@/lib/presupuestos/calculo";
 import { pesos, UNIDADES } from "@/lib/presupuestos/formato";
+import { enlacePedido, textoMateriales, type DatosPedido } from "@/lib/presupuestos/pedidoMateriales";
+import { PedirMateriales } from "./PedirMateriales";
 import { claveTexto } from "@/lib/presupuestos/texto";
 
 export interface TareaMadre {
@@ -35,13 +37,14 @@ export interface RubroMadre {
 }
 
 interface Props {
-  presupuesto: { id: string; titulo: string | null; obra_id: string | null; obra_nombre: string | null; iva: number; notas: string | null };
+  presupuesto: { id: string; titulo: string | null; obra_id: string | null; obra_nombre: string | null; iva: number; notas: string | null; tipo?: "presupuesto" | "materiales" };
   itemsIniciales: Item[];
   rubros: RubroMadre[];
   consumos: ConsumoMaterial[];
   obras: { id: string; nombre: string }[];
   obrasNuevas: string[];
   puedeEditar: boolean;
+  pedido: DatosPedido;
 }
 
 let contador = 0;
@@ -80,7 +83,7 @@ function CampoNumero({ valor, onCambio, disabled, className }: { valor: number |
   );
 }
 
-export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumos, obras, obrasNuevas, puedeEditar }: Props) {
+export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumos, obras, obrasNuevas, puedeEditar, pedido }: Props) {
   const [titulo, setTitulo] = useState(presupuesto.titulo ?? "");
   const [obra, setObra] = useState(
     presupuesto.obra_id ?? (presupuesto.obra_nombre ? `nombre:${presupuesto.obra_nombre}` : ""),
@@ -90,7 +93,7 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
   const [notas, setNotas] = useState(presupuesto.notas ?? "");
   const [items, setItems] = useState<Item[]>(itemsIniciales);
   const [vista, setVista] = useState<Vista>("ambos");
-  const [pestana, setPestana] = useState<"presupuesto" | "materiales">("presupuesto");
+  const [pestana, setPestana] = useState<"presupuesto" | "materiales">(presupuesto.tipo ?? "presupuesto");
   const [busqueda, setBusqueda] = useState("");
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
   const [guardando, iniciar] = useTransition();
@@ -241,7 +244,7 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
   const verMat = vista !== "mano_obra";
   const verMo = vista !== "material";
   const listo = !pendiente && !guardando;
-  const exportar = (formato: "pdf" | "excel") => `/api/presupuestos/${presupuesto.id}/${formato}?vista=${vista}`;
+  const exportar = (formato: "pdf" | "excel") => `/api/presupuestos/${presupuesto.id}/${formato}?vista=${vista}${presupuesto.tipo === "materiales" ? "&solo=materiales" : ""}`;
 
   return (
     <div className="space-y-4">
@@ -479,6 +482,9 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
             </>
           )}
 
+          {pestana === "materiales" && materiales.length > 0 && (
+            <PedirMateriales enlace={enlacePedido(pedido, items, consumos)} listado={textoMateriales(materiales)} />
+          )}
           {pestana === "materiales" && (
             <div className="card overflow-x-auto p-0">
               {!materiales.length ? (

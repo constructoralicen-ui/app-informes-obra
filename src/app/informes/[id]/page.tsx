@@ -8,6 +8,7 @@ import { AccionesInforme } from "@/components/AccionesInforme";
 import { TareasEditor } from "@/components/TareasEditor";
 import { parsearOpciones } from "@/lib/guia";
 import { EliminarInforme } from "@/components/EliminarInforme";
+import { PresupuestosInforme } from "@/components/presupuestos/PresupuestosInforme";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
 const SEVERIDAD: Record<string, string> = {
@@ -16,8 +17,9 @@ const SEVERIDAD: Record<string, string> = {
   critico: "border-red-200 bg-red-50",
 };
 
-export default async function InformePage({ params }: PageProps<"/informes/[id]">) {
+export default async function InformePage({ params, searchParams }: PageProps<"/informes/[id]">) {
   const { id } = await params;
+  const { presupuesto } = await searchParams;
   const { supabase, user, perfil } = await requerirUsuario();
   const { data: informe } = await supabase
     .from("informes")
@@ -230,6 +232,16 @@ export default async function InformePage({ params }: PageProps<"/informes/[id]"
           semanal={semanal}
         />
         </section>
+      )}
+
+      {!semanal && (
+        <PresupuestosInforme
+          supabase={supabase}
+          informeId={id}
+          obra={obra.nombre}
+          puedeEditar={!!puede}
+          abierto={typeof presupuesto === "string" ? presupuesto : undefined}
+        />
       )}
 
       {c && !semanal && c.proximos_pasos.length > 0 && (

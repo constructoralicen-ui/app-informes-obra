@@ -12,6 +12,7 @@ interface Fila {
   obra_nombre: string | null;
   iva: number;
   updated_at: string;
+  tipo?: "presupuesto" | "materiales";
   obras: { nombre: string } | null;
   profiles: { nombre: string | null; email: string } | null;
   pres_items: { cantidad: number | null; precio_material: number; precio_mano_obra: number }[];
@@ -27,7 +28,7 @@ export default async function PresupuestosPage({ searchParams }: PageProps<"/pre
   const [{ data: presupuestos }, { data: obras }] = await Promise.all([
     supabase
       .from("pres_presupuestos")
-      .select("id, titulo, obra_id, obra_nombre, iva, updated_at, obras(nombre), profiles(nombre, email), pres_items(cantidad, precio_material, precio_mano_obra)")
+      .select("*, obras(nombre), profiles(nombre, email), pres_items(cantidad, precio_material, precio_mano_obra)")
       .order("updated_at", { ascending: false })
       .limit(500)
       .returns<Fila[]>(),
@@ -83,12 +84,12 @@ export default async function PresupuestosPage({ searchParams }: PageProps<"/pre
         {visibles.map((p) => (
           <Link key={p.id} href={`/presupuestos/${p.id}`} className="card flex flex-wrap items-center gap-x-4 gap-y-1 py-3 hover:border-celeste">
             <div className="min-w-0 flex-1">
-              <p className="font-semibold">{nombrePresupuesto(p)}</p>
+              <p className="font-semibold">{nombrePresupuesto(p)}{p.tipo === "materiales" && <span className="ml-2 rounded-full bg-teal-100 px-2 py-0.5 text-xs font-semibold text-teal-800">Solo materiales</span>}</p>
               <p className="text-sm text-slate-500">
                 {obraDe(p) ?? "Sin obra"} · {p.pres_items.length} tareas · {p.profiles?.nombre ?? p.profiles?.email} · {fecha(p.updated_at)}
               </p>
             </div>
-            <span className="font-semibold text-slate-800">{pesos(total(p))}</span>
+            {p.tipo !== "materiales" && <span className="font-semibold text-slate-800">{pesos(total(p))}</span>}
           </Link>
         ))}
       </section>
