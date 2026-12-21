@@ -6,7 +6,7 @@ export const maxDuration = 300;
 
 /**
  * Procesa el informe con IA y lo envía solo a ClickUp.
- * Con ?fondo=1 responde enseguida y trabaja en segundo plano (carga rápida desde el celular).
+ * Con ?fondo=1 responde enseguida y trabaja en segundo plano (informes de visita).
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;

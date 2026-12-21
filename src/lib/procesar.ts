@@ -54,7 +54,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
     const transcripciones: string[] = [];
     const fotos: { media_type: MimeImagen; data: string }[] = [];
 
-    // Carga rápida desde el celular: cada foto y su audio comparten el prefijo "pNN-" en el nombre.
+    // Cada foto y su audio comparten el prefijo "pNN-" en el nombre.
     // Así la IA sabe qué audio explica qué foto.
     const par = (path: string) => path.split("/").pop()?.match(/^p(\d+)-/)?.[1];
     const fotoDelPar = new Map<string, number>();

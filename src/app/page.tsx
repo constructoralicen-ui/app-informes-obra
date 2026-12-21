@@ -1,29 +1,67 @@
 import Link from "next/link";
 import { requerirUsuario } from "@/lib/auth";
+import { IlustracionObra } from "@/components/IlustracionObra";
 
 interface Acceso {
   href: string;
-  icono: string;
   nombre: string;
   detalle: string;
+  /** Trazos del ícono, en un cuadro de 24 x 24. */
+  icono: string;
+  fondo: string;
+  /** Más ancho en el celular, para que la grilla de a dos cierre pareja. */
+  ancho?: boolean;
 }
 
-const GRUPOS: { titulo: string; borde: string; accesos: Acceso[] }[] = [
+const COSTOS = "from-navy to-navy-oscuro";
+// Mismos colores que en el resto de la app: informe coral, parte celeste, presupuestos azul
+const GRUPOS: { titulo: string; grilla: string; accesos: Acceso[] }[] = [
   {
     titulo: "Obra",
-    borde: "hover:border-coral focus-visible:border-coral",
+    grilla: "grid-cols-2 lg:col-span-2",
     accesos: [
-      { href: "/obras?tipo=visita", icono: "📋", nombre: "Informes", detalle: "Cargar o ver informes de visita" },
-      { href: "/obras?tipo=semanal", icono: "📅", nombre: "Parte semanal", detalle: "Cargar o ver partes semanales" },
+      {
+        href: "/obras?tipo=visita",
+        nombre: "Informes",
+        detalle: "Cargar o ver informes de visita",
+        icono: "M9 4H6a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-3M9 3h6v4H9zM8.5 12l1.5 1.5 2.5-3M14.5 12H16M8.5 17H16",
+        fondo: "from-[#d9412b] to-[#a62d1c]",
+      },
+      {
+        href: "/obras?tipo=semanal",
+        nombre: "Parte semanal",
+        detalle: "Cargar o ver partes semanales",
+        icono: "M4 6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2",
+        fondo: "from-[#0f8295] to-[#0b5866]",
+      },
     ],
   },
   {
     titulo: "Costos",
-    borde: "hover:border-celeste focus-visible:border-celeste",
+    grilla: "grid-cols-2 sm:grid-cols-3 lg:col-span-3",
     accesos: [
-      { href: "/presupuestos", icono: "🧾", nombre: "Presupuesto", detalle: "Armar o ver presupuestos" },
-      { href: "/presupuestos/precios?ver=mdo", icono: "👷", nombre: "Costo MDO", detalle: "Consultar precios de mano de obra" },
-      { href: "/presupuestos/precios?ver=materiales", icono: "🧱", nombre: "Costo materiales", detalle: "Consultar precios de materiales" },
+      {
+        href: "/presupuestos",
+        nombre: "Presupuesto",
+        detalle: "Armar o ver presupuestos",
+        icono: "M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8.5 6.5h7v3h-7zM8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17h.01M12 17h.01M15.5 17h.01",
+        fondo: COSTOS,
+        ancho: true,
+      },
+      {
+        href: "/presupuestos/precios?ver=mdo",
+        nombre: "Costo MDO",
+        detalle: "Consultar precios de mano de obra",
+        icono: "M3 17.5h18M5 17.5V15a7 7 0 0 1 14 0v2.5M10 8.4V13M14 8.4V13M10 8.2V6.5h4v1.7",
+        fondo: COSTOS,
+      },
+      {
+        href: "/presupuestos/precios?ver=materiales",
+        nombre: "Costo materiales",
+        detalle: "Consultar precios de materiales",
+        icono: "M3 5h18v14H3zM3 9.7h18M3 14.3h18M9 5v4.7M15 5v4.7M6 9.7v4.6M12 9.7v4.6M18 9.7v4.6M9 14.3V19M15 14.3V19",
+        fondo: COSTOS,
+      },
     ],
   },
 ];
@@ -31,26 +69,36 @@ const GRUPOS: { titulo: string; borde: string; accesos: Acceso[] }[] = [
 /** Página de inicio: solo accesos, sin consultas, para que abra enseguida. */
 export default async function Inicio() {
   const { perfil } = await requerirUsuario();
+  const hoy = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" });
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Hola, {perfil.nombre ?? perfil.email}</h1>
-        <p className="text-slate-500">¿Qué querés hacer?</p>
-      </div>
+    <div className="space-y-8">
+      <section className="relative flex min-h-64 flex-col overflow-hidden rounded-3xl bg-linear-to-b from-navy-oscuro to-navy p-6 sm:min-h-64 sm:justify-center sm:p-10">
+        <IlustracionObra className="absolute bottom-0 right-0 h-36 w-auto max-w-none sm:h-[92%]" />
+        <div className="relative sm:max-w-[45%]">
+          <p className="text-sm text-white/75 first-letter:uppercase">{hoy}</p>
+          <h1 className="mt-1 break-words text-3xl font-bold leading-tight text-white sm:text-4xl">Hola, {perfil.nombre ?? perfil.email}</h1>
+          <p className="mt-2 text-white/85">¿Qué querés hacer?</p>
+        </div>
+      </section>
 
-      <div className="grid gap-6 sm:grid-cols-2">
+      <div className="grid gap-8 lg:grid-cols-5 lg:gap-6">
         {GRUPOS.map((g) => (
-          <section key={g.titulo} className="space-y-3">
-            <h2 className="text-lg font-semibold">{g.titulo}</h2>
+          <section key={g.titulo} className={`grid grid-rows-[auto_1fr] gap-3 ${g.grilla}`}>
+            <h2 className="col-span-full text-xl font-bold">{g.titulo}</h2>
             {g.accesos.map((a) => (
-              <Link key={a.href} href={a.href} className={`card flex items-center gap-4 py-4 outline-none transition ${g.borde}`}>
-                <span className="text-3xl" aria-hidden>{a.icono}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-lg font-semibold">{a.nombre}</span>
-                  <span className="block text-sm text-slate-500">{a.detalle}</span>
+              <Link
+                key={a.href}
+                href={a.href}
+                className={`flex justify-between rounded-2xl bg-linear-to-br p-4 text-white shadow-lg outline-none transition hover:-translate-y-0.5 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-white motion-reduce:transform-none ${a.fondo} ${a.ancho ? "col-span-2 items-center gap-4 sm:col-span-1 sm:min-h-40 sm:flex-col sm:items-start sm:gap-6" : "min-h-40 flex-col gap-6"}`}
+              >
+                <svg viewBox="0 0 24 24" className="-ml-1 h-10 w-10 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d={a.icono} />
+                </svg>
+                <span className={a.ancho ? "flex-1 sm:flex-none" : ""}>
+                  <span className="block font-marca text-lg font-bold leading-tight">{a.nombre}</span>
+                  <span className="mt-1 block text-sm leading-snug text-white/85">{a.detalle}</span>
                 </span>
-                <span className="text-slate-400" aria-hidden>›</span>
               </Link>
             ))}
           </section>

@@ -30,7 +30,6 @@ export function MenuMovil({ esAdmin, backPresupuestos }: { esAdmin: boolean; bac
         <>
           <div className="fixed inset-0 top-14 z-20 bg-black/50" onClick={cerrar} />
           <nav className="fixed inset-x-0 top-14 z-30 space-y-1 border-b border-slate-200 bg-panel p-3 shadow-2xl">
-            <Link href="/captura" className={`${item} font-semibold text-orange-600`} onClick={cerrar}>📷 Carga rápida</Link>
             <Link href="/" className={item} onClick={cerrar}>🏠 Inicio</Link>
             <Link href="/obras" className={item} onClick={cerrar}>🏗️ Obras</Link>
             <Link href="/presupuestos" className={item} onClick={cerrar}>🧾 Presupuestos</Link>

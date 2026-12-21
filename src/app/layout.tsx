@@ -39,7 +39,6 @@ async function Encabezado() {
         </Link>
         <div className="ml-auto flex items-center gap-4">
           <div className="hidden items-center gap-5 sm:flex">
-            <Link href="/captura" className="font-medium text-orange-600 hover:text-orange-700">📷 Carga rápida</Link>
             <Link href="/" className={link}>Inicio</Link>
             <Link href="/obras" className={link}>Obras</Link>
             <Link href="/presupuestos" className={link}>Presupuestos</Link>

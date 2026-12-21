@@ -17,7 +17,8 @@
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "shortcuts": [
-    { "name": "Carga rápida", "url": "/captura", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Informes", "url": "/obras?tipo=visita", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Parte semanal", "url": "/obras?tipo=semanal", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Obras", "url": "/obras", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
   ]
 }
