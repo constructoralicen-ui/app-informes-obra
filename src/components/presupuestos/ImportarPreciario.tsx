@@ -27,7 +27,8 @@ export function ImportarPreciario() {
       <h2 className="text-lg font-semibold">Actualizar precios desde Excel</h2>
       <p className="text-sm text-slate-600">
         El Excel tiene que tener una fila de encabezados con <b>MATERIAL</b> (o DESCRIPCIÓN) y <b>PRECIO</b>; si tiene
-        <b> UNIDAD</b>, <b>CÓDIGO</b> o <b>PROVEEDOR</b> también se usan. Los materiales se reconocen por nombre y unidad.
+        <b> CÓDIGO</b>, <b>RUBRO</b>, <b>UNIDAD</b> o <b>PROVEEDOR</b> también se usan. Los materiales se reconocen por nombre
+        y unidad (también por los nombres que tuvieron antes) o por código.
         Podés descargar el preciario actual como modelo.
       </p>
       <input type="file" accept=".xlsx,.xlsm" className="input" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
@@ -54,6 +55,8 @@ export function ImportarPreciario() {
           <ul className="list-disc space-y-0.5 pl-5">
             <li>{r.filas} materiales en el Excel. Con precio o datos distintos: {r.actualizados}. Sin cambios: {r.sinCambios}.</li>
             {r.nuevos.length > 0 && <li>Nuevos: {r.nuevos.length} ({lista(r.nuevos)}).</li>}
+            {r.renombrados.length > 0 && <li>Cambian de nombre: {r.renombrados.length} ({lista(r.renombrados)}).</li>}
+            {r.unidadInvalida.length > 0 && <li>No se agregan porque la unidad no es de un material: {lista(r.unidadInvalida)}.</li>}
             {r.sinPrecio > 0 && <li>{r.sinPrecio} filas sin precio (conservan el precio actual).</li>}
             {r.ambiguos.length > 0 && <li>No se tocaron porque hay más de uno con ese nombre (agregá la unidad en el Excel): {lista(r.ambiguos)}.</li>}
           </ul>

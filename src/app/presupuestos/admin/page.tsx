@@ -33,9 +33,10 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
     tareas.push(...((data ?? []) as Tarea[]));
     if (!data || data.length < 1000) break;
   }
-  const [{ data: rubros }, { data: importacion }] = await Promise.all([
+  const [{ data: rubros }, { data: importacion }, { count: consumos }] = await Promise.all([
     supabase.from("pres_rubros").select("*").order("orden").returns<Rubro[]>(),
     supabase.from("pres_importaciones").select("created_at, archivo").order("id", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("pres_consumos").select("id", { count: "exact", head: true }),
   ]);
 
   const buscado = claveTexto(q);
@@ -50,7 +51,7 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
 
   return (
     <div className="space-y-6">
-      <ImportarMadre ultima={ultima} />
+      <ImportarMadre ultima={ultima} tieneConsumos={!!consumos} />
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">

@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { buscadorDeMateriales } from "./alias";
 import { claveTexto, type PlanillaExcel } from "./excel";
+import { prefijoSugerido, unidadInvalida } from "./rubrosMateriales";
 
 export interface ResumenImportacion {
   rubros: number;
@@ -202,15 +204,26 @@ export async function importarPlanilla(
 
   // ---------- Consumos ----------
   if (opciones.reemplazarConsumos && planilla.consumos.length) {
+    const buscar = await buscadorDeMateriales(supabase);
     const matPorClave = new Map(materialesDB.map((m) => [`${claveTexto(m.nombre)}|${m.unidad.toUpperCase()}`, m.id]));
+    const factores = new Map<string, number>(); // materiales que cambiaron de unidad al combinarse
     const faltan = new Map<string, { nombre: string; unidad: string }>();
     for (const c of planilla.consumos) {
       const k = `${claveTexto(c.material)}|${c.unidad}`;
-      if (!matPorClave.has(k)) faltan.set(k, { nombre: c.material, unidad: c.unidad });
+      if (matPorClave.has(k)) continue;
+      const actual = buscar(c.material, c.unidad); // con el nombre que tenía antes de editarlo o combinarlo
+      if (actual) {
+        matPorClave.set(k, actual.id);
+        factores.set(k, actual.factor);
+      } else faltan.set(k, { nombre: c.material, unidad: c.unidad });
     }
     resumen.materialesNuevos = faltan.size;
+    const malaUnidad = [...faltan.values()].filter((m) => unidadInvalida(m.unidad));
+    if (malaUnidad.length)
+      resumen.avisos.push(`Materiales con una unidad que no corresponde: ${malaUnidad.map((m) => `${m.nombre} (${m.unidad})`).join(", ")}. Corregila en el Preciario.`);
 
-    const filas = new Map<string, { tarea_id: string; materialKey: string; consumo: number; desperdicio: number; observaciones: string | null; orden: number }>();
+    type Fila = { tarea_id: string; materialKey: string; consumo: number; desperdicio: number; observaciones: string | null; orden: number };
+    const filas = new Map<string, Fila>();
     const sinTarea = new Set<string>();
     planilla.consumos.forEach((c, orden) => {
       const id = idTareaPorRubro.get(`${c.rubro}|${claveTexto(c.tarea)}`) ?? idTareaPorNombre.get(claveTexto(c.tarea));
@@ -219,14 +232,24 @@ export async function importarPlanilla(
         return;
       }
       const materialKey = `${claveTexto(c.material)}|${c.unidad}`;
-      filas.set(`${id}|${materialKey}`, { tarea_id: id, materialKey, consumo: c.consumo, desperdicio: c.desperdicio, observaciones: c.observaciones, orden });
+      const nueva: Fila = { tarea_id: id, materialKey, consumo: c.consumo * (factores.get(materialKey) ?? 1), desperdicio: c.desperdicio, observaciones: c.observaciones, orden };
+      const clave = `${id}|${matPorClave.get(materialKey) ?? materialKey}`;
+      const previa = filas.get(clave);
+      if (previa && previa.materialKey !== materialKey) {
+        // Dos nombres del Excel que hoy son un mismo material: se suman sin cambiar el total
+        const consumo = previa.consumo + nueva.consumo;
+        const total = previa.consumo * (1 + previa.desperdicio) + nueva.consumo * (1 + nueva.desperdicio);
+        filas.set(clave, { ...previa, consumo, desperdicio: consumo ? total / consumo - 1 : previa.desperdicio });
+      } else filas.set(clave, nueva);
     });
     resumen.consumosSinTarea = [...sinTarea];
     resumen.consumos = filas.size;
 
     if (aplicar) {
       if (faltan.size) {
-        const { data, error } = await supabase.from("pres_materiales").insert([...faltan.values()]).select("id, nombre, unidad");
+        const { data: rubros } = await supabase.from("pres_rubros_materiales").select("id, prefijo");
+        const nuevos = [...faltan.values()].map((m) => ({ ...m, rubro_id: rubros?.find((r) => r.prefijo === prefijoSugerido(m.nombre))?.id ?? null }));
+        const { data, error } = await supabase.from("pres_materiales").insert(nuevos).select("id, nombre, unidad");
         if (error) throw new Error(error.message);
         data?.forEach((m) => matPorClave.set(`${claveTexto(m.nombre)}|${m.unidad.toUpperCase()}`, m.id));
       }
