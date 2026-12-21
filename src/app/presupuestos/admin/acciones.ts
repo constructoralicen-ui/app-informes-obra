@@ -94,70 +94,7 @@ export async function guardarTarea(formData: FormData) {
   revalidatePath(BASE, "layout");
 }
 
-// ---------- Materiales por tarea ----------
-export async function guardarConsumo(formData: FormData) {
-  const { supabase } = await requerirAdmin();
-  const id = txt(formData, "id");
-  const tarea_id = txt(formData, "tarea_id");
-  let material_id = txt(formData, "material_id");
-  const nuevoMaterial = txt(formData, "material_nuevo");
-  if (!material_id && nuevoMaterial) {
-    const unidad = txt(formData, "unidad_material").toUpperCase() || "U";
-    const { data: existe } = await supabase.from("pres_materiales").select("id").ilike("nombre", nuevoMaterial).eq("unidad", unidad).maybeSingle();
-    if (existe) material_id = existe.id;
-    else {
-      const { data, error } = await supabase.from("pres_materiales").insert({ nombre: nuevoMaterial, unidad }).select("id").single();
-      if (error) throw new Error(error.message);
-      material_id = data.id;
-    }
-  }
-  const consumo = num(formData, "consumo");
-  if (!tarea_id || !material_id || consumo == null) throw new Error("Elegí el material y cargá el consumo por unidad");
-  const desperdicio = (num(formData, "desperdicio") ?? 0) / 100;
-  const datos = { tarea_id, material_id, consumo, desperdicio, observaciones: txt(formData, "observaciones") || null };
-  const { error } = id
-    ? await supabase.from("pres_consumos").update(datos).eq("id", id)
-    : await supabase.from("pres_consumos").insert(datos);
-  if (error) throw new Error(error.message.includes("duplicate") ? "Ese material ya está cargado en la tarea" : error.message);
-  revalidatePath(`${BASE}/materiales`);
-}
-
-export async function eliminarConsumo(formData: FormData) {
-  const { supabase } = await requerirAdmin();
-  const { error } = await supabase.from("pres_consumos").delete().eq("id", txt(formData, "id"));
-  if (error) throw new Error(error.message);
-  revalidatePath(`${BASE}/materiales`);
-}
-
 // ---------- Preciario de materiales ----------
-export async function guardarMaterial(formData: FormData) {
-  const { supabase } = await requerirAdmin();
-  const id = txt(formData, "id");
-  const datos = {
-    nombre: txt(formData, "nombre").replace(/\s+/g, " "),
-    unidad: txt(formData, "unidad").toUpperCase() || "U",
-    codigo: txt(formData, "codigo") || null,
-    precio: num(formData, "precio"),
-    proveedor: txt(formData, "proveedor") || null,
-    updated_at: new Date().toISOString(),
-  };
-  if (!datos.nombre) throw new Error("El material necesita un nombre");
-  const { error } = id
-    ? await supabase.from("pres_materiales").update(datos).eq("id", id)
-    : await supabase.from("pres_materiales").insert(datos);
-  if (error) throw new Error(error.message.includes("duplicate") ? "Ya existe ese material con esa unidad" : error.message);
-  revalidatePath(`${BASE}/preciario`);
-  revalidatePath(`${BASE}/materiales`);
-}
-
-export async function eliminarMaterial(formData: FormData) {
-  const { supabase } = await requerirAdmin();
-  const { error } = await supabase.from("pres_materiales").delete().eq("id", txt(formData, "id"));
-  if (error)
-    throw new Error(error.message.includes("foreign key") ? "Ese material se usa en tareas: quitalo primero de Materiales por tarea" : error.message);
-  revalidatePath(`${BASE}/preciario`);
-}
-
 export type ResultadoPreciario =
   | null
   | { ok: false; mensaje: string }

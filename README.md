@@ -52,8 +52,12 @@ Solo los administradores entran al back, desde *Ajustes > Back de presupuestos* 
   `MATERIALES POR TAREAS`. Primero se muestra qué cambia y después se confirma. Las tareas que ya no están
   se desactivan, no se borran. También se puede editar todo desde la pantalla y descargarlo en Excel.
 - **Materiales por tarea**: consumo por unidad y desperdicio de cada material; con esto se arma el listado de materiales.
+  Las tareas van agrupadas por rubro; el nombre de un material se puede editar ahí y cambia en toda la app.
 - **Preciario de materiales** (requiere `012_preciario_materiales.sql`): lista única de materiales con precio, código y
   proveedor; alta manual e importación desde Excel (columnas MATERIAL y PRECIO, opcionales UNIDAD, CÓDIGO, PROVEEDOR).
+  Con `014_materiales_rubros.sql` los materiales se agrupan por rubro de compra (Corralón, Sanitarios…) y reciben un código
+  automático (COR-001). Se pueden editar, combinar si están repetidos y asociar a tareas (con sugerencias de la IA). La app
+  recuerda los nombres anteriores, así un Excel viejo no vuelve a crear un material renombrado o combinado.
   Con esos precios el listado de materiales del presupuesto muestra el costo estimado.
 - **Tareas nuevas**: las que proponen los usuarios; el administrador las aprueba (se suman a la madre) o las rechaza.
 - **Ajustes e indicadores**: carga mensual de UOCRA, ICC e IPC (el CAC se completa solo desde iKiwi); promedio recomendado separado para materiales

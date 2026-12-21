@@ -1,10 +1,11 @@
 import ExcelJS from "exceljs";
 import { puedeBackPresupuestos, sesionActual } from "@/lib/auth";
 import { aplicarFuente } from "@/lib/presupuestos/exportar";
+import { agregarHojaPreciario } from "@/lib/presupuestos/hojaPreciario";
 
 /**
  * Descarga la planilla madre en Excel, con el mismo formato que se importa
- * (hojas LISTA MADRE y MATERIALES POR TAREAS), así se puede editar y volver a subir.
+ * (hojas LISTA MADRE, MATERIALES POR TAREAS y PRECIARIO), así se puede editar y volver a subir.
  */
 export async function GET() {
   const { supabase, perfil } = await sesionActual();
@@ -82,6 +83,7 @@ export async function GET() {
 
   aplicarFuente(ws, titulos);
   aplicarFuente(wm, new Set([1, 4]));
+  await agregarHojaPreciario(wb, supabase);
   const buffer = await wb.xlsx.writeBuffer();
   const fecha = new Date().toISOString().slice(0, 10);
   return new Response(new Uint8Array(buffer as ArrayBuffer), {

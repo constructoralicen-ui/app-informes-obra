@@ -7,11 +7,12 @@ const lista = (items: string[], max = 8) =>
   items.length > max ? `${items.slice(0, max).join(", ")} y ${items.length - max} más` : items.join(", ");
 
 /** Subir el Excel madre: primero muestra qué cambia y después se confirma. */
-export function ImportarMadre({ ultima }: { ultima: string | null }) {
+export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null; tieneConsumos: boolean }) {
   const [estado, accion, cargando] = useActionState<ResultadoImportacion, FormData>(importarMadre, null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [precios, setPrecios] = useState(true);
-  const [consumos, setConsumos] = useState(true);
+  // Con consumos ya cargados queda destildado, para no pisar lo editado en la app
+  const [consumos, setConsumos] = useState(!tieneConsumos);
 
   const enviar = (modo: "previsualizar" | "aplicar") => {
     if (!archivo) return;
@@ -46,7 +47,7 @@ export function ImportarMadre({ ultima }: { ultima: string | null }) {
         </label>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={consumos} onChange={(e) => setConsumos(e.target.checked)} />
-          Reemplazar los consumos de materiales con los del Excel
+          Reemplazar los consumos de materiales con los del Excel{tieneConsumos && " (pisa lo que editaste en Materiales por tarea)"}
         </label>
       </div>
       <div className="flex flex-wrap gap-2">

@@ -18,6 +18,10 @@ interface TareaNueva {
   profiles: { nombre: string | null; email: string } | null;
 }
 
+const FILA =
+  "grid grid-cols-2 items-center gap-2 sm:grid-cols-4 xl:grid-cols-[9rem_minmax(16rem,1fr)_12rem_4.5rem_7rem_7rem_10rem_7.5rem]";
+const CAMPO = "input min-w-0 px-2 py-1.5";
+
 const fecha = (f: string) =>
   new Date(f).toLocaleDateString("es-AR", { dateStyle: "medium", timeZone: "America/Argentina/Buenos_Aires" });
 
@@ -46,32 +50,36 @@ export default async function TareasNuevasPage() {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Pendientes ({pendientes.length})</h2>
         {!pendientes.length && <p className="card text-sm text-slate-500">No hay tareas nuevas para revisar.</p>}
-        {pendientes.map((t) => (
-          <form key={t.id} action={resolverTareaNueva} className="card grid gap-3 md:grid-cols-4">
-            <input type="hidden" name="id" value={t.id} />
-            <p className="text-xs text-slate-500 md:col-span-4">
-              {fecha(t.created_at)} · {t.profiles?.nombre ?? t.profiles?.email ?? "Usuario"}
-              {t.origen && ` · ${t.origen}`}
-              {t.ubicaciones && ` · Ubicación: ${t.ubicaciones}`}
-            </p>
-            <div className="md:col-span-2"><label className="label">Tarea</label><input name="nombre" defaultValue={t.nombre} className="input" /></div>
-            <div className="md:col-span-2">
-              <label className="label">Rubro</label>
-              <select name="rubro_id" defaultValue={t.rubro_id ?? ""} className="input">
-                <option value="">— Elegí el rubro —</option>
-                {rubros?.map((r) => <option key={r.id} value={r.id}>{r.codigo} - {r.nombre}</option>)}
-              </select>
+        {pendientes.length > 0 && (
+          <div className="card space-y-1 p-3">
+            <div className={`${FILA} hidden px-1 text-xs font-semibold uppercase text-slate-500 xl:grid`}>
+              <span>Origen</span><span>Tarea</span><span>Rubro</span><span>Unidad</span><span>$ Mat.</span><span>$ M. obra</span><span>Observaciones</span><span />
             </div>
-            <div><label className="label">Unidad</label><input name="unidad" defaultValue={t.unidad ?? ""} list="unidades-tn" className="input" /></div>
-            <div><label className="label">$ Materiales</label><input name="precio_material" defaultValue={numeroCampo(t.precio_material)} inputMode="decimal" className="input" /></div>
-            <div><label className="label">$ Mano de obra</label><input name="precio_mano_obra" defaultValue={numeroCampo(t.precio_mano_obra)} inputMode="decimal" className="input" /></div>
-            <div><label className="label">Observaciones</label><input name="observaciones" defaultValue={t.observaciones ?? ""} className="input" /></div>
-            <div className="flex flex-wrap gap-2 md:col-span-4">
-              <button name="accion" value="aprobar" className="btn-primary">✓ Aprobar e incluir en la madre</button>
-              <button name="accion" value="rechazar" className="btn-secondary text-red-600">Rechazar</button>
-            </div>
-          </form>
-        ))}
+            {pendientes.map((t) => {
+              const autor = t.profiles?.nombre ?? t.profiles?.email ?? "Usuario";
+              const detalle = [fecha(t.created_at), autor, t.origen, t.ubicaciones && `Ubicación: ${t.ubicaciones}`].filter(Boolean).join(" · ");
+              return (
+                <form key={t.id} action={resolverTareaNueva} className={`${FILA} rounded-xl p-1 hover:bg-slate-50`}>
+                  <input type="hidden" name="id" value={t.id} />
+                  <span className="col-span-2 truncate text-xs text-slate-500 sm:col-span-4 xl:col-span-1" title={detalle}>{detalle}</span>
+                  <input name="nombre" defaultValue={t.nombre} className={`${CAMPO} col-span-2 xl:col-span-1`} aria-label="Tarea" title={t.nombre} />
+                  <select name="rubro_id" defaultValue={t.rubro_id ?? ""} className={`${CAMPO} col-span-2 xl:col-span-1`} aria-label="Rubro">
+                    <option value="">Elegí el rubro</option>
+                    {rubros?.map((r) => <option key={r.id} value={r.id}>{r.codigo} - {r.nombre}</option>)}
+                  </select>
+                  <input name="unidad" defaultValue={t.unidad ?? ""} list="unidades-tn" className={CAMPO} placeholder="Unidad" aria-label="Unidad" />
+                  <input name="precio_material" defaultValue={numeroCampo(t.precio_material)} inputMode="decimal" className={CAMPO} placeholder="$ Mat." aria-label="Precio materiales" />
+                  <input name="precio_mano_obra" defaultValue={numeroCampo(t.precio_mano_obra)} inputMode="decimal" className={CAMPO} placeholder="$ M. obra" aria-label="Precio mano de obra" />
+                  <input name="observaciones" defaultValue={t.observaciones ?? ""} className={CAMPO} placeholder="Observaciones" aria-label="Observaciones" />
+                  <div className="col-span-2 flex justify-end gap-1 sm:col-span-4 xl:col-span-1">
+                    <button name="accion" value="aprobar" className="btn-primary px-2 py-1.5 text-xs" title="Aprobar e incluir en la planilla madre">✓ Aprobar</button>
+                    <button name="accion" value="rechazar" className="btn-secondary px-2 py-1.5 text-xs text-red-600" title="Rechazar">✕</button>
+                  </div>
+                </form>
+              );
+            })}
+          </div>
+        )}
         <datalist id="unidades-tn">{UNIDADES.map((u) => <option key={u} value={u} />)}</datalist>
       </section>
 
