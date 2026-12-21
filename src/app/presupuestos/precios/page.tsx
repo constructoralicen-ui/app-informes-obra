@@ -4,13 +4,28 @@ import { cargarConsumos, cargarMadre, todasLasFilas } from "@/lib/presupuestos/d
 import { pesos } from "@/lib/presupuestos/formato";
 import { claveTexto } from "@/lib/presupuestos/texto";
 
+type Vista = "mdo" | "materiales" | "ambos";
+const VISTAS: Record<Vista, { nombre: string; titulo: string; buscar: string }> = {
+  mdo: { nombre: "Mano de obra", titulo: "Costo de mano de obra", buscar: "Buscar tarea o rubro (ej. mampostería, pintura)" },
+  materiales: { nombre: "Materiales", titulo: "Costo de materiales", buscar: "Buscar tarea, rubro o material (ej. mampostería, cemento)" },
+  ambos: { nombre: "Ambos", titulo: "Consultar precios", buscar: "Buscar tarea, rubro o material (ej. mampostería, pintura, cemento)" },
+};
+
 export default async function ConsultarPreciosPage({ searchParams }: PageProps<"/presupuestos/precios">) {
   const { supabase } = await requerirUsuario();
-  const q = String((await searchParams).q ?? "").trim();
+  const parametros = await searchParams;
+  const q = String(parametros.q ?? "").trim();
+  const vista: Vista = parametros.ver === "mdo" || parametros.ver === "materiales" ? parametros.ver : "ambos";
+  const conMateriales = vista !== "mdo";
+  const conManoDeObra = vista !== "materiales";
+  const enlace = (v: Vista, texto = q) => {
+    const p = new URLSearchParams({ ...(v !== "ambos" && { ver: v }), ...(texto && { q: texto }) }).toString();
+    return `/presupuestos/precios${p && `?${p}`}`;
+  };
   const [rubros, consumos, preciario] = await Promise.all([
     cargarMadre(supabase),
-    cargarConsumos(supabase),
-    todasLasFilas<{ id: string; nombre: string; unidad: string; precio: number | null; proveedor: string | null }>((a, b) =>
+    conMateriales ? cargarConsumos(supabase) : [],
+    !conMateriales ? [] : todasLasFilas<{ id: string; nombre: string; unidad: string; precio: number | null; proveedor: string | null }>((a, b) =>
       supabase.from("pres_materiales").select("id, nombre, unidad, precio, proveedor").eq("activo", true).order("nombre").range(a, b),
     ),
   ]);
@@ -23,33 +38,48 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
     materialesDe(t.id).some((c) => claveTexto(c.material).includes(buscado));
   const resultados = rubros.map((r) => ({ r, tareas: r.tareas.filter((t) => coincide(r, t)) })).filter((x) => x.tareas.length);
   const cantidad = resultados.reduce((a, x) => a + x.tareas.length, 0);
-  const materiales = buscado ? preciario.filter((m) => claveTexto(`${m.nombre} ${m.proveedor ?? ""}`).includes(buscado)) : [];
+  // En la vista de materiales el preciario se ve entero aunque no se busque nada
+  const materiales = buscado || vista === "materiales" ? preciario.filter((m) => claveTexto(`${m.nombre} ${m.proveedor ?? ""}`).includes(buscado)) : [];
 
   return (
     <div className="space-y-5">
       <div>
-        <Link href="/presupuestos" className="text-sm text-slate-500 hover:text-slate-800">← Presupuestos</Link>
-        <h1 className="text-2xl font-bold">Consultar precios</h1>
+        <Link href={vista === "ambos" ? "/presupuestos" : "/"} className="text-sm text-slate-500 hover:text-slate-800">
+          ← {vista === "ambos" ? "Presupuestos" : "Inicio"}
+        </Link>
+        <h1 className="text-2xl font-bold">{VISTAS[vista].titulo}</h1>
         <p className="text-sm text-slate-500">Precios vigentes de la planilla madre, por unidad, sin IVA.</p>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        {(Object.keys(VISTAS) as Vista[]).map((v) => (
+          <Link key={v} href={enlace(v)} aria-current={v === vista ? "page" : undefined} className={v === vista ? "btn bg-teal-600 text-white" : "btn-secondary"}>
+            {VISTAS[v].nombre}
+          </Link>
+        ))}
+      </div>
+
       <form className="flex gap-2">
-        <input name="q" defaultValue={q} autoFocus className="input" placeholder="Buscar tarea, rubro o material (ej. mampostería, pintura, cemento)" />
+        {vista !== "ambos" && <input type="hidden" name="ver" value={vista} />}
+        <input key={q} name="q" defaultValue={q} autoFocus className="input" placeholder={VISTAS[vista].buscar} />
         <button className="btn-primary">Buscar</button>
-        {q && <Link href="/presupuestos/precios" className="btn-secondary">Limpiar</Link>}
+        {q && <Link href={enlace(vista, "")} className="btn-secondary">Limpiar</Link>}
       </form>
 
-      {q && <p className="text-sm text-slate-500">{cantidad} tareas y {materiales.length} materiales encontrados.</p>}
+      {q && <p className="text-sm text-slate-500">Encontré {cantidad} tareas{conMateriales && ` y ${materiales.length} materiales`}.</p>}
 
       {materiales.length > 0 && (
-        <section className="card overflow-x-auto p-0">
-          <p className="px-5 py-3 font-semibold">Materiales</p>
-          <table className="w-full min-w-[32rem] border-t border-slate-200 text-sm">
+        <details open className="card overflow-x-auto p-0">
+          <summary className="cursor-pointer px-5 py-3 font-semibold">
+            Preciario de materiales
+            <span className="ml-2 text-xs font-normal text-slate-500">{materiales.length} {materiales.length === 1 ? "material" : "materiales"}</span>
+          </summary>
+          <table className="w-full border-t border-slate-200 text-sm">
             <thead>
               <tr className="text-left text-xs uppercase text-slate-500">
                 <th className="px-5 py-2">Material</th>
                 <th className="px-3 py-2">Unidad</th>
-                <th className="px-3 py-2">Proveedor</th>
+                <th className="hidden px-3 py-2 sm:table-cell">Proveedor</th>
                 <th className="px-5 py-2 text-right">Precio</th>
               </tr>
             </thead>
@@ -58,16 +88,17 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
                 <tr key={m.id}>
                   <td className="px-5 py-2">{m.nombre}</td>
                   <td className="px-3 py-2 text-slate-500">{m.unidad}</td>
-                  <td className="px-3 py-2 text-slate-500">{m.proveedor ?? ""}</td>
+                  <td className="hidden px-3 py-2 text-slate-500 sm:table-cell">{m.proveedor ?? ""}</td>
                   <td className="px-5 py-2 text-right font-semibold">{m.precio == null ? <span className="font-normal text-slate-500">sin precio</span> : pesos(m.precio)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </section>
+        </details>
       )}
-      {!resultados.length && !materiales.length && <p className="card text-sm text-slate-500">No encontré tareas ni materiales con &quot;{q}&quot;.</p>}
+      {!resultados.length && !materiales.length && <p className="card text-sm text-slate-500">{q ? `No encontré ${conMateriales ? "tareas ni materiales" : "tareas"} con "${q}".` : "Todavía no hay precios cargados."}</p>}
 
+      {vista === "materiales" && resultados.length > 0 && <h2 className="text-lg font-semibold">Costo de materiales por tarea</h2>}
       {resultados.map(({ r, tareas }) => (
         <details key={r.id} open={!!q} className="card p-0">
           <summary className="cursor-pointer px-5 py-3 font-semibold">
@@ -76,14 +107,14 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
             <span className="ml-2 text-xs font-normal text-slate-500">{tareas.length} tareas</span>
           </summary>
           <div className="overflow-x-auto border-t border-slate-200">
-            <table className="w-full min-w-[40rem] text-sm">
+            <table className={`w-full ${vista === "ambos" ? "min-w-[40rem]" : ""} text-sm`}>
               <thead>
                 <tr className="text-left text-xs uppercase text-slate-500">
                   <th className="px-5 py-2">Tarea</th>
                   <th className="px-3 py-2">Unidad</th>
-                  <th className="px-3 py-2 text-right">Materiales</th>
-                  <th className="px-3 py-2 text-right">Mano de obra</th>
-                  <th className="px-5 py-2 text-right">Total</th>
+                  {conMateriales && <th className="px-3 py-2 text-right">Materiales</th>}
+                  {conManoDeObra && <th className="px-3 py-2 text-right">Mano de obra</th>}
+                  {vista === "ambos" && <th className="px-5 py-2 text-right">Total</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -108,9 +139,9 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
                         )}
                       </td>
                       <td className="px-3 py-2 text-slate-500">{t.unidad}</td>
-                      <td className="px-3 py-2 text-right">{pesos(t.precio_material)}</td>
-                      <td className="px-3 py-2 text-right">{pesos(t.precio_mano_obra)}</td>
-                      <td className="px-5 py-2 text-right font-semibold">{pesos(t.precio_material + t.precio_mano_obra)}</td>
+                      {conMateriales && <td className="px-3 py-2 text-right">{pesos(t.precio_material)}</td>}
+                      {conManoDeObra && <td className="px-3 py-2 text-right">{pesos(t.precio_mano_obra)}</td>}
+                      {vista === "ambos" && <td className="px-5 py-2 text-right font-semibold">{pesos(t.precio_material + t.precio_mano_obra)}</td>}
                     </tr>
                   );
                 })}
