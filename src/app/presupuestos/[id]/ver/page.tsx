@@ -2,9 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requerirUsuario } from "@/lib/auth";
 import { esCelular } from "@/lib/dispositivo";
-import { nombrePresupuesto, obraDe } from "@/lib/presupuestos/calculo";
-import { cargarPresupuesto } from "@/lib/presupuestos/datos";
+import { listadoMateriales, nombrePresupuesto, obraDe } from "@/lib/presupuestos/calculo";
+import { cargarConsumos, cargarPresupuesto } from "@/lib/presupuestos/datos";
+import { datosPedido } from "@/lib/presupuestos/datosPedido";
+import { enlacePedido, textoMateriales } from "@/lib/presupuestos/pedidoMateriales";
 import { CompartirPdf } from "@/components/CompartirPdf";
+import { ListaMateriales } from "@/components/presupuestos/ListaMateriales";
+import { PedirMateriales } from "@/components/presupuestos/PedirMateriales";
 import { VistaPresupuesto } from "@/components/presupuestos/VistaPresupuesto";
 
 /** Presupuesto en modo lectura. Desde el celular es la única forma de abrirlo. */
@@ -18,6 +22,14 @@ export default async function VerPresupuestoPage({ params }: PageProps<"/presupu
   ]);
   if (!datos) notFound();
   const { presupuesto: p, items } = datos;
+  const soloMateriales = p.tipo === "materiales";
+  const [consumos, pedido] = soloMateriales
+    ? await Promise.all([
+        cargarConsumos(supabase, [...new Set(items.map((i) => i.tarea_id).filter((x): x is string => !!x))]),
+        datosPedido(supabase, { obra: obraDe(p), informe_id: p.informe_id, autor: p.profiles?.nombre ?? null }),
+      ])
+    : [[], null];
+  const materiales = listadoMateriales(items, consumos);
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -31,9 +43,16 @@ export default async function VerPresupuestoPage({ params }: PageProps<"/presupu
       </div>
       <div className="no-print flex flex-wrap gap-2">
         {puede && !celular && <Link href={`/presupuestos/${id}`} className="btn-primary">✏️ Editar</Link>}
-        <CompartirPdf url={`/api/presupuestos/${id}/pdf`} />
+        <CompartirPdf url={`/api/presupuestos/${id}/pdf${soloMateriales ? "?solo=materiales" : ""}`} />
+        {pedido && materiales.length > 0 && (
+          <PedirMateriales enlace={enlacePedido(pedido, p.titulo ?? "", items, consumos)} listado={textoMateriales(materiales)} />
+        )}
       </div>
-      <VistaPresupuesto items={items} iva={p.iva} />
+      {soloMateriales ? (
+        <div className="card"><ListaMateriales lineas={materiales} /></div>
+      ) : (
+        <VistaPresupuesto items={items} iva={p.iva} />
+      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { EliminarInforme } from "@/components/EliminarInforme";
 import { CompartirPdf } from "@/components/CompartirPdf";
+import { PresupuestosObra, type PresupuestoDeObra } from "@/components/presupuestos/PresupuestosObra";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
 const ZONA = "America/Argentina/Buenos_Aires";
@@ -13,16 +14,24 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 
 export default async function ObraPage({ params, searchParams }: PageProps<"/obras/[id]">) {
   const { id } = await params;
-  const ver = tipoDe((await searchParams).ver);
+  const pestana = (await searchParams).ver;
+  const enPresupuestos = pestana === "presupuestos";
+  const ver = tipoDe(pestana);
   const T = TIPOS[ver];
   const { supabase, user, perfil } = await requerirUsuario();
-  const [{ data: obra }, { data: informes }] = await Promise.all([
+  const [{ data: obra }, { data: informes }, { data: presupuestos }] = await Promise.all([
     supabase.from("obras").select("*").eq("id", id).single(),
     supabase
       .from("informes")
       .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, tipo, tanda_id, tanda_orden, tandas(titulo), profiles(nombre, email), tareas(count)")
       .eq("obra_id", id)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("pres_presupuestos")
+      .select("*, profiles(nombre, email), pres_items(cantidad, precio_material, precio_mano_obra)")
+      .eq("obra_id", id)
+      .order("updated_at", { ascending: false })
+      .returns<PresupuestoDeObra[]>(),
   ]);
   if (!obra) notFound();
 
@@ -117,13 +126,21 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
             key={tp}
             href={tp === "visita" ? `/obras/${id}` : `/obras/${id}?ver=semanal`}
             className={`-mb-px rounded-t-lg border-b-4 px-4 py-2 text-sm font-semibold ${
-              ver === tp ? (tp === "semanal" ? "border-teal-600 text-teal-700" : "border-orange-600 text-orange-700") : "border-transparent text-slate-500"
+              ver === tp && !enPresupuestos ? (tp === "semanal" ? "border-teal-600 text-teal-700" : "border-orange-600 text-orange-700") : "border-transparent text-slate-500"
             }`}
           >
             {TIPOS[tp].plural} ({cuenta(tp)})
           </Link>
         ))}
+        <Link
+          href={`/obras/${id}?ver=presupuestos`}
+          className={`-mb-px rounded-t-lg border-b-4 px-4 py-2 text-sm font-semibold ${enPresupuestos ? "border-celeste text-celeste" : "border-transparent text-slate-500"}`}
+        >
+          Presupuestos ({presupuestos?.length ?? 0})
+        </Link>
       </div>
+
+      {enPresupuestos && <PresupuestosObra lista={presupuestos ?? []} />}
 
       <AutoRefrescar activo={procesando > 0} />
       {procesando > 0 && (
@@ -134,9 +151,9 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
         </div>
       )}
 
-      {!filas.length && <div className="card text-slate-600">Todavía no hay {T.plural.toLowerCase()} en esta obra.</div>}
+      {!enPresupuestos && !filas.length && <div className="card text-slate-600">Todavía no hay {T.plural.toLowerCase()} en esta obra.</div>}
 
-      {[...meses.entries()].map(([mes, dias]) => {
+      {!enPresupuestos && [...meses.entries()].map(([mes, dias]) => {
         const todos = [...dias.values()].flat();
         const nombreMes = mayuscula(
           new Date(`${mes}-15T12:00:00-03:00`).toLocaleDateString("es-AR", { month: "long", year: "numeric", timeZone: ZONA }),

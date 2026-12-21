@@ -67,6 +67,12 @@ Solo los administradores entran al back, desde *Ajustes > Back de presupuestos* 
   incidencia, IVA y vista materiales / mano de obra / ambos; listado de materiales; tareas nuevas que van al back;
   consulta de precios (`/presupuestos/precios`); exportación a PDF y Excel. Cada ítem guarda el precio del día.
 
+- **Desde un informe de visita** (requiere `016_presupuesto_desde_informe.sql`): genera un presupuesto con su listado de
+  materiales, o solo el listado. La IA sugiere para cada tarea del informe la de la lista madre; al confirmar se pueden
+  cambiar texto, cantidad y ubicación (se actualizan en el informe y en ClickUp) y sumar tareas nuevas (van a *Tareas nuevas*).
+  Es el mismo documento en el informe, en la obra y en Presupuestos. El botón *Pedir materiales* abre el formulario de
+  ClickUp precargado; los títulos de sus preguntas están en `src/lib/presupuestos/pedidoMateriales.ts`.
+
 ## Publicación
 
 Se puede publicar gratis en Vercel conectando este repositorio y cargando las mismas variables de entorno.

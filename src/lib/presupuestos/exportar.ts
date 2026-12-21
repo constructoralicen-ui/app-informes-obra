@@ -9,7 +9,7 @@ export const nombreArchivo = (s: string) =>
   s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "presupuesto";
 
 /** Todo lo que hace falta para exportar un presupuesto, ya calculado. */
-export async function datosExportacion(supabase: SupabaseClient, id: string, vista: Vista) {
+export async function datosExportacion(supabase: SupabaseClient, id: string, vista: Vista, soloMateriales = false) {
   const d = await cargarPresupuesto(supabase, id);
   if (!d) return null;
   const { presupuesto: p, items } = d;
@@ -24,6 +24,7 @@ export async function datosExportacion(supabase: SupabaseClient, id: string, vis
     iva: p.iva,
     vista,
     nombreVista: NOMBRE_VISTA[vista],
+    soloMateriales,
     grupos,
     totales: totales(items, vista, p.iva),
     materiales: listadoMateriales(items, consumos),
@@ -98,6 +99,7 @@ export async function presupuestoExcel(d: DatosExportacion) {
     ws.addRow(["Notas:", "", d.notas]);
   }
 
+  if (d.soloMateriales) wb.removeWorksheet(ws.id);
   const wm = wb.addWorksheet("Listado de materiales");
   wm.columns = [
     { header: "MATERIAL", width: 50 },

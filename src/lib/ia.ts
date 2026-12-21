@@ -4,7 +4,7 @@ import OpenAI, { toFile } from "openai";
 import { z } from "zod/v4";
 import { costoClaude, costoTranscripcion, registrarConsumo } from "@/lib/consumo";
 
-const MODELO_CLAUDE = process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
+export const MODELO_CLAUDE = process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
 const MODELO_TRANSCRIPCION = process.env.TRANSCRIPTION_MODEL ?? "gpt-4o-transcribe";
 
 /** Transcribe un audio a texto (español). */

@@ -13,6 +13,7 @@ interface Fila {
   obra_nombre: string | null;
   iva: number;
   updated_at: string;
+  tipo?: "presupuesto" | "materiales";
   obras: { nombre: string } | null;
   profiles: { nombre: string | null; email: string } | null;
   pres_items: { cantidad: number | null; precio_material: number; precio_mano_obra: number }[];
@@ -27,7 +28,7 @@ export default async function PresupuestosPage() {
   const [{ data: presupuestos }, { data: obras }, { data: permisos }, celular] = await Promise.all([
     supabase
       .from("pres_presupuestos")
-      .select("id, autor_id, titulo, obra_id, obra_nombre, iva, updated_at, obras(nombre), profiles(nombre, email), pres_items(cantidad, precio_material, precio_mano_obra)")
+      .select("*, obras(nombre), profiles(nombre, email), pres_items(cantidad, precio_material, precio_mano_obra)")
       .order("updated_at", { ascending: false })
       .limit(500)
       .returns<Fila[]>(),
@@ -91,12 +92,15 @@ export default async function PresupuestosPage() {
             {lista.map((p) => (
               <div key={p.id} className="card ml-2 flex flex-wrap items-center gap-x-4 gap-y-3 py-3 sm:ml-4">
                 <div className="min-w-0 flex-1 basis-52">
-                  <p className="break-words font-semibold">{nombrePresupuesto(p)}</p>
+                  <p className="break-words font-semibold">
+                      {nombrePresupuesto(p)}
+                      {p.tipo === "materiales" && <span className="ml-2 rounded-full bg-teal-100 px-2 py-0.5 text-xs font-semibold text-teal-800">Solo materiales</span>}
+                    </p>
                   <p className="text-sm text-slate-500">
                     {p.pres_items.length} {p.pres_items.length === 1 ? "tarea" : "tareas"} · {p.profiles?.nombre ?? p.profiles?.email ?? "—"} · {fecha(p.updated_at)}
                   </p>
                 </div>
-                <span className="font-semibold text-slate-800">{pesos(total(p))}</span>
+                {p.tipo !== "materiales" && <span className="font-semibold text-slate-800">{pesos(total(p))}</span>}
                 <div className="flex w-full gap-2 sm:w-auto">
                   <Link href={`/presupuestos/${p.id}/ver`} className="btn-secondary flex-1 whitespace-nowrap px-3 py-2">👁 Ver</Link>
                   {puedeEditar(p) && <Link href={`/presupuestos/${p.id}`} className="btn-primary flex-1 whitespace-nowrap px-3 py-2">✏️ Editar</Link>}

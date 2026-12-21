@@ -66,12 +66,35 @@ export async function cargarConsumos(supabase: SupabaseClient, tareas?: string[]
   }));
 }
 
+/** Fila de pres_items tal como viene de la base. */
+export type FilaItem = Omit<Item, "key" | "ubicacion"> & { id: string; ubicacion: string | null };
+
+export const itemDeFila = (f: FilaItem): Item => ({
+  key: f.id,
+  tarea_id: f.tarea_id,
+  tarea_nueva_id: f.tarea_nueva_id,
+  rubro_id: f.rubro_id,
+  rubro_codigo: f.rubro_codigo,
+  rubro_nombre: f.rubro_nombre,
+  rubro_orden: f.rubro_orden,
+  nombre: f.nombre,
+  unidad: f.unidad,
+  precio_material: Number(f.precio_material),
+  precio_mano_obra: Number(f.precio_mano_obra),
+  ubicacion: f.ubicacion ?? "",
+  cantidad: f.cantidad == null ? null : Number(f.cantidad),
+  orden: f.orden,
+});
+
 export interface PresupuestoDB {
   id: string;
   autor_id: string | null;
   titulo: string | null;
   obra_id: string | null;
   obra_nombre: string | null;
+  /** Desde la migración 016: informe del que salió y si es solo un listado de materiales. */
+  informe_id?: string | null;
+  tipo?: "presupuesto" | "materiales";
   iva: number;
   notas: string | null;
   created_at: string;
@@ -86,21 +109,6 @@ export async function cargarPresupuesto(supabase: SupabaseClient, id: string) {
     supabase.from("pres_items").select("*").eq("presupuesto_id", id).order("rubro_orden").order("orden"),
   ]);
   if (!p) return null;
-  const items: Item[] = (filas ?? []).map((f) => ({
-    key: f.id,
-    tarea_id: f.tarea_id,
-    tarea_nueva_id: f.tarea_nueva_id,
-    rubro_id: f.rubro_id,
-    rubro_codigo: f.rubro_codigo,
-    rubro_nombre: f.rubro_nombre,
-    rubro_orden: f.rubro_orden,
-    nombre: f.nombre,
-    unidad: f.unidad,
-    precio_material: Number(f.precio_material),
-    precio_mano_obra: Number(f.precio_mano_obra),
-    ubicacion: f.ubicacion ?? "",
-    cantidad: f.cantidad == null ? null : Number(f.cantidad),
-    orden: f.orden,
-  }));
+  const items = ((filas ?? []) as FilaItem[]).map(itemDeFila);
   return { presupuesto: { ...p, iva: Number(p.iva) }, items };
 }
