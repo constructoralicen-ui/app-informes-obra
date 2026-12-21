@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
+import { requerirBackPresupuestos as requerirAdmin, requerirSesion } from "@/lib/auth";
 import { guardarRubro, guardarTarea } from "./acciones";
 import { ImportarMadre } from "@/components/presupuestos/ImportarMadre";
 import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
+import { todasLasFilas } from "@/lib/presupuestos/datos";
 import { claveTexto } from "@/lib/presupuestos/texto";
 
 interface Rubro { id: string; codigo: string; nombre: string; orden: number; activo: boolean }
@@ -18,22 +19,21 @@ interface Tarea {
 }
 
 export default async function PlanillaMadrePage({ searchParams }: PageProps<"/presupuestos/admin">) {
-  const { supabase } = await requerirAdmin();
+  const { supabase } = await requerirSesion();
   const sp = await searchParams;
   const q = String(sp.q ?? "").trim();
   const verInactivas = sp.inactivas === "1";
 
-  const tareas: Tarea[] = [];
-  for (let desde = 0; ; desde += 1000) {
-    const { data } = await supabase
-      .from("pres_tareas")
-      .select("id, rubro_id, subtitulo, nombre, unidad, precio_material, precio_mano_obra, activa")
-      .order("orden")
-      .range(desde, desde + 999);
-    tareas.push(...((data ?? []) as Tarea[]));
-    if (!data || data.length < 1000) break;
-  }
-  const [{ data: rubros }, { data: importacion }, { count: consumos }] = await Promise.all([
+  const [, tareas, { data: rubros }, { data: importacion }, { count: consumos }] = await Promise.all([
+    requerirAdmin(),
+    todasLasFilas<Tarea>((a, b) =>
+      supabase
+        .from("pres_tareas")
+        .select("id, rubro_id, subtitulo, nombre, unidad, precio_material, precio_mano_obra, activa")
+        .order("orden")
+        .order("id")
+        .range(a, b),
+    ),
     supabase.from("pres_rubros").select("*").order("orden").returns<Rubro[]>(),
     supabase.from("pres_importaciones").select("created_at, archivo").order("id", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("pres_consumos").select("id", { count: "exact", head: true }),

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PRIORIDADES, type Prioridad, type Tarea } from "@/lib/tipos";
+import { miniatura } from "@/lib/fotos";
 import type { OpcionesGuia } from "@/lib/guia";
 
 export type DatosTarea = Pick<
@@ -195,7 +196,7 @@ export function EditarTarea(props: {
                       className={`relative h-20 w-20 overflow-hidden rounded-lg border-2 ${sel ? "border-orange-600" : "border-transparent opacity-50"}`}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={url} alt={`Foto ${n}`} className="h-full w-full object-cover" />
+                      <img src={miniatura(url)} alt={`Foto ${n}`} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                       <span className="absolute left-0.5 top-0.5 rounded bg-black/60 px-1 text-[10px] text-white">{n}</span>
                     </button>
                   );

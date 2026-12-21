@@ -40,10 +40,10 @@ export async function PresupuestosInforme({ supabase, informeId, obra, puedeEdit
   if (!puedeEditar && !lista.length) return null;
 
   const tareas = [...new Set(lista.flatMap((p) => p.items.map((i) => i.tarea_id)).filter((x): x is string => !!x))];
-  const consumos = tareas.length ? await cargarConsumos(supabase, tareas) : [];
-  const pedidos = await Promise.all(
-    lista.map((p) => datosPedido(supabase, { obra, informe_id: informeId, autor: p.profiles?.nombre ?? null })),
-  );
+  const [consumos, pedidos] = await Promise.all([
+    tareas.length ? cargarConsumos(supabase, tareas) : [],
+    Promise.all(lista.map((p) => datosPedido(supabase, { obra, informe_id: informeId, autor: p.profiles?.nombre ?? null }))),
+  ]);
 
   return (
     <section id="presupuestos" className="card no-print scroll-mt-20 space-y-3">

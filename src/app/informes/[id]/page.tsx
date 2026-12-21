@@ -1,6 +1,7 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requerirUsuario } from "@/lib/auth";
+import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
@@ -9,6 +10,8 @@ import { TareasEditor } from "@/components/TareasEditor";
 import { parsearOpciones } from "@/lib/guia";
 import { EliminarInforme } from "@/components/EliminarInforme";
 import { PresupuestosInforme } from "@/components/presupuestos/PresupuestosInforme";
+import { ajustesGuia } from "@/lib/presupuestos/datosPedido";
+import { urlFoto } from "@/lib/fotos";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
 const SEVERIDAD: Record<string, string> = {
@@ -20,12 +23,20 @@ const SEVERIDAD: Record<string, string> = {
 export default async function InformePage({ params, searchParams }: PageProps<"/informes/[id]">) {
   const { id } = await params;
   const { presupuesto } = await searchParams;
-  const { supabase, user, perfil } = await requerirUsuario();
-  const { data: informe } = await supabase
-    .from("informes")
-    .select("*, obras(id, nombre, direccion, clickup_list_id), profiles(nombre, email)")
-    .eq("id", id)
-    .single();
+  const { supabase, user } = await requerirSesion();
+  const [{ perfil }, { data: informe }, { data: archivos }, { data: tareas }, { data: perfiles }, { data: permisos }, guia] = await Promise.all([
+    requerirUsuario(),
+    supabase
+      .from("informes")
+      .select("*, obras(id, nombre, direccion, clickup_list_id), profiles(nombre, email)")
+      .eq("id", id)
+      .single(),
+    supabase.from("archivos").select("*").eq("informe_id", id).order("created_at"),
+    supabase.from("tareas").select("*").eq("informe_id", id).order("created_at").returns<Tarea[]>(),
+    supabase.from("profiles").select("id, nombre, email"),
+    supabase.from("obra_miembros").select("obra_id").eq("user_id", user.id).eq("permiso", "editor"),
+    ajustesGuia(supabase),
+  ]);
   if (!informe) notFound();
 
   const obra = informe.obras as { id: string; nombre: string; direccion: string | null; clickup_list_id: string | null };
@@ -35,26 +46,17 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
   const T = TIPOS[tipo];
   const semanal = tipo === "semanal";
 
-  const [{ data: archivos }, { data: tareas }, { data: perfiles }, { data: puede }, { data: ajustesGuia }] = await Promise.all([
-    supabase.from("archivos").select("*").eq("informe_id", id).order("created_at"),
-    supabase.from("tareas").select("*").eq("informe_id", id).order("created_at").returns<Tarea[]>(),
-    supabase.from("profiles").select("id, nombre, email"),
-    supabase.rpc("puede_editar", { o: obra.id }),
-    supabase.from("ajustes").select("clave, valor").in("clave", ["opciones_guia", "mapa_obras"]),
-  ]);
-  const opcionesGuia = parsearOpciones(ajustesGuia?.find((a) => a.clave === "opciones_guia")?.valor);
+  // Mismo criterio que puede_editar en la base
+  const puede = perfil.rol === "admin" || !!permisos?.some((m) => m.obra_id === obra.id);
+  const opcionesGuia = parsearOpciones(guia?.find((a) => a.clave === "opciones_guia")?.valor);
   let obraClickUp = obra.nombre;
   try {
     obraClickUp =
-      (JSON.parse(ajustesGuia?.find((a) => a.clave === "mapa_obras")?.valor ?? "{}") as Record<string, string>)[obra.nombre] ??
+      (JSON.parse(guia?.find((a) => a.clave === "mapa_obras")?.valor ?? "{}") as Record<string, string>)[obra.nombre] ??
       obra.nombre;
   } catch {}
 
-  const fotosArch = (archivos ?? []).filter((a) => a.tipo === "foto");
-  const { data: firmadas } = fotosArch.length
-    ? await supabase.storage.from("evidencias").createSignedUrls(fotosArch.map((f) => f.storage_path), 3600)
-    : { data: [] };
-  const fotos = (firmadas ?? []).map((f) => f.signedUrl ?? "");
+  const fotos = (archivos ?? []).filter((a) => a.tipo === "foto").map((a) => urlFoto(a.storage_path));
   const audios = (archivos ?? []).filter((a) => a.tipo === "audio");
 
   return (
@@ -83,7 +85,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
       <AccionesInforme
         informeId={id}
         estado={informe.estado}
-        puedeEditar={!!puede}
+        puedeEditar={puede}
         tieneLista={!!obra.clickup_list_id}
         semanal={semanal}
         pendientes={(tareas ?? []).filter((t) => t.incluir && !t.clickup_task_id).length}
@@ -158,7 +160,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
               return (
                 <figure key={i} className="overflow-hidden rounded-xl border border-slate-200">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={url} alt={`Foto ${i + 1}`} className="aspect-video w-full object-cover" />
+                  <img src={url} alt={`Foto ${i + 1}`} loading="lazy" decoding="async" className="aspect-video w-full object-cover" />
                   <figcaption className="p-2 text-sm text-slate-600"><b>Foto {i + 1}.</b> {obs?.descripcion}</figcaption>
                 </figure>
               );
@@ -170,7 +172,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
       <section className="card space-y-3">
         <div>
           <h2 className="text-lg font-semibold">{semanal ? "Trabajos realizados" : "Tareas a ejecutar"}</h2>
-          {!!puede && !!tareas?.length && (
+          {puede && !!tareas?.length && (
             <p className="no-print text-sm text-slate-500">Tocá {semanal ? "un trabajo" : "una tarea"} para editar sus datos.</p>
           )}
         </div>
@@ -182,7 +184,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
           perfiles={(perfiles ?? []).map((p) => ({ id: p.id, nombre: p.nombre ?? p.email, email: p.email ?? "" }))}
           opciones={opcionesGuia}
           obraClickUp={obraClickUp}
-          puedeEditar={!!puede}
+          puedeEditar={puede}
           fotos={fotos}
           titulo={informe.titulo ?? c?.titulo ?? ""}
           enClickUp={!!informe.clickup_task_id}
@@ -191,13 +193,15 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
       </section>
 
       {!semanal && (
-        <PresupuestosInforme
-          supabase={supabase}
-          informeId={id}
-          obra={obra.nombre}
-          puedeEditar={!!puede}
-          abierto={typeof presupuesto === "string" ? presupuesto : undefined}
-        />
+        <Suspense fallback={<section id="presupuestos" className="card no-print scroll-mt-20 text-sm text-slate-500">Cargando presupuestos…</section>}>
+          <PresupuestosInforme
+            supabase={supabase}
+            informeId={id}
+            obra={obra.nombre}
+            puedeEditar={puede}
+            abierto={typeof presupuesto === "string" ? presupuesto : undefined}
+          />
+        </Suspense>
       )}
 
       {c && !semanal && c.proximos_pasos.length > 0 && (

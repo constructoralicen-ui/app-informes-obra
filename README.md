@@ -73,6 +73,13 @@ Solo los administradores entran al back, desde *Ajustes > Back de presupuestos* 
   Es el mismo documento en el informe, en la obra y en Presupuestos. El botón *Pedir materiales* abre el formulario de
   ClickUp precargado; los títulos de sus preguntas están en `src/lib/presupuestos/pedidoMateriales.ts`.
 
+## Velocidad
+
+- Las fotos se muestran achicadas desde `/api/foto` (el navegador las guarda); la original queda intacta en Supabase.
+- Las páginas piden sus datos y el perfil a la vez (`requerirSesion` + `requerirUsuario`), y cada sección tiene su `loading.tsx`.
+- `supabase/migraciones/018_agilizar_permisos.sql`: los mismos permisos, calculados una vez por consulta. En políticas
+  nuevas conviene usar `(select public.es_admin())` y `obra_id in (select public.mis_obras())`.
+
 ## Publicación
 
 Se puede publicar gratis en Vercel conectando este repositorio y cargando las mismas variables de entorno.
