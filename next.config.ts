@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/informes/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
     "/api/obras/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
+    "/api/presupuestos/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
   },
   // El Excel madre de Presupuestos se sube con una Server Action (pesa más que el límite de 1 MB).
   experimental: { serverActions: { bodySizeLimit: "8mb" } },

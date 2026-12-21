@@ -32,6 +32,7 @@ export function MenuMovil({ esAdmin }: { esAdmin: boolean }) {
           <nav className="fixed inset-x-0 top-14 z-30 space-y-1 border-b border-slate-200 bg-panel p-3 shadow-2xl">
             <Link href="/captura" className={`${item} font-semibold text-orange-600`} onClick={cerrar}>📷 Carga rápida</Link>
             <Link href="/" className={item} onClick={cerrar}>🏗️ Obras</Link>
+            <Link href="/presupuestos" className={item} onClick={cerrar}>🧾 Presupuestos</Link>
             <Link href="/seguridad" className={item} onClick={cerrar}>🔒 Ingreso con huella o PIN</Link>
             {esAdmin && <Link href="/admin" className={item} onClick={cerrar}>🛠️ Administración</Link>}
             {esAdmin && <Link href="/presupuestos/admin" className={item} onClick={cerrar}>🧮 Back de presupuestos</Link>}

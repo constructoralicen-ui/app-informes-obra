@@ -42,6 +42,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                 <div className="hidden items-center gap-5 sm:flex">
                   <Link href="/captura" className="font-medium text-orange-600 hover:text-orange-700">📷 Carga rápida</Link>
                   <Link href="/" className={link}>Obras</Link>
+                  <Link href="/presupuestos" className={link}>Presupuestos</Link>
                   <MenuAjustes esAdmin={esAdmin} />
                 </div>
                 <InstalarApp />

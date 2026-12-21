@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requerirAdmin } from "@/lib/auth";
 import { eliminarConsumo, guardarConsumo } from "../acciones";
-import { claveTexto } from "@/lib/presupuestos/excel";
+import { claveTexto } from "@/lib/presupuestos/texto";
 import { numeroCampo, UNIDADES } from "@/lib/presupuestos/formato";
 
 interface TareaFila { id: string; nombre: string; unidad: string; rubro_id: string; pres_consumos: { count: number }[] }

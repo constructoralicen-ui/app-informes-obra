@@ -3,7 +3,7 @@ import { requerirAdmin } from "@/lib/auth";
 import { guardarRubro, guardarTarea } from "./acciones";
 import { ImportarMadre } from "@/components/presupuestos/ImportarMadre";
 import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
-import { claveTexto } from "@/lib/presupuestos/excel";
+import { claveTexto } from "@/lib/presupuestos/texto";
 
 interface Rubro { id: string; codigo: string; nombre: string; orden: number; activo: boolean }
 interface Tarea {
