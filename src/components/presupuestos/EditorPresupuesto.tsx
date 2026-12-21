@@ -16,6 +16,9 @@ import {
 } from "@/lib/presupuestos/calculo";
 import { pesos, UNIDADES } from "@/lib/presupuestos/formato";
 import { claveTexto } from "@/lib/presupuestos/texto";
+import { CampoNumero, CampoUbicacion } from "./Campos";
+import { EditarTarea, type DatosTarea } from "./EditarTarea";
+import { useAnchoPanel } from "./useAnchoPanel";
 
 export interface TareaMadre {
   id: string;
@@ -40,52 +43,20 @@ interface Props {
   rubros: RubroMadre[];
   consumos: ConsumoMaterial[];
   obras: { id: string; nombre: string }[];
-  obrasNuevas: string[];
   puedeEditar: boolean;
 }
+
+const OBRA_A_MANO = "a-mano";
 
 let contador = 0;
 const nuevaClave = () => `n${Date.now()}-${contador++}`;
 
-const leerNumero = (s: string) => {
-  let t = s.replace(/\s/g, "");
-  if (!t) return null;
-  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
-};
-const mostrarNumero = (n: number | null) => (n == null ? "" : n.toLocaleString("es-AR", { useGrouping: false, maximumFractionDigits: 3 }));
 const pct = (n: number) => `${(n * 100).toLocaleString("es-AR", { maximumFractionDigits: 1 })} %`;
 
-/** Campo numérico que acepta coma decimal y avisa el valor al salir o al escribir. */
-function CampoNumero({ valor, onCambio, disabled, className }: { valor: number | null; onCambio: (n: number | null) => void; disabled?: boolean; className?: string }) {
-  const [texto, setTexto] = useState(mostrarNumero(valor));
-  const [anterior, setAnterior] = useState(valor);
-  if (valor !== anterior) {
-    setAnterior(valor);
-    if (leerNumero(texto) !== valor) setTexto(mostrarNumero(valor));
-  }
-  return (
-    <input
-      value={texto}
-      inputMode="decimal"
-      disabled={disabled}
-      onChange={(e) => {
-        setTexto(e.target.value);
-        onCambio(leerNumero(e.target.value));
-      }}
-      className={className ?? "input px-2 py-1.5 text-right"}
-      placeholder="0"
-    />
-  );
-}
-
-export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumos, obras, obrasNuevas, puedeEditar }: Props) {
+export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumos, obras, puedeEditar }: Props) {
   const [titulo, setTitulo] = useState(presupuesto.titulo ?? "");
-  const [obra, setObra] = useState(
-    presupuesto.obra_id ?? (presupuesto.obra_nombre ? `nombre:${presupuesto.obra_nombre}` : ""),
-  );
-  const [obraNueva, setObraNueva] = useState("");
+  // OBRA_A_MANO: presupuestos viejos con una obra que no está en la app (ya no se pueden crear)
+  const [obra, setObra] = useState(presupuesto.obra_id ?? (presupuesto.obra_nombre ? OBRA_A_MANO : ""));
   const [iva, setIva] = useState(Number(presupuesto.iva));
   const [notas, setNotas] = useState(presupuesto.notas ?? "");
   const [items, setItems] = useState<Item[]>(itemsIniciales);
@@ -94,13 +65,14 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
   const [busqueda, setBusqueda] = useState("");
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
   const [guardando, iniciar] = useTransition();
+  const { ancho, contenedor, barra } = useAnchoPanel();
 
   // ---------- Guardado automático ----------
-  const obraId = obra && obra !== "nueva" && !obra.startsWith("nombre:") ? obra : null;
-  const obraNombre = obra === "nueva" ? obraNueva : obra.startsWith("nombre:") ? obra.slice(7) : null;
+  const conservarObraNombre = obra === OBRA_A_MANO;
+  const obraId = conservarObraNombre ? null : obra || null;
   const datos = useMemo(
-    () => ({ titulo, obra_id: obraId, obra_nombre: obraNombre, iva, notas, items }),
-    [titulo, obraId, obraNombre, iva, notas, items],
+    () => ({ titulo, obra_id: obraId, conservarObraNombre, iva, notas, items }),
+    [titulo, obraId, conservarObraNombre, iva, notas, items],
   );
   const foto = useMemo(() => JSON.stringify(datos), [datos]);
   const [guardado, setGuardado] = useState<{ foto: string; hora: string | null; error: string | null }>(() => ({
@@ -189,6 +161,44 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
       (x) => x.key !== it.key && x.nombre.toLowerCase() === it.nombre.toLowerCase() && (x.ubicacion ?? "").trim().toLowerCase() === (it.ubicacion ?? "").trim().toLowerCase(),
     );
 
+  /** Ubicaciones ya escritas en el presupuesto (sin contar la fila que se está editando). */
+  const ubicaciones = (key?: string) => {
+    const vistas = new Map<string, string>();
+    for (const i of items) {
+      const u = (i.ubicacion ?? "").trim();
+      if (u && i.key !== key && !vistas.has(claveTexto(u))) vistas.set(claveTexto(u), u);
+    }
+    return [...vistas.values()].sort((a, b) => a.localeCompare(b, "es"));
+  };
+
+  // ---------- Modificar una tarea ya elegida ----------
+  const [editando, setEditando] = useState<string | null>(null);
+  const enEdicion = items.find((i) => i.key === editando);
+  const modificarTarea = async (it: Item, d: DatosTarea) => {
+    const r = d.rubro_id !== it.rubro_id ? rubros.find((x) => x.id === d.rubro_id) : undefined;
+    const compartida = items.some((x) => x.key !== it.key && x.tarea_nueva_id === it.tarea_nueva_id);
+    const res = await proponerTarea({
+      presupuestoId: presupuesto.id,
+      origen: `Modificación de "${it.nombre}" · Presupuesto: ${titulo || "Sin nombre"}`,
+      rubro_id: d.rubro_id,
+      nombre: d.nombre,
+      unidad: d.unidad,
+      ubicacion: it.ubicacion,
+      precio_material: d.precio_material,
+      precio_mano_obra: d.precio_mano_obra,
+      propuestaId: compartida ? null : it.tarea_nueva_id,
+    });
+    if (!res.ok) return res.mensaje;
+    cambiar(it.key, {
+      ...d,
+      ...(r ? { rubro_codigo: r.codigo, rubro_nombre: r.nombre, rubro_orden: r.orden, orden: 9999 } : {}),
+      tarea_nueva_id: res.id,
+      // Se conserva la tarea de origen para calcular sus materiales; con otra unidad esos consumos no sirven
+      tarea_id: d.unidad === it.unidad ? it.tarea_id : null,
+    });
+    return null;
+  };
+
   // ---------- Tarea nueva ----------
   const [nueva, setNueva] = useState({ abierta: false, rubro_id: "", nombre: "", unidad: "", ubicacion: "", material: null as number | null, manoObra: null as number | null, error: "" });
   const [creando, iniciarCreacion] = useTransition();
@@ -255,21 +265,9 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
           <label className="label">Obra</label>
           <select value={obra} onChange={(e) => setObra(e.target.value)} disabled={!puedeEditar} className="input">
             <option value="">Sin obra</option>
-            <option value="nueva">+ Obra nueva…</option>
-            {obras.length > 0 && (
-              <optgroup label="Obras de la app">
-                {obras.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
-              </optgroup>
-            )}
-            {obrasNuevas.length > 0 && (
-              <optgroup label="Obras nuevas">
-                {obrasNuevas.map((n) => <option key={n} value={`nombre:${n}`}>{n}</option>)}
-              </optgroup>
-            )}
+            {presupuesto.obra_nombre && <option value={OBRA_A_MANO}>{presupuesto.obra_nombre}</option>}
+            {obras.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
           </select>
-          {obra === "nueva" && (
-            <input value={obraNueva} onChange={(e) => setObraNueva(e.target.value)} className="input mt-2" placeholder="Nombre de la obra nueva" autoFocus />
-          )}
         </div>
         <div>
           <label className="label">IVA %</label>
@@ -297,7 +295,11 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[22rem_1fr] 2xl:grid-cols-[26rem_1fr]">
+      <div
+        ref={contenedor}
+        style={ancho ? ({ "--ancho-panel": `${ancho}px` } as React.CSSProperties) : undefined}
+        className={`grid gap-4 lg:gap-0 ${puedeEditar ? "lg:grid-cols-[var(--ancho-panel,22rem)_1.25rem_minmax(0,1fr)] 2xl:grid-cols-[var(--ancho-panel,26rem)_1.25rem_minmax(0,1fr)]" : ""}`}
+      >
         {/* ---------- Selector de tareas ---------- */}
         {puedeEditar && (
           <aside className="space-y-2 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
@@ -305,6 +307,37 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
             <div className="sticky top-14 z-10 bg-fondo pb-2 lg:top-0">
               <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} className="input" placeholder="🔍 Buscar tarea o rubro…" />
             </div>
+            {!nueva.abierta ? (
+              <button type="button" onClick={() => setNueva((n) => ({ ...n, abierta: true }))} className="btn-secondary w-full justify-start px-3 py-2">
+                <span className="text-xs">▶</span> Agregar tarea nueva
+              </button>
+            ) : (
+              <div className="card space-y-2 p-3">
+                <button type="button" onClick={() => setNueva((n) => ({ ...n, abierta: false, error: "" }))} className="flex w-full items-center gap-2 text-left text-sm font-semibold">
+                  <span className="rotate-90 text-xs">▶</span> Agregar tarea nueva
+                </button>
+                <p className="text-xs text-slate-500">Se suma a este presupuesto y le llega al administrador para incorporarla a la planilla madre.</p>
+                <select value={nueva.rubro_id} onChange={(e) => setNueva((n) => ({ ...n, rubro_id: e.target.value }))} className="input">
+                  <option value="">Rubro…</option>
+                  {rubros.map((r) => <option key={r.id} value={r.id}>{r.codigo} - {r.nombre}</option>)}
+                </select>
+                <input value={nueva.nombre} onChange={(e) => setNueva((n) => ({ ...n, nombre: e.target.value }))} className="input" placeholder="Nombre de la tarea" />
+                <div className="grid grid-cols-2 gap-2">
+                  <input value={nueva.unidad} onChange={(e) => setNueva((n) => ({ ...n, unidad: e.target.value }))} list="unidades-ed" className="input" placeholder="Unidad" />
+                  <CampoUbicacion valor={nueva.ubicacion} onCambio={(v) => setNueva((n) => ({ ...n, ubicacion: v }))} sugerencias={() => ubicaciones()} className="input" placeholder="Ubicación" />
+                  <CampoNumero valor={nueva.material} onCambio={(v) => setNueva((n) => ({ ...n, material: v }))} className="input" placeholder="$ materiales" aria-label="$ materiales" />
+                  <CampoNumero valor={nueva.manoObra} onCambio={(v) => setNueva((n) => ({ ...n, manoObra: v }))} className="input" placeholder="$ mano de obra" aria-label="$ mano de obra" />
+                </div>
+                <p className="text-xs text-slate-500">Los precios son por unidad; si no los sabés, dejalos vacíos.</p>
+                {nueva.error && <p className="text-xs text-red-600">{nueva.error}</p>}
+                <div className="flex gap-2">
+                  <button type="button" onClick={crearTarea} disabled={creando} className="btn-primary flex-1">{creando ? "Agregando…" : "Agregar"}</button>
+                  <button type="button" onClick={() => setNueva((n) => ({ ...n, abierta: false, error: "" }))} className="btn-secondary">Cancelar</button>
+                </div>
+                <datalist id="unidades-ed">{UNIDADES.map((u) => <option key={u} value={u} />)}</datalist>
+              </div>
+            )}
+
             <div className="card space-y-0.5 p-2">
               {!rubros.length && <p className="p-2 text-sm text-slate-500">La planilla madre todavía no tiene tareas.</p>}
               {rubrosVisibles.map(({ r, tareas }) => {
@@ -341,40 +374,25 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                 );
               })}
             </div>
-
-            {!nueva.abierta ? (
-              <button type="button" onClick={() => setNueva((n) => ({ ...n, abierta: true }))} className="btn-secondary w-full">
-                + Tarea que no está en la lista
-              </button>
-            ) : (
-              <div className="card space-y-2 p-3">
-                <p className="text-sm font-semibold">Tarea nueva</p>
-                <p className="text-xs text-slate-500">Se suma a este presupuesto y le llega al administrador para incorporarla a la planilla madre.</p>
-                <select value={nueva.rubro_id} onChange={(e) => setNueva((n) => ({ ...n, rubro_id: e.target.value }))} className="input">
-                  <option value="">Rubro…</option>
-                  {rubros.map((r) => <option key={r.id} value={r.id}>{r.codigo} - {r.nombre}</option>)}
-                </select>
-                <input value={nueva.nombre} onChange={(e) => setNueva((n) => ({ ...n, nombre: e.target.value }))} className="input" placeholder="Nombre de la tarea" />
-                <div className="grid grid-cols-2 gap-2">
-                  <input value={nueva.unidad} onChange={(e) => setNueva((n) => ({ ...n, unidad: e.target.value }))} list="unidades-ed" className="input" placeholder="Unidad" />
-                  <input value={nueva.ubicacion} onChange={(e) => setNueva((n) => ({ ...n, ubicacion: e.target.value }))} className="input" placeholder="Ubicación" />
-                  <CampoNumero valor={nueva.material} onCambio={(v) => setNueva((n) => ({ ...n, material: v }))} className="input" />
-                  <CampoNumero valor={nueva.manoObra} onCambio={(v) => setNueva((n) => ({ ...n, manoObra: v }))} className="input" />
-                </div>
-                <p className="text-xs text-slate-500">Precio unitario: materiales | mano de obra (si los sabés)</p>
-                {nueva.error && <p className="text-xs text-red-600">{nueva.error}</p>}
-                <div className="flex gap-2">
-                  <button type="button" onClick={crearTarea} disabled={creando} className="btn-primary flex-1">{creando ? "Agregando…" : "Agregar"}</button>
-                  <button type="button" onClick={() => setNueva((n) => ({ ...n, abierta: false, error: "" }))} className="btn-secondary">Cancelar</button>
-                </div>
-                <datalist id="unidades-ed">{UNIDADES.map((u) => <option key={u} value={u} />)}</datalist>
-              </div>
-            )}
           </aside>
+        )}
+        {puedeEditar && (
+          <div
+            {...barra}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Ancho del listado de tareas"
+            tabIndex={0}
+            title="Arrastrá para achicar o agrandar el listado (doble clic: ancho original)"
+            className="group/barra sticky top-20 hidden h-[calc(100vh-6rem)] cursor-col-resize touch-none select-none items-center justify-center outline-none lg:flex"
+          >
+            <span className="h-full w-0.5 rounded bg-slate-200 group-hover/barra:bg-celeste group-focus-visible/barra:bg-celeste group-active/barra:bg-celeste" />
+            <span className="absolute h-10 w-1.5 rounded-full bg-slate-400 group-hover/barra:bg-celeste" />
+          </div>
         )}
 
         {/* ---------- Presupuesto ---------- */}
-        <section className={`min-w-0 space-y-3 ${puedeEditar ? "" : "lg:col-span-2"}`}>
+        <section className="min-w-0 space-y-3">
           <div className="flex gap-1 border-b border-slate-200 text-sm">
             {(["presupuesto", "materiales"] as const).map((p) => (
               <button
@@ -422,17 +440,26 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                         <tr key={it.key} className={repetida(it) ? "bg-amber-50" : ""}>
                           <td className="px-3 py-1.5 text-xs text-slate-500">{it.codigo}</td>
                           <td className="px-2 py-1.5">
-                            <input
-                              value={it.ubicacion ?? ""}
-                              onChange={(e) => cambiar(it.key, { ubicacion: e.target.value })}
+                            <CampoUbicacion
+                              valor={it.ubicacion ?? ""}
+                              onCambio={(ubicacion) => cambiar(it.key, { ubicacion })}
+                              sugerencias={() => ubicaciones(it.key)}
                               disabled={!puedeEditar}
                               className="input w-28 px-2 py-1.5"
                               placeholder="—"
                             />
                           </td>
                           <td className="px-2 py-1.5">
-                            {it.nombre}
-                            {it.tarea_nueva_id && <span className="ml-1 rounded bg-amber-100 px-1 text-[0.65rem] text-amber-700">nueva</span>}
+                            {puedeEditar ? (
+                              <button type="button" onClick={() => setEditando(it.key)} title="Modificar texto y costos" className="group/tarea text-left hover:text-celeste">
+                                {it.nombre} <span className="text-xs text-slate-400 group-hover/tarea:text-celeste">✎</span>
+                              </button>
+                            ) : (
+                              it.nombre
+                            )}
+                            {it.tarea_nueva_id && (
+                              <span className="ml-1 rounded bg-amber-100 px-1 text-[0.65rem] text-amber-700">{it.tarea_id ? "modificada" : "nueva"}</span>
+                            )}
                             {repetida(it) && <p className="text-xs text-amber-700">Repetida en la misma ubicación</p>}
                           </td>
                           <td className="px-2 py-1.5 text-slate-500">{it.unidad}</td>
@@ -526,6 +553,17 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
           )}
         </section>
       </div>
+
+      {enEdicion && (
+        <EditarTarea
+          key={enEdicion.key}
+          item={enEdicion}
+          rubros={rubros}
+          enOtrasUbicaciones={items.some((x) => x.key !== enEdicion.key && x.tarea_id === enEdicion.tarea_id && x.nombre === enEdicion.nombre)}
+          onGuardar={(d) => modificarTarea(enEdicion, d)}
+          onCerrar={() => setEditando(null)}
+        />
+      )}
     </div>
   );
 }

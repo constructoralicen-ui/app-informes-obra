@@ -2,14 +2,14 @@
 
 /*
  * Tema oscuro con la identidad de Licen (licen.ar):
- * azul #2b4164, coral #ef4d36, celeste #1ab6ce, tipografía Kargen (logo y títulos) y Roboto (texto).
+ * azul #2b4164, coral #ef4d36, celeste #1ab6ce, tipografía Arial Narrow en toda la app.
+ * Donde no está instalada (celulares) se usa Liberation Sans Narrow, que tiene las mismas medidas.
  * Las escalas de colores se redefinen para que todas las pantallas queden oscuras sin tocar cada clase:
  * "slate" pasa a ser la escala de grises invertida (50 = fondo oscuro, 900 = texto claro),
  * "orange" es el coral de la marca y "teal" el celeste.
  */
 @theme {
-  --font-sans: var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
-  --font-marca: var(--font-kargen), var(--font-roboto), sans-serif;
+  --font-sans: "Arial Narrow", var(--font-narrow), Arial, sans-serif;
 
   --color-navy: #2b4164;
   --color-navy-oscuro: #1c2a42;
@@ -82,7 +82,6 @@ body {
 }
 
 h1, h2 {
-  font-family: var(--font-marca);
   letter-spacing: 0.01em;
 }
 

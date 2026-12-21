@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requerirAdmin } from "@/lib/auth";
+import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { eliminarMaterial, guardarMaterial } from "../acciones";
 import { ImportarPreciario } from "@/components/presupuestos/ImportarPreciario";
 import { BotonConfirmar } from "@/components/presupuestos/BotonConfirmar";

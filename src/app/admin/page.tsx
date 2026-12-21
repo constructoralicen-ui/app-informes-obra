@@ -118,7 +118,7 @@ export default async function AdminPage() {
 
         <div className="card divide-y">
           {usuarios?.map((u) => (
-            <form key={u.id} action={actualizarUsuario} className="grid items-end gap-2 py-3 sm:grid-cols-5">
+            <form key={u.id} action={actualizarUsuario} className="grid items-end gap-2 py-3 sm:grid-cols-6">
               <input type="hidden" name="id" value={u.id} />
               <div><label className="label">Nombre</label><input name="nombre" defaultValue={u.nombre ?? ""} className="input" /></div>
               <div className="truncate pb-2 text-sm text-slate-500">{u.email}</div>
@@ -128,6 +128,18 @@ export default async function AdminPage() {
                   <option value="usuario">Usuario</option>
                   <option value="admin">Administrador</option>
                 </select>
+              </div>
+              <div>
+                {/* El administrador siempre entra; la columna existe desde la migración 013 */}
+                {u.rol !== "admin" && u.pres_admin !== undefined && (
+                  <>
+                    <label className="label">Back presupuestos</label>
+                    <select name="pres_admin" defaultValue={String(u.pres_admin)} className="input">
+                      <option value="false">Sin acceso</option>
+                      <option value="true">Con acceso</option>
+                    </select>
+                  </>
+                )}
               </div>
               <div><label className="label">ID usuario ClickUp</label><input name="clickup_user_id" defaultValue={u.clickup_user_id ?? ""} className="input" /></div>
               <button className="btn-secondary">Guardar</button>

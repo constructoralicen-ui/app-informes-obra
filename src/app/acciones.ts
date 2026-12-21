@@ -153,6 +153,7 @@ export async function actualizarUsuario(formData: FormData) {
       nombre: String(formData.get("nombre") ?? "").trim() || null,
       rol: formData.get("rol") === "admin" ? "admin" : "usuario",
       clickup_user_id: String(formData.get("clickup_user_id") ?? "").trim() || null,
+      ...(formData.has("pres_admin") ? { pres_admin: formData.get("pres_admin") === "true" } : {}),
     })
     .eq("id", id);
   if (error) throw new Error(error.message);

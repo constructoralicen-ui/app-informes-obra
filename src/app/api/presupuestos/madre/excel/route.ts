@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { createClient } from "@/lib/supabase/server";
+import { puedeBackPresupuestos, sesionActual } from "@/lib/auth";
 import { aplicarFuente } from "@/lib/presupuestos/exportar";
 
 /**
@@ -7,9 +7,8 @@ import { aplicarFuente } from "@/lib/presupuestos/exportar";
  * (hojas LISTA MADRE y MATERIALES POR TAREAS), así se puede editar y volver a subir.
  */
 export async function GET() {
-  const supabase = await createClient();
-  const { data: esAdmin } = await supabase.rpc("es_admin");
-  if (!esAdmin) return Response.json({ error: "Solo administradores" }, { status: 403 });
+  const { supabase, perfil } = await sesionActual();
+  if (!puedeBackPresupuestos(perfil)) return Response.json({ error: "No tenés permiso para el back de presupuestos" }, { status: 403 });
 
   const todas = async <T,>(tabla: string, columnas: string, orden: string) => {
     const out: T[] = [];

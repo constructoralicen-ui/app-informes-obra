@@ -1,4 +1,4 @@
-import { requerirAdmin } from "@/lib/auth";
+import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { PestanasAdmin } from "@/components/presupuestos/PestanasAdmin";
 
 /** Back de Presupuestos: separado de la Administración de informes, solo para administradores. */
