@@ -73,8 +73,8 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   };
 
   const fila = (i: Fila, sangria: string) => (
-    <div key={i.id} className={`card flex items-center gap-2 py-3 hover:border-orange-300 ${sangria}`}>
-      <Link href={`/informes/${i.id}`} className="flex min-w-0 flex-1 items-center gap-4">
+    <div key={i.id} className={`card relative flex items-center gap-2 py-3 hover:border-orange-300 ${sangria}`}>
+      <Link href={`/informes/${i.id}`} className="flex min-w-0 flex-1 items-center gap-4 after:absolute after:inset-0 after:rounded-2xl">
         <div className="flex-1">
           <p className="font-semibold">{i.titulo ?? "Informe sin procesar"}</p>
           <p className="text-xs text-slate-500">
@@ -86,10 +86,12 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
         </div>
         <EstadoBadge estado={i.estado} />
       </Link>
-      {i.estado === "listo" && <CompartirPdf informeId={i.id} compacto />}
-      {(perfil.rol === "admin" || i.autor_id === user.id) && (
-        <EliminarInforme id={i.id} obraId={id} chico enClickUp={!!i.clickup_task_id} />
-      )}
+      <span className="relative z-10 flex shrink-0 items-center gap-2">
+        {i.estado === "listo" && <CompartirPdf informeId={i.id} compacto />}
+        {(perfil.rol === "admin" || i.autor_id === user.id) && (
+          <EliminarInforme id={i.id} obraId={id} chico enClickUp={!!i.clickup_task_id} />
+        )}
+      </span>
     </div>
   );
 
