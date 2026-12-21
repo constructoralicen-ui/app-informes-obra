@@ -21,10 +21,10 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "
  * Parte semanal: todas las fotos y audios forman un solo parte.
  * Lo que no se envió queda guardado en el celular.
  */
-export function CapturaRapida({ obras }: { obras: { id: string; nombre: string }[] }) {
+export function CapturaRapida({ obras, tipoInicial }: { obras: { id: string; nombre: string }[]; tipoInicial: TipoInforme }) {
   const router = useRouter();
   const [obraId, setObraId] = useState("");
-  const [tipo, setTipo] = useState<TipoInforme>("visita");
+  const [tipo, setTipo] = useState<TipoInforme>(tipoInicial);
   const [pares, setPares] = useState<Par[]>([]);
   const [notas, setNotas] = useState("");
   const [estado, setEstado] = useState<string | null>(null);
