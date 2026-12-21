@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Roboto } from "next/font/google";
 import localFont from "next/font/local";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -9,14 +10,8 @@ import { MenuMovil } from "@/components/MenuMovil";
 import { MenuAjustes } from "@/components/MenuAjustes";
 import "./globals.css";
 
-const narrow = localFont({
-  variable: "--font-narrow",
-  src: [
-    { path: "./fonts/LiberationSansNarrow-Regular.woff2", weight: "400" },
-    { path: "./fonts/LiberationSansNarrow-Bold.woff2", weight: "700" },
-  ],
-  display: "swap",
-});
+const roboto = Roboto({ variable: "--font-roboto", subsets: ["latin"], weight: ["300", "400", "500", "700"] });
+const kargen = localFont({ variable: "--font-kargen", src: "./fonts/Kargen-Bold.woff2", weight: "700", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Licen",
@@ -59,7 +54,7 @@ async function Encabezado() {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" className={`${narrow.variable} h-full antialiased`}>
+    <html lang="es" className={`${roboto.variable} ${kargen.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col overflow-x-clip font-sans">
         <RegistrarSW />
         {/* La página no espera al encabezado: se muestra enseguida y el menú aparece cuando llega el perfil */}
