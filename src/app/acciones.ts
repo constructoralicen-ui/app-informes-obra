@@ -28,7 +28,7 @@ export async function guardarObra(formData: FormData) {
     : await supabase.from("obras").insert(datos);
   if (error) throw new Error(error.message);
   revalidatePath("/admin");
-  revalidatePath("/");
+  revalidatePath("/obras");
 }
 
 export async function guardarIndicacionesGenerales(formData: FormData) {
@@ -297,7 +297,7 @@ export async function borrarInforme(id: string, obraId: string): Promise<{ ok: b
   if (!borrados?.length) return { ok: false, mensaje: "Solo el administrador o quien cargó el informe lo puede eliminar." };
   if (archivos?.length) await createAdminClient().storage.from("evidencias").remove(archivos.map((a) => a.storage_path));
   revalidatePath(`/obras/${obraId}`);
-  revalidatePath("/");
+  revalidatePath("/obras");
   return { ok: true, mensaje: "Eliminado" };
 }
 

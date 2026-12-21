@@ -114,7 +114,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link href="/" className="text-sm text-slate-500 hover:underline">← Obras</Link>
+          <Link href={enPresupuestos ? "/obras" : `/obras?tipo=${ver}`} className="text-sm text-slate-500 hover:underline">← Obras</Link>
           <h1 className="text-2xl font-bold">{obra.nombre}</h1>
           {obra.direccion && <p className="text-slate-500">{obra.direccion}</p>}
         </div>
