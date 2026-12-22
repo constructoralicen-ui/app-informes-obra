@@ -3,7 +3,13 @@
 import { useState } from "react";
 
 /** Descarga el PDF y, en el celular, permite compartirlo (WhatsApp, mail, etc.). */
-export function CompartirPdf({ informeId, url, compacto = false }: { informeId?: string; url?: string; compacto?: boolean }) {
+export function CompartirPdf({ informeId, url, compacto = false, vertical = false }: {
+  informeId?: string;
+  url?: string;
+  compacto?: boolean;
+  /** Compacto: en el celular, un botón debajo del otro. */
+  vertical?: boolean;
+}) {
   const [ocupado, setOcupado] = useState<"compartir" | "descargar" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,7 +72,7 @@ export function CompartirPdf({ informeId, url, compacto = false }: { informeId?:
 
   if (compacto) {
     return (
-      <span className="flex shrink-0 items-center gap-1">
+      <span className={`flex shrink-0 items-center gap-1 ${vertical ? "max-sm:flex-col" : ""}`}>
         <button
           className="rounded-lg border border-slate-300 bg-panel px-2 py-1 text-sm hover:border-slate-400 disabled:opacity-50"
           title="Compartir PDF"
