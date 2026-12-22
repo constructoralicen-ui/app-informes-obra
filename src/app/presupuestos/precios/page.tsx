@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requerirSesion, requerirUsuario } from "@/lib/auth";
+import { requerirSector, requerirSesion } from "@/lib/auth";
 import { cargarConsumos, cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
 import { pesos } from "@/lib/presupuestos/formato";
 import { claveTexto } from "@/lib/presupuestos/texto";
@@ -23,7 +23,7 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
     return `/presupuestos/precios${p && `?${p}`}`;
   };
   const [, rubros, consumos, preciario] = await Promise.all([
-    requerirUsuario(),
+    requerirSector("precios"),
     cargarMadre(supabase),
     conMateriales ? cargarConsumos(supabase) : [],
     !conMateriales ? [] : todasLasFilas<{ id: string; nombre: string; unidad: string; precio: number | null; proveedor: string | null }>((a, b) =>

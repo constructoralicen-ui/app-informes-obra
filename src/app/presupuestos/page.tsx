@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requerirSesion, requerirUsuario } from "@/lib/auth";
+import { requerirSector, requerirSesion } from "@/lib/auth";
+import { puedeEditar, puedeVer } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { crearPresupuesto } from "./acciones";
 import { nombrePresupuesto, obraDe } from "@/lib/presupuestos/calculo";
@@ -26,7 +27,7 @@ const fecha = (f: string) =>
 export default async function PresupuestosPage() {
   const { supabase, user } = await requerirSesion();
   const [{ perfil }, { data: presupuestos }, { data: obras }, { data: permisos }, celular] = await Promise.all([
-    requerirUsuario(),
+    requerirSector("presupuestos"),
     supabase
       .from("pres_presupuestos")
       .select("*, obras(nombre), profiles(nombre, email), pres_items(cantidad, precio_material, precio_mano_obra)")
@@ -41,8 +42,9 @@ export default async function PresupuestosPage() {
     p.pres_items.reduce((a, i) => a + Number(i.cantidad ?? 0) * (Number(i.precio_material) + Number(i.precio_mano_obra)), 0) * (1 + Number(p.iva));
   // Mismo criterio que pres_puede_editar en la base
   const obrasEditables = new Set(permisos?.map((m) => m.obra_id as string));
-  const puedeEditar = (p: Fila) =>
-    !celular && (perfil.rol === "admin" || p.autor_id === user.id || (!!p.obra_id && obrasEditables.has(p.obra_id)));
+  const arma = !celular && puedeEditar(perfil, "presupuestos");
+  const editable = (p: Fila) =>
+    arma && (perfil.rol === "admin" || p.autor_id === user.id || (!!p.obra_id && obrasEditables.has(p.obra_id)));
 
   // Obra -> presupuestos. Primero la obra con cambios más recientes; los que no tienen obra, al final.
   const porObra = new Map<string, Fila[]>();
@@ -59,10 +61,10 @@ export default async function PresupuestosPage() {
           <p className="text-xs font-semibold uppercase tracking-widest text-celeste">Presupuestos</p>
           <h1 className="text-2xl font-bold">Presupuestos de obra</h1>
         </div>
-        <Link href="/presupuestos/precios" className="btn-secondary">🔎 Consultar precios</Link>
+        {puedeVer(perfil, "precios") && <Link href="/presupuestos/precios" className="btn-secondary">🔎 Consultar precios</Link>}
       </div>
 
-      {!celular && (
+      {arma && (
         <form action={crearPresupuesto} className="card grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <h2 className="text-lg font-semibold sm:col-span-3">Nuevo presupuesto</h2>
           <div>
@@ -104,7 +106,7 @@ export default async function PresupuestosPage() {
                 {p.tipo !== "materiales" && <span className="font-semibold text-slate-800">{pesos(total(p))}</span>}
                 <div className="flex w-full gap-2 sm:w-auto">
                   <Link href={`/presupuestos/${p.id}/ver`} className="btn-secondary flex-1 whitespace-nowrap px-3 py-2">👁 Ver</Link>
-                  {puedeEditar(p) && <Link href={`/presupuestos/${p.id}`} className="btn-primary flex-1 whitespace-nowrap px-3 py-2">✏️ Editar</Link>}
+                  {editable(p) && <Link href={`/presupuestos/${p.id}`} className="btn-primary flex-1 whitespace-nowrap px-3 py-2">✏️ Editar</Link>}
                 </div>
               </div>
             ))}

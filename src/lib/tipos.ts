@@ -1,4 +1,6 @@
 export type Rol = "admin" | "usuario";
+/** Qué puede hacer un usuario en un sector de la app. */
+export type Nivel = "ninguno" | "lectura" | "edicion";
 export type Prioridad = "urgente" | "alta" | "normal" | "baja";
 
 export interface Perfil {
@@ -7,8 +9,13 @@ export interface Perfil {
   nombre: string | null;
   rol: Rol;
   clickup_user_id: string | null;
-  /** Puede usar el back de presupuestos sin ser administrador (migración 013). */
+  /** Hasta la migración 020 habilitaba el back de presupuestos; ahora es acceso_precios = "edicion". */
   pres_admin?: boolean;
+  /** Accesos por sector (migración 020). Se leen con accesoA, en src/lib/permisos.ts. */
+  acceso_informes?: Nivel;
+  acceso_partes?: Nivel;
+  acceso_presupuestos?: Nivel;
+  acceso_precios?: Nivel;
 }
 
 export interface Obra {

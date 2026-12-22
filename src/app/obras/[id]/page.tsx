@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { EliminarInforme } from "@/components/EliminarInforme";
 import { CompartirPdf } from "@/components/CompartirPdf";
 import { PresupuestosObra, type PresupuestoDeObra } from "@/components/presupuestos/PresupuestosObra";
+import { puedeEditar, puedeVer, puedeVerObras, sectorDe } from "@/lib/permisos";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
 const ZONA = "America/Argentina/Buenos_Aires";
@@ -16,11 +17,9 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   const { id } = await params;
   const pestana = (await searchParams).ver;
   const enPresupuestos = pestana === "presupuestos";
-  const ver = tipoDe(pestana);
-  const T = TIPOS[ver];
   const { supabase, user } = await requerirSesion();
   const presupuestosDeObra = supabase.from("pres_presupuestos");
-  const [{ perfil }, { data: obra }, { data: informes }, { data: presupuestos, count: nPresupuestos }] = await Promise.all([
+  const [{ perfil }, { data: obra }, { data: informes }, { data: presupuestos, count: nPresupuestos }, { data: permiso }] = await Promise.all([
     requerirUsuario(),
     supabase.from("obras").select("*").eq("id", id).single(),
     supabase
@@ -36,8 +35,17 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           .order("updated_at", { ascending: false })
           .returns<PresupuestoDeObra[]>()
       : presupuestosDeObra.select("id", { count: "exact", head: true }).eq("obra_id", id).returns<PresupuestoDeObra[]>(),
+    supabase.from("obra_miembros").select("permiso").eq("obra_id", id).eq("user_id", user.id).maybeSingle(),
   ]);
   if (!obra) notFound();
+  const vePresupuestos = puedeVer(perfil, "presupuestos");
+  if (enPresupuestos ? !vePresupuestos : !puedeVerObras(perfil)) redirect("/");
+  const tipos = (["visita", "semanal"] as const).filter((tp) => puedeVer(perfil, sectorDe(tp)));
+  // Sin acceso a los informes de visita, la obra abre en los partes
+  const ver = tipos.find((tp) => tp === tipoDe(pestana)) ?? tipos[0] ?? "visita";
+  const T = TIPOS[ver];
+  const editaObra = perfil.rol === "admin" || permiso?.permiso === "editor";
+  const carga = tipos.filter((tp) => editaObra && puedeEditar(perfil, sectorDe(tp)));
 
   const cuenta = (tp: string) => (informes ?? []).filter((i) => (i.tipo ?? "visita") === tp).length;
   const filas = (informes ?? []).filter((i) => (i.tipo ?? "visita") === ver).map((i) => {
@@ -102,7 +110,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
       <span className="pointer-events-none relative z-10 flex shrink-0 items-center gap-1 *:pointer-events-auto max-sm:flex-col sm:gap-2">
         <span className="pointer-events-none! flex"><EstadoBadge estado={i.estado} /></span>
         {i.estado === "listo" && <CompartirPdf informeId={i.id} compacto vertical />}
-        {(perfil.rol === "admin" || i.autor_id === user.id) && (
+        {(perfil.rol === "admin" || (i.autor_id === user.id && puedeEditar(perfil, sectorDe(ver)))) && (
           <EliminarInforme id={i.id} obraId={id} chico enClickUp={!!i.clickup_task_id} />
         )}
       </span>
@@ -120,13 +128,14 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           {obra.direccion && <p className="text-slate-500">{obra.direccion}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href={`/obras/${id}/nuevo`} className={`btn ${TIPOS.visita.boton}`}>+ Informe de visita</Link>
-          <Link href={`/obras/${id}/nuevo?tipo=semanal`} className={`btn ${TIPOS.semanal.boton}`}>+ Parte semanal</Link>
+          {carga.map((tp) => (
+            <Link key={tp} href={`/obras/${id}/nuevo${tp === "semanal" ? "?tipo=semanal" : ""}`} className={`btn ${TIPOS[tp].boton}`}>+ {TIPOS[tp].nombre}</Link>
+          ))}
         </div>
       </div>
 
       <div className="flex gap-2 border-b border-slate-200">
-        {(["visita", "semanal"] as const).map((tp) => (
+        {tipos.map((tp) => (
           <Link
             key={tp}
             href={tp === "visita" ? `/obras/${id}` : `/obras/${id}?ver=semanal`}
@@ -137,12 +146,12 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
             {TIPOS[tp].plural} ({cuenta(tp)})
           </Link>
         ))}
-        <Link
+        {vePresupuestos && <Link
           href={`/obras/${id}?ver=presupuestos`}
           className={`-mb-px rounded-t-lg border-b-4 px-4 py-2 text-sm font-semibold ${enPresupuestos ? "border-celeste text-celeste" : "border-transparent text-slate-500"}`}
         >
           Presupuestos ({nPresupuestos ?? 0})
-        </Link>
+        </Link>}
       </div>
 
       {enPresupuestos && <PresupuestosObra lista={presupuestos ?? []} />}

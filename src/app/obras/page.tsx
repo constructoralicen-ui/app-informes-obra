@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import { CLIENTES, clienteDe } from "@/lib/clientes";
+import { puedeVer, puedeVerObras, sectorDe } from "@/lib/permisos";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
 /** Lista de obras. Con ?tipo=visita o ?tipo=semanal (desde el inicio) muestra solo lo de ese tipo. */
@@ -15,6 +17,7 @@ export default async function ObrasPage({ searchParams }: PageProps<"/obras">) {
     .order("nombre");
   if (tipo) consulta = consulta.eq("informes.tipo", tipo);
   const [{ perfil }, { data: obras }] = await Promise.all([requerirUsuario(), consulta]);
+  if (!(tipo ? puedeVer(perfil, sectorDe(tipo)) : puedeVerObras(perfil))) redirect("/");
 
   return (
     <div className="space-y-6">

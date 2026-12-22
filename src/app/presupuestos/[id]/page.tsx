@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requerirSesion, requerirUsuario } from "@/lib/auth";
+import { requerirSector, requerirSesion } from "@/lib/auth";
+import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { cargarConsumos, cargarMadre, cargarPresupuesto } from "@/lib/presupuestos/datos";
 import { obraDe } from "@/lib/presupuestos/calculo";
@@ -14,7 +15,7 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
   if (await esCelular()) redirect(`/presupuestos/${id}/ver`); // los presupuestos se arman solo en la web
   const { supabase, user } = await requerirSesion();
   const [{ perfil }, datos, rubros, consumos, { data: obras }, { data: puede }] = await Promise.all([
-    requerirUsuario(),
+    requerirSector("presupuestos"),
     cargarPresupuesto(supabase, id),
     cargarMadre(supabase),
     cargarConsumos(supabase),
@@ -25,7 +26,8 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
   if (!datos) notFound();
   const { presupuesto: p, items } = datos;
   const pedido = await datosPedido(supabase, { obra: obraDe(p), informe_id: p.informe_id, autor: p.profiles?.nombre ?? null });
-  const puedeBorrar = p.autor_id === user.id || perfil.rol === "admin";
+  const arma = puedeEditar(perfil, "presupuestos");
+  const puedeBorrar = arma && (p.autor_id === user.id || perfil.rol === "admin");
 
   return (
     <div className="space-y-4">
@@ -36,10 +38,12 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
         {p.informe_id && <Link href={`/informes/${p.informe_id}?presupuesto=${id}#presupuestos`} className="text-celeste hover:underline">Ver el informe</Link>}
         <div className="ml-auto flex gap-2">
           <Link href={`/presupuestos/${id}/ver`} className="btn-secondary px-3 py-1.5 text-xs">👁 Ver</Link>
-          <form action={duplicarPresupuesto}>
-            <input type="hidden" name="id" value={id} />
-            <button className="btn-secondary px-3 py-1.5 text-xs">Duplicar</button>
-          </form>
+          {arma && (
+            <form action={duplicarPresupuesto}>
+              <input type="hidden" name="id" value={id} />
+              <button className="btn-secondary px-3 py-1.5 text-xs">Duplicar</button>
+            </form>
+          )}
           {puedeBorrar && (
             <form action={eliminarPresupuesto}>
               <input type="hidden" name="id" value={id} />
@@ -54,7 +58,7 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
         rubros={rubros}
         consumos={consumos}
         obras={obras ?? []}
-        puedeEditar={!!puede}
+        puedeEditar={!!puede && arma}
         esAdmin={perfil.rol === "admin"}
         pedido={pedido}
       />

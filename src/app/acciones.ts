@@ -1,34 +1,61 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requerirAdmin, requerirUsuario } from "@/lib/auth";
+import { puedeEditarInforme, requerirAdmin, requerirUsuario } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
-import type { Prioridad } from "@/lib/tipos";
+import { SECTORES, type Sector } from "@/lib/permisos";
+import type { Nivel, Prioridad, Rol } from "@/lib/tipos";
 import { leerGuia } from "@/lib/guia";
 import { headers } from "next/headers";
-import { registrarWebhooks, type WebhookGuardado } from "@/lib/clickup";
+import { idDeLista, nombreLista, registrarWebhooks, type WebhookGuardado } from "@/lib/clickup";
 import { sincronizarHaciaClickUp } from "@/lib/sincronizar";
 
 // ---------- Obras (admin) ----------
-export async function guardarObra(formData: FormData) {
+export type Resultado = { ok: boolean; mensaje: string };
+
+/** Crea o modifica una obra. Si se carga una lista de ClickUp nueva, comprueba que exista antes de vincularla. */
+export async function guardarObra(formData: FormData): Promise<Resultado> {
   const { supabase } = await requerirAdmin();
   const id = formData.get("id") as string | null;
+  const nombre = String(formData.get("nombre") ?? "").trim();
+  if (!nombre) return { ok: false, mensaje: "La obra necesita un nombre." };
+  const pegado = String(formData.get("clickup_list_id") ?? "").trim();
+  const lista = pegado ? idDeLista(pegado) : null;
+  if (pegado && !lista)
+    return { ok: false, mensaje: "No se guardó: el ID de la lista de ClickUp es solo números (también podés pegar el enlace de la lista)." };
+
+  const { data: antes } = id ? await supabase.from("obras").select("clickup_list_id").eq("id", id).maybeSingle() : { data: null };
+  const hecho = id ? "Cambios guardados." : `Obra ${nombre} creada.`;
+  let resultado: Resultado = { ok: true, mensaje: hecho };
+  if (lista && lista !== antes?.clickup_list_id) {
+    try {
+      const enClickUp = await nombreLista(lista);
+      if (enClickUp === null)
+        return { ok: false, mensaje: `No se guardó: ClickUp no encuentra la lista ${lista}, o la app no tiene acceso a ella. Revisá el número.` };
+      resultado = { ok: true, mensaje: `${id ? "" : `${hecho} `}Obra vinculada con ClickUp: lista "${enClickUp}".` };
+    } catch {
+      resultado = { ok: true, mensaje: `${hecho} ClickUp no respondió, así que no se pudo comprobar la lista ${lista}.` };
+    }
+  } else if (!lista && antes?.clickup_list_id) {
+    resultado = { ok: true, mensaje: "Cambios guardados. La obra ya no está vinculada con ClickUp." };
+  }
+
   const datos = {
-    nombre: String(formData.get("nombre") ?? "").trim(),
+    nombre,
     direccion: String(formData.get("direccion") ?? "").trim() || null,
-    clickup_list_id: String(formData.get("clickup_list_id") ?? "").trim() || null,
+    clickup_list_id: lista,
     ...(formData.has("indicaciones_ia")
       ? { indicaciones_ia: String(formData.get("indicaciones_ia") ?? "").trim() || null }
       : {}),
     activa: formData.get("activa") !== "false",
   };
-  if (!datos.nombre) throw new Error("La obra necesita un nombre");
   const { error } = id
     ? await supabase.from("obras").update(datos).eq("id", id)
     : await supabase.from("obras").insert(datos);
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, mensaje: `No se pudo guardar: ${error.message}` };
   revalidatePath("/admin");
   revalidatePath("/obras");
+  return resultado;
 }
 
 export async function guardarIndicacionesGenerales(formData: FormData) {
@@ -144,35 +171,49 @@ export async function crearUsuario(formData: FormData) {
   revalidatePath("/admin");
 }
 
-export async function actualizarUsuario(formData: FormData) {
-  const { supabase } = await requerirAdmin();
-  const id = String(formData.get("id"));
+export interface DatosUsuario {
+  nombre: string;
+  rol: Rol;
+  clickup_user_id: string;
+  /** null si falta la migración 020: los sectores no se tocan. */
+  sectores: Record<Sector, Nivel> | null;
+  /** Solo las obras que cambiaron. */
+  obras: { obra_id: string; nivel: Nivel }[];
+}
+
+/** Guarda los datos de un usuario, los sectores que usa y las obras a las que entra. */
+export async function guardarUsuario(id: string, d: DatosUsuario): Promise<Resultado> {
+  const { supabase, user } = await requerirAdmin();
+  if (id === user.id && d.rol !== "admin") return { ok: false, mensaje: "No te podés sacar a vos mismo el rol de administrador." };
+  const niveles: Nivel[] = ["ninguno", "lectura", "edicion"];
+  if (![...Object.values(d.sectores ?? {}), ...d.obras.map((o) => o.nivel)].every((n) => niveles.includes(n)))
+    return { ok: false, mensaje: "Hay un permiso que no es válido." };
+
   const { error } = await supabase
     .from("profiles")
     .update({
-      nombre: String(formData.get("nombre") ?? "").trim() || null,
-      rol: formData.get("rol") === "admin" ? "admin" : "usuario",
-      clickup_user_id: String(formData.get("clickup_user_id") ?? "").trim() || null,
-      ...(formData.has("pres_admin") ? { pres_admin: formData.get("pres_admin") === "true" } : {}),
+      nombre: d.nombre.trim() || null,
+      rol: d.rol === "admin" ? "admin" : "usuario",
+      clickup_user_id: d.clickup_user_id.trim() || null,
+      ...(d.sectores && Object.fromEntries(SECTORES.map((s) => [`acceso_${s.clave}`, d.sectores![s.clave]]))),
     })
     .eq("id", id);
-  if (error) throw new Error(error.message);
-  revalidatePath("/admin");
-}
+  if (error) return { ok: false, mensaje: `No se pudo guardar: ${error.message}` };
 
-export async function asignarMiembro(formData: FormData) {
-  const { supabase } = await requerirAdmin();
-  const obra_id = String(formData.get("obra_id"));
-  const user_id = String(formData.get("user_id"));
-  const permiso = String(formData.get("permiso"));
-  if (permiso === "ninguno") {
-    await supabase.from("obra_miembros").delete().eq("obra_id", obra_id).eq("user_id", user_id);
-  } else {
-    await supabase
-      .from("obra_miembros")
-      .upsert({ obra_id, user_id, permiso: permiso === "lector" ? "lector" : "editor" });
-  }
+  const quitar = d.obras.filter((o) => o.nivel === "ninguno").map((o) => o.obra_id);
+  const dar = d.obras.filter((o) => o.nivel !== "ninguno");
+  const [r1, r2] = await Promise.all([
+    quitar.length ? supabase.from("obra_miembros").delete().eq("user_id", id).in("obra_id", quitar) : { error: null },
+    dar.length
+      ? supabase
+          .from("obra_miembros")
+          .upsert(dar.map((o) => ({ obra_id: o.obra_id, user_id: id, permiso: o.nivel === "edicion" ? "editor" : "lector" })))
+      : { error: null },
+  ]);
+  const falla = r1.error ?? r2.error;
+  if (falla) return { ok: false, mensaje: `No se pudieron guardar todas las obras: ${falla.message}` };
   revalidatePath("/admin");
+  return { ok: true, mensaje: "Permisos guardados." };
 }
 
 // ---------- Tareas ----------
@@ -212,10 +253,9 @@ export async function guardarCambios(
 ) {
   const { supabase } = await requerirUsuario();
   // Con el cliente del usuario: RLS confirma que puede ver el informe, y verificamos que pueda editarlo
-  const { data: informe } = await supabase.from("informes").select("obra_id").eq("id", informeId).maybeSingle();
+  const { data: informe } = await supabase.from("informes").select("obra_id, tipo").eq("id", informeId).maybeSingle();
   if (!informe) throw new Error("Informe no encontrado");
-  const { data: puede } = await supabase.rpc("puede_editar", { o: informe.obra_id });
-  if (!puede) throw new Error("No tenés permiso para editar este informe");
+  if (!(await puedeEditarInforme(informe))) throw new Error("No tenés permiso para editar este informe");
   if (datos.titulo !== undefined) {
     const { error } = await supabase
       .from("informes")
