@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { leerPlanillaMadre } from "@/lib/presupuestos/excel";
 import { importarPlanilla, type ResumenImportacion } from "@/lib/presupuestos/importar";
+import { sacarIva } from "@/lib/presupuestos/iva";
 import { INDICADORES } from "@/lib/presupuestos/indicadores";
 import { importarPreciario, leerPreciario, type ResumenPreciario } from "@/lib/presupuestos/preciario";
 
@@ -24,7 +25,7 @@ function num(f: FormData, k: string): number | null {
 export type ResultadoImportacion =
   | null
   | { ok: false; mensaje: string }
-  | { ok: true; aplicado: boolean; archivo: string; resumen: ResumenImportacion; preciario: ResumenPreciario | null };
+  | { ok: true; aplicado: boolean; archivo: string; resumen: ResumenImportacion; preciario: ResumenPreciario | null; sinIva: string | null };
 
 export async function importarMadre(_prev: ResultadoImportacion, formData: FormData): Promise<ResultadoImportacion> {
   const { supabase, user } = await requerirAdmin();
@@ -40,13 +41,20 @@ export async function importarMadre(_prev: ResultadoImportacion, formData: FormD
     const planilla = await leerPlanillaMadre(datos);
     // Si trae la hoja PRECIARIO se carga primero, así los consumos encuentran los materiales con su código y precio
     const hojaPreciario = formData.get("preciario") === "on" ? await leerPreciario(datos, true) : null;
+    const avisosIva = new Set<string>();
+    if (opciones.actualizarPrecios)
+      avisosIva.add(
+        ajustarIva(formData, planilla.sinIva, () => planilla.rubros.forEach((r) => r.tareas.forEach((t) => (t.precio_material = sacarIva(t.precio_material))))),
+      );
+    if (hojaPreciario)
+      avisosIva.add(ajustarIva(formData, hojaPreciario.sinIva, () => hojaPreciario.materiales.forEach((m) => (m.precio = sacarIva(m.precio)))));
     const preciario = hojaPreciario && (await importarPreciario(supabase, hojaPreciario, true, aplicar));
     const resumen = await importarPlanilla(supabase, planilla, opciones, aplicar);
     if (aplicar) {
       await supabase.from("pres_importaciones").insert({ autor_id: user.id, archivo: archivo.name, resumen });
       revalidatePath(BASE, "layout");
     }
-    return { ok: true, aplicado: aplicar, archivo: archivo.name, resumen, preciario };
+    return { ok: true, aplicado: aplicar, archivo: archivo.name, resumen, preciario, sinIva: [...avisosIva].join(" ") || null };
   } catch (e) {
     return { ok: false, mensaje: `No se pudo leer el archivo: ${(e as Error).message}` };
   }
@@ -102,7 +110,15 @@ export async function guardarTarea(formData: FormData) {
 export type ResultadoPreciario =
   | null
   | { ok: false; mensaje: string }
-  | { ok: true; aplicado: boolean; archivo: string; resumen: ResumenPreciario };
+  | { ok: true; aplicado: boolean; archivo: string; resumen: ResumenPreciario; sinIva: string | null };
+
+/** Si los precios de materiales del Excel incluyen IVA, se lo saca. Devuelve qué se hizo, para mostrarlo en la vista previa. */
+function ajustarIva(formData: FormData, yaSinIva: boolean, sacar: () => void): string {
+  if (yaSinIva) return "Precios de materiales: el Excel dice que ya están sin IVA, se guardan como están.";
+  if (formData.get("iva") !== "on") return "Precios de materiales: se guardan como están, sin sacarles el IVA.";
+  sacar();
+  return "Precios de materiales: se les saca el 21 % de IVA.";
+}
 
 export async function importarPreciarioExcel(_prev: ResultadoPreciario, formData: FormData): Promise<ResultadoPreciario> {
   const { supabase } = await requerirAdmin();
@@ -111,9 +127,10 @@ export async function importarPreciarioExcel(_prev: ResultadoPreciario, formData
   const aplicar = formData.get("modo") === "aplicar";
   try {
     const leido = await leerPreciario(await archivo.arrayBuffer());
+    const sinIva = ajustarIva(formData, leido.sinIva, () => leido.materiales.forEach((m) => (m.precio = sacarIva(m.precio))));
     const resumen = await importarPreciario(supabase, leido, formData.get("nuevos") === "on", aplicar);
     if (aplicar) revalidatePath(`${BASE}/preciario`);
-    return { ok: true, aplicado: aplicar, archivo: archivo.name, resumen };
+    return { ok: true, aplicado: aplicar, archivo: archivo.name, resumen, sinIva };
   } catch (e) {
     return { ok: false, mensaje: `No se pudo leer el archivo: ${(e as Error).message}` };
   }

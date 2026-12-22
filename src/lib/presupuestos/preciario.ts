@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { numero, sinFiltrosDeTablas, texto } from "./excel";
+import { diceSinIva } from "./iva";
 import { claveTexto } from "./texto";
 import { todasLasFilas } from "./datos";
 import { buscadorDeMateriales } from "./alias";
@@ -83,14 +84,19 @@ export async function leerPreciario(datos: ArrayBuffer, soloPreciario = false): 
           rubro: rubro ? { prefijo: null, nombre: rubro } : titulo,
         });
       }
-      return { materiales, hoja: ws.name };
+      return { materiales, hoja: ws.name, sinIva: diceSinIva(texto(ws.getRow(r).getCell(col.precio).value)) };
     }
   }
   if (soloPreciario) return null;
   throw new Error('No encontré una hoja con columnas "MATERIAL" y "PRECIO".');
 }
 
-export interface PreciarioExcel { materiales: MaterialExcel[]; hoja: string }
+export interface PreciarioExcel {
+  materiales: MaterialExcel[];
+  hoja: string;
+  /** El encabezado aclara que los precios ya están sin IVA. */
+  sinIva: boolean;
+}
 
 export interface ResumenPreciario {
   hoja: string;

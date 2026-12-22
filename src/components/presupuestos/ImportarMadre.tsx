@@ -13,6 +13,7 @@ export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null
   const [archivo, setArchivo] = useState<File | null>(null);
   const [precios, setPrecios] = useState(true);
   const [preciario, setPreciario] = useState(true);
+  const [iva, setIva] = useState(true);
   // Con consumos ya cargados queda destildado, para no pisar lo editado en la app
   const [consumos, setConsumos] = useState(!tieneConsumos);
 
@@ -23,6 +24,7 @@ export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null
     fd.set("modo", modo);
     if (precios) fd.set("precios", "on");
     if (preciario) fd.set("preciario", "on");
+    if (iva) fd.set("iva", "on");
     if (consumos) fd.set("consumos", "on");
     startTransition(() => accion(fd));
   };
@@ -53,6 +55,10 @@ export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null
           Actualizar el preciario de materiales
         </label>
         <label className="flex items-center gap-2">
+          <input type="checkbox" checked={iva} onChange={(e) => setIva(e.target.checked)} />
+          Los precios de materiales del Excel incluyen IVA: guardarlos sin IVA (la mano de obra no se toca)
+        </label>
+        <label className="flex items-center gap-2">
           <input type="checkbox" checked={consumos} onChange={(e) => setConsumos(e.target.checked)} />
           Reemplazar los consumos de materiales con los del Excel{tieneConsumos && " (pisa lo que editaste en Materiales por tarea)"}
         </label>
@@ -81,6 +87,7 @@ export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null
               Tareas nuevas: {r.tareasNuevas}. Con cambios de nombre, unidad u orden: {r.tareasModificadas}. Con precio
               distinto: {r.preciosCambiados}.
             </li>
+            {estado.sinIva && <li>{estado.sinIva}</li>}
             {r.tareasSinPrecio > 0 && <li>{r.tareasSinPrecio} tareas no tienen precio en el Excel.</li>}
             {r.tareasQueSalen.length > 0 && <li>Se desactivan {r.tareasQueSalen.length}: {lista(r.tareasQueSalen)}.</li>}
             {consumos && (

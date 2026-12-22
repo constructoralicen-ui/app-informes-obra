@@ -126,7 +126,7 @@ export function PreciarioMateriales({ materiales, rubros, tareas }: { materiales
             {abierto && (
               <div className="space-y-1 border-t border-slate-200 p-3">
                 <div className={`${FILA} hidden px-1 text-xs font-semibold uppercase text-slate-500 lg:grid`}>
-                  <span>Código</span><span>Material</span><span>Unidad</span><span>Precio</span><span>Proveedor</span><span>Rubro</span><span />
+                  <span>Código</span><span>Material</span><span>Unidad</span><span>Precio sin IVA</span><span>Proveedor</span><span>Rubro</span><span />
                 </div>
                 {suyos.map((m) => (
                   // La clave cambia al guardar, así la fila toma los datos nuevos
@@ -191,7 +191,7 @@ function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: 
           inputMode="decimal"
           className={`input ${m.precio == null ? "border-amber-500" : ""}`}
           placeholder="Sin precio"
-          aria-label="Precio"
+          aria-label="Precio sin IVA"
           title={m.precio != null ? pesos(m.precio) : undefined}
         />
         <input value={d.proveedor} onChange={(e) => poner({ proveedor: e.target.value })} className="input" placeholder="Proveedor" aria-label="Proveedor" />
@@ -243,7 +243,7 @@ function NuevoMaterial({ rubros, materiales, onCreado }: { rubros: RubroMaterial
         <span className="text-sm font-semibold text-slate-500">Nuevo</span>
         <input value={d.nombre} onChange={(e) => poner({ nombre: e.target.value })} required className="input order-first col-span-2 lg:order-none lg:col-span-1" placeholder="Material, medida, marca…" aria-label="Nuevo material" />
         <input value={d.unidad} onChange={(e) => poner({ unidad: e.target.value })} required list="unidades-pr" className="input" placeholder="Unidad" aria-label="Unidad del nuevo material" />
-        <input value={d.precio} onChange={(e) => poner({ precio: e.target.value })} inputMode="decimal" className="input" placeholder="$ Precio" aria-label="Precio del nuevo material" />
+        <input value={d.precio} onChange={(e) => poner({ precio: e.target.value })} inputMode="decimal" className="input" placeholder="$ Sin IVA" aria-label="Precio del nuevo material" />
         <input value={d.proveedor} onChange={(e) => poner({ proveedor: e.target.value })} className="input" placeholder="Proveedor" aria-label="Proveedor del nuevo material" />
         <SelectorRubro valor={rubro} rubros={rubros} onCambio={(rubro_id) => poner({ rubro_id })} />
         <button disabled={ocupado} className="btn-primary col-span-2 py-2 lg:col-span-1">{ocupado ? "Agregando…" : "+ Agregar"}</button>

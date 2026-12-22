@@ -34,8 +34,8 @@ export async function GET() {
     { width: 6 }, { width: 70 }, { width: 9 }, { width: 4 }, { width: 16 }, { width: 4 }, { width: 16 }, { width: 4 }, { width: 16 },
   ];
   ws.getCell("B1").value = "RUBROS Y POSIBLES TAREAS DE CADA UNO DE ELLOS";
-  ws.getCell("E1").value = "COSTO MATERIALES";
-  ws.getCell("G1").value = "COSTO MANO DE OBRA";
+  ws.getCell("E1").value = "COSTO MATERIALES (SIN IVA)";
+  ws.getCell("G1").value = "COSTO MANO DE OBRA (SIN IVA)";
   ws.getRow(2).values = ["", "", "UNIDAD", "", "PRECIO UNITARIO", "", "PRECIO UNITARIO", "", "TOTAL"];
   [1, 2].forEach((r) => (ws.getRow(r).font = { bold: true }));
   const moneda = '"$" #,##0.00';

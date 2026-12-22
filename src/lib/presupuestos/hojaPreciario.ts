@@ -34,7 +34,7 @@ export async function agregarHojaPreciario(wb: ExcelJS.Workbook, supabase: Supab
     { header: "RUBRO", width: 32 },
     { header: "MATERIAL", width: 55 },
     { header: "UNIDAD", width: 12 },
-    { header: "PRECIO", width: 18 },
+    { header: "PRECIO SIN IVA", width: 20 },
     { header: "PROVEEDOR", width: 28 },
     { header: "PRESENTACIÓN", width: 36 },
     { header: "FECHA DEL PRECIO", width: 18 },

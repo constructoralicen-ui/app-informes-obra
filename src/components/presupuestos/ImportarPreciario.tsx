@@ -27,12 +27,14 @@ export function ImportarPreciario() {
   const [estado, accion, cargando] = useActionState<ResultadoPreciario, FormData>(importarPreciarioExcel, null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [nuevos, setNuevos] = useState(true);
+  const [iva, setIva] = useState(true);
 
   const enviar = (modo: "previsualizar" | "aplicar") => {
     if (!archivo) return;
     const fd = new FormData();
     fd.set("archivo", archivo);
     fd.set("modo", modo);
+    if (iva) fd.set("iva", "on");
     if (nuevos) fd.set("nuevos", "on");
     startTransition(() => accion(fd));
   };
@@ -52,6 +54,10 @@ export function ImportarPreciario() {
         <input type="checkbox" checked={nuevos} onChange={(e) => setNuevos(e.target.checked)} />
         Agregar al preciario los materiales que todavía no están
       </label>
+      <label className="flex items-center gap-2 text-sm text-slate-700">
+        <input type="checkbox" checked={iva} onChange={(e) => setIva(e.target.checked)} />
+        Los precios del Excel incluyen IVA: guardarlos sin IVA
+      </label>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-secondary" disabled={!archivo || cargando} onClick={() => enviar("previsualizar")}>
           {cargando ? "Leyendo..." : "1. Ver qué cambia"}
@@ -69,6 +75,7 @@ export function ImportarPreciario() {
             {estado.aplicado ? `✓ Importado "${estado.archivo}".` : `Vista previa de "${estado.archivo}" (hoja ${r.hoja}, todavía no se guardó nada):`}
           </p>
           <ul className="list-disc space-y-0.5 pl-5">
+            {estado.sinIva && <li>{estado.sinIva}</li>}
             <DetallePreciario r={r} />
           </ul>
         </div>

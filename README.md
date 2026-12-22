@@ -58,7 +58,7 @@ Al back entran los administradores y los usuarios con el sector *Precios* en edi
 - **Preciario de materiales** (requiere `012_preciario_materiales.sql`): lista única de materiales con precio, código y
   proveedor; alta manual e importación desde Excel (columnas MATERIAL y PRECIO, opcionales UNIDAD, CÓDIGO, PROVEEDOR).
   Con `014_materiales_rubros.sql` los materiales se agrupan por rubro y tienen un código (06-013). Con
-  `021_preciario_rubros_excel.sql` rubros y códigos son los del Excel; al subir la planilla madre también se actualiza el preciario. Se pueden editar, combinar si están repetidos y asociar a tareas (con sugerencias de la IA). La app
+  `021_preciario_rubros_excel.sql` rubros y códigos son los del Excel; al subir la planilla madre también se actualiza el preciario. Los precios se guardan sin IVA: al importar se les saca a los de materiales, salvo que el encabezado diga "SIN IVA" (como en los Excel que descarga la app). Se pueden editar, combinar si están repetidos y asociar a tareas (con sugerencias de la IA). La app
   recuerda los nombres anteriores, así un Excel viejo no vuelve a crear un material renombrado o combinado.
   Con esos precios el listado de materiales del presupuesto muestra el costo estimado.
 - **Tareas nuevas**: las que proponen los usuarios; el administrador las aprueba (se suman a la madre) o las rechaza.
