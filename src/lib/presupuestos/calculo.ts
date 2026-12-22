@@ -27,6 +27,7 @@ export interface Item {
 
 export interface ConsumoMaterial {
   tarea_id: string;
+  unidad_tarea: string; // el consumo es por esta unidad de la tarea
   material: string;
   unidad: string;
   consumo: number;
@@ -96,6 +97,7 @@ export interface LineaMaterial {
 
 /**
  * Listado de materiales: cantidad de cada tarea × consumo × (1 + desperdicio), sumado por material.
+ * Si en el presupuesto la tarea tiene otra unidad que en la planilla madre, sus consumos no se aplican.
  * Las tareas "Provisión de…" que no tienen desglose pasan directo como material (igual que en el Excel).
  */
 export function listadoMateriales(items: Item[], consumos: ConsumoMaterial[]): LineaMaterial[] {
@@ -111,7 +113,7 @@ export function listadoMateriales(items: Item[], consumos: ConsumoMaterial[]): L
   for (const it of items) {
     const cant = Number(it.cantidad ?? 0);
     if (!cant) continue;
-    const propios = it.tarea_id ? consumos.filter((c) => c.tarea_id === it.tarea_id) : [];
+    const propios = it.tarea_id ? consumos.filter((c) => c.tarea_id === it.tarea_id && c.unidad_tarea.toUpperCase() === it.unidad.toUpperCase()) : [];
     if (propios.length) {
       for (const c of propios) sumar(c.material, c.unidad.toUpperCase(), cant * Number(c.consumo) * (1 + Number(c.desperdicio)), c.precio == null ? null : Number(c.precio));
     } else if (/^provisión de /i.test(it.nombre)) {

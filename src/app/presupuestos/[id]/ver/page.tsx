@@ -31,6 +31,7 @@ export default async function VerPresupuestoPage({ params }: PageProps<"/presupu
       ])
     : [[], null];
   const materiales = listadoMateriales(items, consumos);
+  const consulta = soloMateriales ? "?solo=materiales" : "";
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -44,7 +45,8 @@ export default async function VerPresupuestoPage({ params }: PageProps<"/presupu
       </div>
       <div className="no-print flex flex-wrap gap-2">
         {puede && !celular && <Link href={`/presupuestos/${id}`} className="btn-primary">✏️ Editar</Link>}
-        <CompartirPdf url={`/api/presupuestos/${id}/pdf${soloMateriales ? "?solo=materiales" : ""}`} />
+        <CompartirPdf url={`/api/presupuestos/${id}/pdf${consulta}`} />
+        <a href={`/api/presupuestos/${id}/excel${consulta}`} download className="btn-secondary">⬇ Descargar Excel</a>
         {pedido && materiales.length > 0 && (
           <PedirMateriales enlace={enlacePedido(pedido, p.titulo ?? "", items, consumos)} listado={textoMateriales(materiales)} aviso={pedido.aviso} />
         )}

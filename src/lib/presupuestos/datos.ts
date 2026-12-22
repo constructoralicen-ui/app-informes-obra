@@ -57,15 +57,16 @@ export async function cargarMadre(supabase: SupabaseClient) {
 }
 
 export async function cargarConsumos(supabase: SupabaseClient, tareas?: string[]): Promise<ConsumoMaterial[]> {
-  const filas = await todasLasFilas<{ tarea_id: string; consumo: number; desperdicio: number; pres_materiales: { nombre: string; unidad: string; precio: number | null } | null }>(
+  const filas = await todasLasFilas<{ tarea_id: string; consumo: number; desperdicio: number; pres_tareas: { unidad: string }; pres_materiales: { nombre: string; unidad: string; precio: number | null } | null }>(
     (a, b) => {
-      let q = supabase.from("pres_consumos").select("tarea_id, consumo, desperdicio, pres_materiales(nombre, unidad, precio)");
+      let q = supabase.from("pres_consumos").select("tarea_id, consumo, desperdicio, pres_tareas(unidad), pres_materiales(nombre, unidad, precio)");
       if (tareas) q = q.in("tarea_id", tareas.length ? tareas : ["00000000-0000-0000-0000-000000000000"]);
       return q.order("orden").order("id").range(a, b);
     },
   );
   return filas.map((f) => ({
     tarea_id: f.tarea_id,
+    unidad_tarea: f.pres_tareas.unidad,
     material: f.pres_materiales?.nombre ?? "",
     unidad: f.pres_materiales?.unidad ?? "U",
     consumo: Number(f.consumo),

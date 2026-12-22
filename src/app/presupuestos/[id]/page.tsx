@@ -55,6 +55,7 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
         consumos={consumos}
         obras={obras ?? []}
         puedeEditar={!!puede}
+        esAdmin={perfil.rol === "admin"}
         pedido={pedido}
       />
     </div>
