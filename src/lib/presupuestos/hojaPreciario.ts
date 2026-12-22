@@ -9,6 +9,9 @@ interface Fila {
   unidad: string;
   precio: number | null;
   proveedor: string | null;
+  presentacion: string | null;
+  fecha_precio: string | null;
+  observaciones: string | null;
   pres_rubros_materiales: { nombre: string; orden: number } | null;
 }
 
@@ -17,7 +20,7 @@ export async function agregarHojaPreciario(wb: ExcelJS.Workbook, supabase: Supab
   const materiales = await todasLasFilas<Fila>((a, b) =>
     supabase
       .from("pres_materiales")
-      .select("codigo, nombre, unidad, precio, proveedor, pres_rubros_materiales(nombre, orden)")
+      .select("codigo, nombre, unidad, precio, proveedor, presentacion, fecha_precio, observaciones, pres_rubros_materiales(nombre, orden)")
       .order("nombre")
       .order("id")
       .range(a, b),
@@ -31,12 +34,16 @@ export async function agregarHojaPreciario(wb: ExcelJS.Workbook, supabase: Supab
     { header: "RUBRO", width: 32 },
     { header: "MATERIAL", width: 55 },
     { header: "UNIDAD", width: 12 },
-    { header: "PRECIO", width: 18 },
+    { header: "PRECIO SIN IVA", width: 20 },
     { header: "PROVEEDOR", width: 28 },
+    { header: "PRESENTACIÓN", width: 36 },
+    { header: "FECHA DEL PRECIO", width: 18 },
+    { header: "OBSERVACIONES", width: 50 },
   ];
   for (const m of materiales) {
     const f = ws.addRow([
       m.codigo ?? "", m.pres_rubros_materiales?.nombre ?? "", m.nombre, m.unidad, m.precio == null ? null : Number(m.precio), m.proveedor ?? "",
+      m.presentacion ?? "", m.fecha_precio ?? "", m.observaciones ?? "",
     ]);
     f.getCell(5).numFmt = '"$" #,##0.00';
   }

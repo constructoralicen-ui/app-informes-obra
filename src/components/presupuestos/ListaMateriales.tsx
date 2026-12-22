@@ -14,7 +14,7 @@ export function ListaMateriales({ lineas }: { lineas: LineaMaterial[] }) {
         <tr className="text-left text-xs uppercase text-slate-500">
           <th className="py-1.5 pr-2">Material</th>
           <th className="px-2 py-1.5 text-right">A comprar</th>
-          <th className="py-1.5 pl-2 text-right">Costo</th>
+          <th className="py-1.5 pl-2 text-right">Costo sin IVA</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-200">

@@ -14,7 +14,7 @@ export default async function PreciarioPage() {
     todasLasFilas<Fila>((a, b) =>
       supabase
         .from("pres_materiales")
-        .select("id, codigo, nombre, unidad, precio, proveedor, rubro_id, updated_at, pres_consumos(tarea_id)")
+        .select("id, codigo, nombre, unidad, precio, proveedor, presentacion, fecha_precio, rubro_id, updated_at, pres_consumos(tarea_id)")
         .order("codigo", { nullsFirst: false })
         .order("nombre")
         .order("id")

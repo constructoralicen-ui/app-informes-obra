@@ -61,6 +61,7 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
               {rubros?.filter((r) => r.activo).length ?? 0} rubros · {activas.length} tareas activas
               {sinPrecio > 0 && <span className="text-amber-600"> · {sinPrecio} sin precio</span>}
             </p>
+            <p className="text-sm text-slate-500">Los precios de materiales y de mano de obra están <b>sin IVA</b>. El IVA se suma al final de cada presupuesto.</p>
           </div>
           <a href="/api/presupuestos/madre/excel" className="btn-secondary">⬇ Descargar Excel</a>
         </div>
@@ -92,7 +93,7 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
               </summary>
               <div className="space-y-2 border-t border-slate-200 px-3 py-3 sm:px-5">
                 <div className="hidden grid-cols-[1fr_5rem_8rem_8rem_7rem_5.5rem] gap-2 px-1 text-xs font-semibold uppercase text-slate-500 lg:grid">
-                  <span>Tarea</span><span>Unidad</span><span>$ Materiales</span><span>$ Mano de obra</span><span>Total</span><span />
+                  <span>Tarea</span><span>Unidad</span><span>$ Mat. sin IVA</span><span>$ M.O. sin IVA</span><span>Total s/IVA</span><span />
                 </div>
                 {suyas.map((t) => {
                   const titulo = t.subtitulo !== sub ? (sub = t.subtitulo) : null;
@@ -108,8 +109,8 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
                         <input type="hidden" name="subtitulo" value={t.subtitulo ?? ""} />
                         <input name="nombre" defaultValue={t.nombre} className="input col-span-2 lg:col-span-1" aria-label="Tarea" />
                         <input name="unidad" defaultValue={t.unidad} list="unidades" className="input" aria-label="Unidad" />
-                        <input name="precio_material" defaultValue={numeroCampo(t.precio_material)} inputMode="decimal" className="input" aria-label="Precio materiales" />
-                        <input name="precio_mano_obra" defaultValue={numeroCampo(t.precio_mano_obra)} inputMode="decimal" className="input" aria-label="Precio mano de obra" />
+                        <input name="precio_material" defaultValue={numeroCampo(t.precio_material)} inputMode="decimal" className="input" aria-label="Precio materiales sin IVA" />
+                        <input name="precio_mano_obra" defaultValue={numeroCampo(t.precio_mano_obra)} inputMode="decimal" className="input" aria-label="Precio mano de obra sin IVA" />
                         <span className="text-right text-sm text-slate-700">{pesos(Number(t.precio_material) + Number(t.precio_mano_obra))}</span>
                         <div className="flex gap-1">
                           <button className="btn-secondary px-2 py-1.5" title="Guardar">💾</button>
@@ -131,8 +132,8 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
                   <input type="hidden" name="rubro_id" value={rubro.id} />
                   <input name="nombre" required placeholder="Nueva tarea en este rubro" className="input col-span-2 lg:col-span-1" />
                   <input name="unidad" required placeholder="Unidad" list="unidades" className="input" />
-                  <input name="precio_material" placeholder="$ Materiales" inputMode="decimal" className="input" />
-                  <input name="precio_mano_obra" placeholder="$ Mano de obra" inputMode="decimal" className="input" />
+                  <input name="precio_material" placeholder="$ Mat. sin IVA" inputMode="decimal" className="input" />
+                  <input name="precio_mano_obra" placeholder="$ M.O. sin IVA" inputMode="decimal" className="input" />
                   <button className="btn-primary">+ Agregar</button>
                 </form>
 

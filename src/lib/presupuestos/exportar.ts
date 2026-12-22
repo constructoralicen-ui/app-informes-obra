@@ -52,7 +52,7 @@ export async function presupuestoExcel(d: DatosExportacion) {
   const titulos = new Set<number>();
   titulos.add(ws.addRow([d.titulo]).number);
   ws.addRow([`Obra: ${d.obra ?? "—"}`]);
-  ws.addRow([`Fecha: ${d.fecha}   ·   ${d.nombreVista}`]);
+  ws.addRow([`Fecha: ${d.fecha}   ·   ${d.nombreVista}   ·   Precios y subtotales sin IVA`]);
   ws.addRow([]);
 
   const cab = ["ÍTEM", "UBICACIÓN", "TAREA", "UNIDAD", "CANTIDAD"];
@@ -91,7 +91,7 @@ export async function presupuestoExcel(d: DatosExportacion) {
     f.getCell(nTotal).numFmt = moneda;
     if (negrita) titulos.add(f.number);
   };
-  pie("SUBTOTAL", d.totales.neto, true);
+  pie("SUBTOTAL SIN IVA", d.totales.neto, true);
   pie(`IVA ${(d.iva * 100).toLocaleString("es-AR")} %`, d.totales.iva);
   pie("PRESUPUESTO TOTAL + IVA", d.totales.total, true);
   if (d.notas) {
@@ -106,8 +106,8 @@ export async function presupuestoExcel(d: DatosExportacion) {
     { header: "UNIDAD", width: 12 },
     { header: "CANTIDAD CALCULADA", width: 24 },
     { header: "CANTIDAD A COMPRAR", width: 24 },
-    { header: "PRECIO UNITARIO", width: 20 },
-    { header: "SUBTOTAL", width: 22 },
+    { header: "PRECIO UNIT. SIN IVA", width: 24 },
+    { header: "SUBTOTAL SIN IVA", width: 22 },
   ];
   d.materiales.forEach((m) => {
     const f = wm.addRow([m.material, m.unidad, Math.round(m.calculada * 1000) / 1000, m.comprar, m.precio, m.subtotal]);

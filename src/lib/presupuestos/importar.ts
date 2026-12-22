@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buscadorDeMateriales } from "./alias";
 import { claveTexto, type PlanillaExcel } from "./excel";
-import { prefijoSugerido, unidadInvalida } from "./rubrosMateriales";
+import { unidadInvalida } from "./rubrosMateriales";
 
 export interface ResumenImportacion {
   rubros: number;
@@ -207,7 +207,7 @@ export async function importarPlanilla(
     const buscar = await buscadorDeMateriales(supabase);
     const matPorClave = new Map(materialesDB.map((m) => [`${claveTexto(m.nombre)}|${m.unidad.toUpperCase()}`, m.id]));
     const factores = new Map<string, number>(); // materiales que cambiaron de unidad al combinarse
-    const faltan = new Map<string, { nombre: string; unidad: string }>();
+    const faltan = new Map<string, { nombre: string; unidad: string; rubro: string }>();
     for (const c of planilla.consumos) {
       const k = `${claveTexto(c.material)}|${c.unidad}`;
       if (matPorClave.has(k)) continue;
@@ -215,7 +215,7 @@ export async function importarPlanilla(
       if (actual) {
         matPorClave.set(k, actual.id);
         factores.set(k, actual.factor);
-      } else faltan.set(k, { nombre: c.material, unidad: c.unidad });
+      } else if (!faltan.has(k)) faltan.set(k, { nombre: c.material, unidad: c.unidad, rubro: c.rubro });
     }
     resumen.materialesNuevos = faltan.size;
     const malaUnidad = [...faltan.values()].filter((m) => unidadInvalida(m.unidad));
@@ -225,6 +225,7 @@ export async function importarPlanilla(
     type Fila = { tarea_id: string; materialKey: string; consumo: number; desperdicio: number; observaciones: string | null; orden: number };
     const filas = new Map<string, Fila>();
     const sinTarea = new Set<string>();
+    const repetidos = new Set<string>();
     planilla.consumos.forEach((c, orden) => {
       const id = idTareaPorRubro.get(`${c.rubro}|${claveTexto(c.tarea)}`) ?? idTareaPorNombre.get(claveTexto(c.tarea));
       if (!id) {
@@ -240,15 +241,20 @@ export async function importarPlanilla(
         const consumo = previa.consumo + nueva.consumo;
         const total = previa.consumo * (1 + previa.desperdicio) + nueva.consumo * (1 + nueva.desperdicio);
         filas.set(clave, { ...previa, consumo, desperdicio: consumo ? total / consumo - 1 : previa.desperdicio });
-      } else filas.set(clave, nueva);
+      } else {
+        if (previa) repetidos.add(`${c.material} en "${c.tarea}"`);
+        filas.set(clave, nueva);
+      }
     });
+    if (repetidos.size) resumen.avisos.push(`Materiales cargados dos veces en la misma tarea (se toma la última fila): ${[...repetidos].join("; ")}.`);
     resumen.consumosSinTarea = [...sinTarea];
     resumen.consumos = filas.size;
 
     if (aplicar) {
       if (faltan.size) {
         const { data: rubros } = await supabase.from("pres_rubros_materiales").select("id, prefijo");
-        const nuevos = [...faltan.values()].map((m) => ({ ...m, rubro_id: rubros?.find((r) => r.prefijo === prefijoSugerido(m.nombre))?.id ?? null }));
+        // Van al rubro de la primera tarea que los usa
+        const nuevos = [...faltan.values()].map(({ rubro, ...m }) => ({ ...m, rubro_id: rubros?.find((r) => r.prefijo === rubro)?.id ?? null }));
         const { data, error } = await supabase.from("pres_materiales").insert(nuevos).select("id, nombre, unidad");
         if (error) throw new Error(error.message);
         data?.forEach((m) => matPorClave.set(`${claveTexto(m.nombre)}|${m.unidad.toUpperCase()}`, m.id));

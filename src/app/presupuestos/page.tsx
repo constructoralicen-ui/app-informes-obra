@@ -103,7 +103,7 @@ export default async function PresupuestosPage() {
                     {p.pres_items.length} {p.pres_items.length === 1 ? "tarea" : "tareas"} · {p.profiles?.nombre ?? p.profiles?.email ?? "—"} · {fecha(p.updated_at)}
                   </p>
                 </div>
-                {p.tipo !== "materiales" && <span className="font-semibold text-slate-800">{pesos(total(p))}</span>}
+                {p.tipo !== "materiales" && <span className="font-semibold text-slate-800">{pesos(total(p))} <span className="text-xs font-normal text-slate-500">con IVA</span></span>}
                 <div className="flex w-full gap-2 sm:w-auto">
                   <Link href={`/presupuestos/${p.id}/ver`} className="btn-secondary flex-1 whitespace-nowrap px-3 py-2">👁 Ver</Link>
                   {editable(p) && <Link href={`/presupuestos/${p.id}`} className="btn-primary flex-1 whitespace-nowrap px-3 py-2">✏️ Editar</Link>}

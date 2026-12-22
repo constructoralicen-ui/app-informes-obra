@@ -44,7 +44,7 @@ export default async function TareasNuevasPage() {
     <div className="space-y-6">
       <p className="text-sm text-slate-600">
         Acá llegan las tareas que los usuarios crean al armar un presupuesto porque no estaban en la planilla madre.
-        Al aprobarla se agrega a la madre en el rubro que elijas, con los precios que cargues.
+        Al aprobarla se agrega a la madre en el rubro que elijas, con los precios que cargues, <b>sin IVA</b>.
       </p>
 
       <section className="space-y-3">
@@ -53,7 +53,7 @@ export default async function TareasNuevasPage() {
         {pendientes.length > 0 && (
           <div className="card space-y-1 p-3">
             <div className={`${FILA} hidden px-1 text-xs font-semibold uppercase text-slate-500 xl:grid`}>
-              <span>Origen</span><span>Tarea</span><span>Rubro</span><span>Unidad</span><span>$ Mat.</span><span>$ M. obra</span><span>Observaciones</span><span />
+              <span>Origen</span><span>Tarea</span><span>Rubro</span><span>Unidad</span><span>$ Mat. s/IVA</span><span>$ M.O. s/IVA</span><span>Observaciones</span><span />
             </div>
             {pendientes.map((t) => {
               const autor = t.profiles?.nombre ?? t.profiles?.email ?? "Usuario";
@@ -68,8 +68,8 @@ export default async function TareasNuevasPage() {
                     {rubros?.map((r) => <option key={r.id} value={r.id}>{r.codigo} - {r.nombre}</option>)}
                   </select>
                   <input name="unidad" defaultValue={t.unidad ?? ""} list="unidades-tn" className={CAMPO} placeholder="Unidad" aria-label="Unidad" />
-                  <input name="precio_material" defaultValue={numeroCampo(t.precio_material)} inputMode="decimal" className={CAMPO} placeholder="$ Mat." aria-label="Precio materiales" />
-                  <input name="precio_mano_obra" defaultValue={numeroCampo(t.precio_mano_obra)} inputMode="decimal" className={CAMPO} placeholder="$ M. obra" aria-label="Precio mano de obra" />
+                  <input name="precio_material" defaultValue={numeroCampo(t.precio_material)} inputMode="decimal" className={CAMPO} placeholder="$ Mat. s/IVA" aria-label="Precio materiales sin IVA" />
+                  <input name="precio_mano_obra" defaultValue={numeroCampo(t.precio_mano_obra)} inputMode="decimal" className={CAMPO} placeholder="$ M.O. s/IVA" aria-label="Precio mano de obra sin IVA" />
                   <input name="observaciones" defaultValue={t.observaciones ?? ""} className={CAMPO} placeholder="Observaciones" aria-label="Observaciones" />
                   <div className="col-span-2 flex justify-end gap-1 sm:col-span-4 xl:col-span-1">
                     <button name="accion" value="aprobar" className="btn-primary px-2 py-1.5 text-xs" title="Aprobar e incluir en la planilla madre">✓ Aprobar</button>
@@ -96,7 +96,7 @@ export default async function TareasNuevasPage() {
                   {t.nombre}
                   <span className="ml-2 text-xs text-slate-500">
                     {rubro(t.rubro_id)?.nombre ?? ""} {t.unidad ?? ""}
-                    {t.estado === "aprobada" && ` · ${pesos(Number(t.precio_material ?? 0) + Number(t.precio_mano_obra ?? 0))}`}
+                    {t.estado === "aprobada" && ` · ${pesos(Number(t.precio_material ?? 0) + Number(t.precio_mano_obra ?? 0))} sin IVA`}
                     {t.observaciones && ` · ${t.observaciones}`}
                   </span>
                 </span>

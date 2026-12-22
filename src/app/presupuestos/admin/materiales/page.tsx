@@ -16,7 +16,7 @@ export default async function MaterialesPorTareaPage() {
         .order("id")
         .range(a, b),
     ),
-    todasLasFilas<MaterialOpcion>((a, b) => supabase.from("pres_materiales").select("id, codigo, nombre, unidad").order("nombre").order("id").range(a, b)),
+    todasLasFilas<MaterialOpcion>((a, b) => supabase.from("pres_materiales").select("id, codigo, nombre, unidad, rubro_id").order("nombre").order("id").range(a, b)),
     supabase.from("pres_rubros_materiales").select("id, prefijo, nombre, orden").order("orden").returns<RubroMaterial[]>(),
   ]);
   return (

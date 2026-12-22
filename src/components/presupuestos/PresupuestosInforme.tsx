@@ -73,7 +73,7 @@ export async function PresupuestosInforme({ supabase, informeId, obra, puedeEdit
                   {soloMateriales ? "Listado de materiales" : "Presupuesto"} · {p.items.length} tareas · {materiales.length} materiales
                 </span>
               </span>
-              {!soloMateriales && <span className="font-semibold">{pesos(totales(p.items, "ambos", Number(p.iva)).total)}</span>}
+              {!soloMateriales && <span className="font-semibold">{pesos(totales(p.items, "ambos", Number(p.iva)).total)} <span className="text-xs font-normal text-slate-500">con IVA</span></span>}
             </summary>
             <div className="space-y-4 border-t border-slate-200 p-4">
               <div className="flex flex-wrap items-center gap-2">

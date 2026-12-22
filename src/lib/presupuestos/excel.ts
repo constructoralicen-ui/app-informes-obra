@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
+import { diceSinIva } from "./iva";
 import { claveTexto as normal } from "./texto";
 
 /** Rubro de la planilla madre con sus tareas, tal como viene del Excel. */
@@ -32,6 +33,8 @@ export interface PlanillaExcel {
   rubros: RubroExcel[];
   consumos: ConsumoExcel[];
   avisos: string[];
+  /** El encabezado aclara que los precios de materiales ya están sin IVA. */
+  sinIva: boolean;
 }
 
 /** Texto de una celda de ExcelJS (fórmulas, texto enriquecido, vínculos). */
@@ -116,6 +119,9 @@ export async function leerPlanillaMadre(datos: ArrayBuffer): Promise<PlanillaExc
     }
   }
 
+  let sinIva = false;
+  for (let r = 1; r < inicio; r++) sinIva ||= diceSinIva(texto(madre.getRow(r).getCell(5).value));
+
   const rubros: RubroExcel[] = [];
   let actual: RubroExcel | null = null;
   let subtitulo: string | null = null;
@@ -191,7 +197,7 @@ export async function leerPlanillaMadre(datos: ArrayBuffer): Promise<PlanillaExc
     avisos.push('No encontré la hoja "MATERIALES POR TAREAS": los consumos no se tocan.');
   }
 
-  return { rubros, consumos, avisos };
+  return { rubros, consumos, avisos, sinIva };
 }
 
 export { claveTexto } from "./texto";

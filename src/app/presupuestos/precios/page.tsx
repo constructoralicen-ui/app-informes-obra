@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requerirSector, requerirSesion } from "@/lib/auth";
 import { cargarConsumos, cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
+import { sumarIva } from "@/lib/presupuestos/iva";
 import { pesos } from "@/lib/presupuestos/formato";
 import { claveTexto } from "@/lib/presupuestos/texto";
 
@@ -53,7 +54,7 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
           ← Inicio
         </Link>
         <h1 className="text-2xl font-bold">{VISTAS[vista].titulo}</h1>
-        <p className="text-sm text-slate-500">Precios vigentes de la planilla madre, por unidad, sin IVA.</p>
+        <p className="text-sm text-slate-500">Precios vigentes de la planilla madre, por unidad. Materiales y mano de obra están <b>sin IVA</b>{conMateriales && "; en el preciario de materiales figura también el precio con IVA (21 %)"}.</p>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -85,7 +86,8 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
                 <th className="px-5 py-2">Material</th>
                 <th className="px-3 py-2">Unidad</th>
                 <th className="hidden px-3 py-2 sm:table-cell">Proveedor</th>
-                <th className="px-5 py-2 text-right">Precio</th>
+                <th className="px-3 py-2 text-right">Sin IVA</th>
+                <th className="px-5 py-2 text-right">Con IVA</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -94,7 +96,8 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
                   <td className="px-5 py-2">{m.nombre}</td>
                   <td className="px-3 py-2 text-slate-500">{m.unidad}</td>
                   <td className="hidden px-3 py-2 text-slate-500 sm:table-cell">{m.proveedor ?? ""}</td>
-                  <td className="px-5 py-2 text-right font-semibold">{m.precio == null ? <span className="font-normal text-slate-500">sin precio</span> : pesos(m.precio)}</td>
+                  <td className="px-3 py-2 text-right font-semibold">{m.precio == null ? <span className="font-normal text-slate-500">sin precio</span> : pesos(m.precio)}</td>
+                  <td className="px-5 py-2 text-right text-slate-500">{m.precio == null ? "—" : pesos(sumarIva(m.precio))}</td>
                 </tr>
               ))}
             </tbody>
@@ -118,9 +121,9 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
                 <tr className="text-left text-xs uppercase text-slate-500">
                   <th className="px-5 py-2">Tarea</th>
                   <th className="px-3 py-2">Unidad</th>
-                  {conMateriales && <th className="px-3 py-2 text-right">Materiales</th>}
-                  {conManoDeObra && <th className="px-3 py-2 text-right">Mano de obra</th>}
-                  {vista === "ambos" && <th className="px-5 py-2 text-right">Total</th>}
+                  {conMateriales && <th className="px-3 py-2 text-right">Materiales sin IVA</th>}
+                  {conManoDeObra && <th className="px-3 py-2 text-right">Mano de obra sin IVA</th>}
+                  {vista === "ambos" && <th className="px-5 py-2 text-right">Total sin IVA</th>}
                 </tr>
               </thead>
               <tbody className={`divide-y divide-slate-200 ${vista === "ambos" ? "max-sm:block" : ""}`}>
