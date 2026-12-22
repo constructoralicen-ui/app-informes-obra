@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { coincide, parecido } from "@/lib/presupuestos/busqueda";
 
-export interface MaterialOpcion { id: string; codigo: string | null; nombre: string; unidad: string }
+export interface MaterialOpcion { id: string; codigo: string | null; nombre: string; unidad: string; rubro_id: string | null }
 
 /**
  * Buscador de materiales que muestra resultados mientras se escribe.

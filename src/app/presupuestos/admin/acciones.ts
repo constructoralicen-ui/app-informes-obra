@@ -24,7 +24,7 @@ function num(f: FormData, k: string): number | null {
 export type ResultadoImportacion =
   | null
   | { ok: false; mensaje: string }
-  | { ok: true; aplicado: boolean; archivo: string; resumen: ResumenImportacion };
+  | { ok: true; aplicado: boolean; archivo: string; resumen: ResumenImportacion; preciario: ResumenPreciario | null };
 
 export async function importarMadre(_prev: ResultadoImportacion, formData: FormData): Promise<ResultadoImportacion> {
   const { supabase, user } = await requerirAdmin();
@@ -36,13 +36,17 @@ export async function importarMadre(_prev: ResultadoImportacion, formData: FormD
     reemplazarConsumos: formData.get("consumos") === "on",
   };
   try {
-    const planilla = await leerPlanillaMadre(await archivo.arrayBuffer());
+    const datos = await archivo.arrayBuffer();
+    const planilla = await leerPlanillaMadre(datos);
+    // Si trae la hoja PRECIARIO se carga primero, así los consumos encuentran los materiales con su código y precio
+    const hojaPreciario = formData.get("preciario") === "on" ? await leerPreciario(datos, true) : null;
+    const preciario = hojaPreciario && (await importarPreciario(supabase, hojaPreciario, true, aplicar));
     const resumen = await importarPlanilla(supabase, planilla, opciones, aplicar);
     if (aplicar) {
       await supabase.from("pres_importaciones").insert({ autor_id: user.id, archivo: archivo.name, resumen });
       revalidatePath(BASE, "layout");
     }
-    return { ok: true, aplicado: aplicar, archivo: archivo.name, resumen };
+    return { ok: true, aplicado: aplicar, archivo: archivo.name, resumen, preciario };
   } catch (e) {
     return { ok: false, mensaje: `No se pudo leer el archivo: ${(e as Error).message}` };
   }

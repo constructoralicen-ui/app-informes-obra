@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { eliminarConsumo, guardarConsumo, guardarMaterial, renombrarMaterial } from "@/app/presupuestos/admin/acciones-materiales";
 import { coincide, leerNumero } from "@/lib/presupuestos/busqueda";
 import { numeroCampo } from "@/lib/presupuestos/formato";
-import { prefijoSugerido, UNIDADES_MATERIAL, unidadInvalida, type RubroMaterial } from "@/lib/presupuestos/rubrosMateriales";
+import { rubroSugerido, UNIDADES_MATERIAL, unidadInvalida, type RubroMaterial } from "@/lib/presupuestos/rubrosMateriales";
 import { ElegirMaterial, type MaterialOpcion } from "./ElegirMaterial";
 
 export interface ConsumoTarea {
@@ -236,7 +236,7 @@ function AgregarMaterial({ tarea, materiales, rubrosMateriales }: { tarea: Tarea
           onElegir={(m) => setElegido({ id: m.id, nombre: m.nombre, unidad: m.unidad })}
           onNuevo={(nombre) => {
             setElegido({ id: null, nombre, unidad: "" });
-            setRubro(rubrosMateriales.find((r) => r.prefijo === prefijoSugerido(nombre))?.id ?? "");
+            setRubro(rubroSugerido(nombre, rubrosMateriales, materiales) ?? "");
           }}
         />
       ) : (

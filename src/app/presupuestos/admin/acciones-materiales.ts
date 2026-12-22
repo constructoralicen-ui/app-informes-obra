@@ -55,8 +55,11 @@ export async function guardarMaterial(d: DatosMaterial): Promise<Resultado<{ id:
       rubro_id: d.rubro_id || null,
       updated_at: new Date().toISOString(),
     };
+    // Un precio cambiado a mano deja de tener la fecha que traía del Excel
+    const { data: previo } = d.id ? await supabase.from("pres_materiales").select("precio").eq("id", d.id).maybeSingle() : { data: null };
+    const cambiaPrecio = !!previo && (previo.precio == null ? null : Number(previo.precio)) !== d.precio;
     const { data, error } = d.id
-      ? await supabase.from("pres_materiales").update(datos).eq("id", d.id).select("id").single()
+      ? await supabase.from("pres_materiales").update({ ...datos, ...(cambiaPrecio ? { fecha_precio: null } : {}) }).eq("id", d.id).select("id").single()
       : await supabase.from("pres_materiales").insert(datos).select("id").single();
     if (error) throw new Error(error.message.includes("duplicate") ? "Ya existe un material con ese nombre y unidad. Si es el mismo, usá Combinar." : error.message);
     return { id: data.id as string };
@@ -106,7 +109,7 @@ export async function crearRubroMaterial(nombre: string, prefijo: string): Promi
   return comoAdmin(async (supabase) => {
     const datos = { nombre: limpio(nombre), prefijo: limpio(prefijo).toUpperCase(), orden: 50 };
     if (!datos.nombre) throw new Error("El rubro necesita un nombre");
-    if (!/^[A-Z]{3}$/.test(datos.prefijo)) throw new Error("El prefijo del código son 3 letras, por ejemplo COR");
+    if (!/^[A-Z0-9]{2,3}$/.test(datos.prefijo)) throw new Error("El código del rubro son 2 o 3 números o letras, por ejemplo 09");
     const { error } = await supabase.from("pres_rubros_materiales").insert(datos);
     if (error) throw new Error(error.message.includes("duplicate") ? "Ya hay un rubro con ese prefijo" : error.message);
     return {};

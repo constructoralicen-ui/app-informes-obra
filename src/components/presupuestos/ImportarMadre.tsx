@@ -2,6 +2,7 @@
 
 import { useActionState, useState, startTransition } from "react";
 import { importarMadre, type ResultadoImportacion } from "@/app/presupuestos/admin/acciones";
+import { DetallePreciario } from "./ImportarPreciario";
 
 const lista = (items: string[], max = 8) =>
   items.length > max ? `${items.slice(0, max).join(", ")} y ${items.length - max} más` : items.join(", ");
@@ -11,6 +12,7 @@ export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null
   const [estado, accion, cargando] = useActionState<ResultadoImportacion, FormData>(importarMadre, null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [precios, setPrecios] = useState(true);
+  const [preciario, setPreciario] = useState(true);
   // Con consumos ya cargados queda destildado, para no pisar lo editado en la app
   const [consumos, setConsumos] = useState(!tieneConsumos);
 
@@ -20,6 +22,7 @@ export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null
     fd.set("archivo", archivo);
     fd.set("modo", modo);
     if (precios) fd.set("precios", "on");
+    if (preciario) fd.set("preciario", "on");
     if (consumos) fd.set("consumos", "on");
     startTransition(() => accion(fd));
   };
@@ -30,7 +33,7 @@ export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null
       <h2 className="text-lg font-semibold">Actualizar desde Excel</h2>
       <p className="text-sm text-slate-600">
         Subí la planilla madre (.xlsx o .xlsm). Se leen las hojas <b>LISTA MADRE</b> (rubros, tareas, unidad, precio de
-        materiales y de mano de obra) y <b>MATERIALES POR TAREAS</b>. Antes de guardar te muestro qué cambia.
+        materiales y de mano de obra) <b>MATERIALES POR TAREAS</b> y <b>PRECIARIO</b>. Antes de guardar te muestro qué cambia.
         Las tareas que ya no estén en el Excel no se borran: quedan desactivadas.
         {ultima && ` Última importación: ${ultima}.`}
       </p>
@@ -44,6 +47,10 @@ export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={precios} onChange={(e) => setPrecios(e.target.checked)} />
           Actualizar precios (las celdas vacías conservan el precio actual)
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={preciario} onChange={(e) => setPreciario(e.target.checked)} />
+          Actualizar el preciario de materiales
         </label>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={consumos} onChange={(e) => setConsumos(e.target.checked)} />
@@ -81,6 +88,12 @@ export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null
                 Consumos de materiales: {r.consumos}
                 {r.materialesNuevos > 0 && ` (${r.materialesNuevos} materiales nuevos)`}.
                 {r.consumosSinTarea.length > 0 && ` No encontré en la madre estas tareas de consumos: ${lista(r.consumosSinTarea)}.`}
+              </li>
+            )}
+            {estado.preciario && (
+              <li>
+                Preciario:
+                <ul className="list-disc pl-5"><DetallePreciario r={estado.preciario} /></ul>
               </li>
             )}
             {r.avisos.map((a) => (

@@ -10,7 +10,7 @@ import {
 } from "@/app/presupuestos/admin/acciones-materiales";
 import { coincide, leerNumero } from "@/lib/presupuestos/busqueda";
 import { numeroCampo, pesos } from "@/lib/presupuestos/formato";
-import { prefijoSugerido, UNIDADES_MATERIAL, unidadInvalida, type RubroMaterial } from "@/lib/presupuestos/rubrosMateriales";
+import { rubroSugerido, UNIDADES_MATERIAL, unidadInvalida, type RubroMaterial } from "@/lib/presupuestos/rubrosMateriales";
 import { AsociarTareas, type TareaOpcion } from "./AsociarTareas";
 import { ElegirMaterial } from "./ElegirMaterial";
 import { Ventana } from "./Ventana";
@@ -22,6 +22,8 @@ export interface MaterialPreciario {
   unidad: string;
   precio: number | null;
   proveedor: string | null;
+  presentacion: string | null;
+  fecha_precio: string | null;
   rubro_id: string | null;
   updated_at: string;
   tareas: string[]; // ids de las tareas que lo usan
@@ -103,7 +105,7 @@ export function PreciarioMateriales({ materiales, rubros, tareas }: { materiales
         {filtrando && <span className="text-sm text-slate-500">{visibles.length} {visibles.length === 1 ? "resultado" : "resultados"}</span>}
       </div>
 
-      <NuevoMaterial rubros={rubros} onCreado={(id) => setVentana({ tipo: "tareas", id })} />
+      <NuevoMaterial rubros={rubros} materiales={materiales} onCreado={(id) => setVentana({ tipo: "tareas", id })} />
 
       {!grupos.length && <p className="card text-sm text-slate-500">No hay materiales para mostrar.</p>}
       {grupos.map(({ r, suyos }) => {
@@ -137,7 +139,7 @@ export function PreciarioMateriales({ materiales, rubros, tareas }: { materiales
       })}
 
       <datalist id="unidades-pr">{UNIDADES_MATERIAL.map((u) => <option key={u} value={u} />)}</datalist>
-      {ventana?.tipo === "agrupar" && <Agrupar materiales={sinRubro} rubros={rubros} onCerrar={cerrar} />}
+      {ventana?.tipo === "agrupar" && <Agrupar materiales={sinRubro} todos={materiales} rubros={rubros} onCerrar={cerrar} />}
       {ventana?.tipo === "rubro" && <NuevoRubro onCerrar={cerrar} />}
       {ventana?.tipo === "combinar" && elegido && <Combinar material={elegido} materiales={materiales} onCerrar={cerrar} />}
       {ventana?.tipo === "tareas" && elegido && <AsociarTareas material={elegido} tareas={tareas} yaUsan={elegido.tareas} onCerrar={cerrar} />}
@@ -209,19 +211,22 @@ function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: 
           )}
         </div>
       </div>
+      {(m.presentacion || m.fecha_precio) && (
+        <p className="px-1 pt-0.5 text-xs text-slate-500 lg:ml-22">{[m.presentacion, m.fecha_precio && `Precio de ${m.fecha_precio}`].filter(Boolean).join(" · ")}</p>
+      )}
       {error && <p className="px-1 pt-1 text-sm text-red-700">{error}</p>}
     </form>
   );
 }
 
-function NuevoMaterial({ rubros, onCreado }: { rubros: RubroMaterial[]; onCreado: (id: string) => void }) {
+function NuevoMaterial({ rubros, materiales, onCreado }: { rubros: RubroMaterial[]; materiales: MaterialPreciario[]; onCreado: (id: string) => void }) {
   const vacio = { nombre: "", unidad: "", precio: "", proveedor: "", rubro_id: null as string | null };
   const [d, setD] = useState(vacio);
   const [error, setError] = useState("");
   const [ocupado, iniciar] = useTransition();
   const poner = (c: Partial<typeof d>) => setD((x) => ({ ...x, ...c }));
-  // Mientras no se elija a mano, el rubro sale del nombre
-  const rubro = d.rubro_id ?? rubros.find((r) => r.prefijo === prefijoSugerido(d.nombre))?.id ?? "";
+  // Mientras no se elija a mano, el rubro sale de los materiales parecidos
+  const rubro = d.rubro_id ?? rubroSugerido(d.nombre, rubros, materiales) ?? "";
 
   const crear = () =>
     iniciar(async () => {
@@ -249,9 +254,9 @@ function NuevoMaterial({ rubros, onCreado }: { rubros: RubroMaterial[]; onCreado
 }
 
 /** Propuesta de rubro para los materiales que no tienen: se revisa y se aplica toda junta. */
-function Agrupar({ materiales, rubros, onCerrar }: { materiales: MaterialPreciario[]; rubros: RubroMaterial[]; onCerrar: () => void }) {
+function Agrupar({ materiales, todos, rubros, onCerrar }: { materiales: MaterialPreciario[]; todos: MaterialPreciario[]; rubros: RubroMaterial[]; onCerrar: () => void }) {
   const [elegidos, setElegidos] = useState<Record<string, string>>(() =>
-    Object.fromEntries(materiales.map((m) => [m.id, rubros.find((r) => r.prefijo === prefijoSugerido(m.nombre))?.id ?? ""])),
+    Object.fromEntries(materiales.map((m) => [m.id, rubroSugerido(m.nombre, rubros, todos) ?? ""])),
   );
   const [error, setError] = useState("");
   const [ocupado, iniciar] = useTransition();
@@ -269,7 +274,7 @@ function Agrupar({ materiales, rubros, onCerrar }: { materiales: MaterialPreciar
   return (
     <Ventana titulo="Propuesta de rubros" onCerrar={onCerrar}>
       <p className="text-sm text-slate-500">
-        Revisá y cambiá lo que haga falta. Al aplicar, cada material recibe el código de su rubro (por ejemplo COR-001), que reemplaza
+        Revisá y cambiá lo que haga falta. Al aplicar, cada material recibe el código de su rubro (por ejemplo 06-013), que reemplaza
         al que tuviera. Los que dejes sin rubro no se tocan.
       </p>
       <div className="space-y-1">
@@ -352,8 +357,8 @@ function NuevoRubro({ onCerrar }: { onCerrar: () => void }) {
   return (
     <Ventana titulo="Nuevo rubro de materiales" onCerrar={onCerrar}>
       <form onSubmit={(e) => { e.preventDefault(); crear(); }} className="flex flex-wrap items-end gap-3">
-        <label className="flex-1"><span className="label">Nombre</span><input value={nombre} onChange={(e) => setNombre(e.target.value)} required className="input" placeholder="Ej. Pileta" /></label>
-        <label><span className="label">Código (3 letras)</span><input value={prefijo} onChange={(e) => setPrefijo(e.target.value.toUpperCase())} required maxLength={3} className="input w-28" placeholder="PIL" /></label>
+        <label className="flex-1"><span className="label">Nombre</span><input value={nombre} onChange={(e) => setNombre(e.target.value)} required className="input" placeholder="Ej. Artefactos y griferías" /></label>
+        <label><span className="label">Código</span><input value={prefijo} onChange={(e) => setPrefijo(e.target.value.toUpperCase())} required maxLength={3} className="input w-28" placeholder="09" /></label>
         <button disabled={ocupado} className="btn-primary">Crear</button>
       </form>
       <p className="text-sm text-slate-500">Aparece en la lista cuando le asignes un material.</p>
