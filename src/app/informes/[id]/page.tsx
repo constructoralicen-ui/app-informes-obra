@@ -12,6 +12,7 @@ import { EliminarInforme } from "@/components/EliminarInforme";
 import { PresupuestosInforme } from "@/components/presupuestos/PresupuestosInforme";
 import { ajustesGuia } from "@/lib/presupuestos/datosPedido";
 import { urlFoto } from "@/lib/fotos";
+import { puedeEditar, puedeVer, sectorDe } from "@/lib/permisos";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
 const SEVERIDAD: Record<string, string> = {
@@ -46,8 +47,11 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
   const T = TIPOS[tipo];
   const semanal = tipo === "semanal";
 
-  // Mismo criterio que puede_editar en la base
-  const puede = perfil.rol === "admin" || !!permisos?.some((m) => m.obra_id === obra.id);
+  const sector = sectorDe(tipo);
+  if (!puedeVer(perfil, sector)) notFound();
+  const editaSector = puedeEditar(perfil, sector);
+  // Mismo criterio que puede_editar_informe en la base
+  const puede = editaSector && (perfil.rol === "admin" || !!permisos?.some((m) => m.obra_id === obra.id));
   const opcionesGuia = parsearOpciones(guia?.find((a) => a.clave === "opciones_guia")?.valor);
   let obraClickUp = obra.nombre;
   try {
@@ -91,7 +95,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
         pendientes={(tareas ?? []).filter((t) => t.incluir && !t.clickup_task_id).length}
         clickupUrl={informe.clickup_url ?? null}
         eliminar={
-          perfil.rol === "admin" || informe.autor_id === user.id ? (
+          perfil.rol === "admin" || (informe.autor_id === user.id && editaSector) ? (
             <EliminarInforme id={id} obraId={obra.id} volver enClickUp={!!informe.clickup_task_id} />
           ) : null
         }
@@ -192,13 +196,13 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
         />
       </section>
 
-      {!semanal && (
+      {!semanal && puedeVer(perfil, "presupuestos") && (
         <Suspense fallback={<section id="presupuestos" className="card no-print scroll-mt-20 text-sm text-slate-500">Cargando presupuestos…</section>}>
           <PresupuestosInforme
             supabase={supabase}
             informeId={id}
             obra={obra.nombre}
-            puedeEditar={puede}
+            puedeEditar={puede && puedeEditar(perfil, "presupuestos")}
             abierto={typeof presupuesto === "string" ? presupuesto : undefined}
           />
         </Suspense>

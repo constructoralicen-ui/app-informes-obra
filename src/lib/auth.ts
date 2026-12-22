@@ -1,6 +1,8 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { puedeEditar, puedeVer, sectorDe, type Sector } from "@/lib/permisos";
+import { tipoDe } from "@/lib/tipoInforme";
 import type { Perfil } from "@/lib/tipos";
 
 const usuarioActual = cache(async () => {
@@ -44,8 +46,23 @@ export async function requerirAdmin() {
   return ctx;
 }
 
-/** El back de presupuestos lo usan el administrador y los usuarios que él habilite. */
-export const puedeBackPresupuestos = (perfil: Perfil | null) => perfil?.rol === "admin" || !!perfil?.pres_admin;
+/** Usuario con acceso a un sector de la app; si no lo tiene, vuelve al inicio. */
+export async function requerirSector(sector: Sector, nivel: "lectura" | "edicion" = "lectura") {
+  const ctx = await requerirUsuario();
+  if (!(nivel === "edicion" ? puedeEditar : puedeVer)(ctx.perfil, sector)) redirect("/");
+  return ctx;
+}
+
+/** Si el usuario actual puede editar un informe o parte: por la obra y por el sector. */
+export async function puedeEditarInforme(informe: { obra_id: string; tipo: unknown }) {
+  const { supabase, perfil } = await sesionActual();
+  if (!puedeEditar(perfil, sectorDe(tipoDe(informe.tipo)))) return false;
+  const { data } = await supabase.rpc("puede_editar", { o: informe.obra_id });
+  return !!data;
+}
+
+/** El back de presupuestos lo usan el administrador y quienes tienen el sector Precios en edición. */
+export const puedeBackPresupuestos = (perfil: Perfil | null) => puedeEditar(perfil, "precios");
 
 export async function requerirBackPresupuestos() {
   const ctx = await requerirUsuario();

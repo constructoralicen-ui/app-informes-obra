@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { guardarCambios } from "@/app/acciones";
-import { requerirUsuario } from "@/lib/auth";
+import { puedeEditarInforme, requerirUsuario } from "@/lib/auth";
+import { puedeEditar } from "@/lib/permisos";
 import { parsearOpciones } from "@/lib/guia";
 import { enviarAClickUp } from "@/lib/procesar";
 import { claveUnidad, opcionParecida } from "@/lib/presupuestos/parecidas";
@@ -51,12 +52,12 @@ export async function confirmarPresupuesto(
   const { supabase, user, perfil } = await requerirUsuario();
   const { data: informe } = await supabase
     .from("informes")
-    .select("id, titulo, obra_id, clickup_task_id, obras(nombre)")
+    .select("id, titulo, tipo, obra_id, clickup_task_id, obras(nombre)")
     .eq("id", informeId)
     .maybeSingle();
   if (!informe) return { ok: false, mensaje: "No encontré el informe." };
-  const { data: puede } = await supabase.rpc("puede_editar", { o: informe.obra_id });
-  if (!puede) return { ok: false, mensaje: "No tenés permiso para editar esta obra." };
+  if (!(await puedeEditarInforme(informe))) return { ok: false, mensaje: "No tenés permiso para editar esta obra." };
+  if (!puedeEditar(perfil, "presupuestos")) return { ok: false, mensaje: "No tenés permiso para armar presupuestos." };
 
   const filas = d.filas.map((f) => ({
     ...f,

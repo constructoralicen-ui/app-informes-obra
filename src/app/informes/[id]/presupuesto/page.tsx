@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requerirSesion, requerirUsuario } from "@/lib/auth";
+import { puedeEditarInforme, requerirSector, requerirSesion } from "@/lib/auth";
 import { esCelular } from "@/lib/dispositivo";
 import type { Tarea } from "@/lib/tipos";
 import { cargarConsumos, cargarMadre } from "@/lib/presupuestos/datos";
@@ -17,14 +17,14 @@ export default async function PresupuestoInformePage({ params, searchParams }: P
   const tipo = (await searchParams).tipo === "materiales" ? "materiales" : "presupuesto";
   const { supabase } = await requerirSesion();
   const [, { data: informe }, { data: tareas }, rubros, consumos] = await Promise.all([
-    requerirUsuario(),
+    requerirSector("presupuestos", "edicion"),
     supabase.from("informes").select("id, titulo, tipo, created_at, obra_id, obras(nombre)").eq("id", id).maybeSingle(),
     supabase.from("tareas").select("*").eq("informe_id", id).eq("incluir", true).order("created_at").returns<Tarea[]>(),
     cargarMadre(supabase),
     cargarConsumos(supabase),
   ]);
   if (!informe) notFound();
-  const { data: puede } = await supabase.rpc("puede_editar", { o: informe.obra_id });
+  const puede = await puedeEditarInforme(informe);
   // Desde el celular no se arman presupuestos, solo el listado de materiales
   if (!puede || informe.tipo === "semanal" || (tipo === "presupuesto" && (await esCelular()))) redirect(`/informes/${id}`);
 

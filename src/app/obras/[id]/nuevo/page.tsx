@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { requerirSesion, requerirUsuario } from "@/lib/auth";
+import { notFound, redirect } from "next/navigation";
+import { puedeEditarInforme, requerirSesion, requerirUsuario } from "@/lib/auth";
 import { CargaInforme } from "@/components/CargaInforme";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
@@ -9,11 +9,13 @@ export default async function NuevoInforme({ params, searchParams }: PageProps<"
   const tipo = tipoDe((await searchParams).tipo);
   const t = TIPOS[tipo];
   const { supabase } = await requerirSesion();
-  const [, { data: obra }] = await Promise.all([
+  const [, { data: obra }, puede] = await Promise.all([
     requerirUsuario(),
     supabase.from("obras").select("id, nombre").eq("id", id).single(),
+    puedeEditarInforme({ obra_id: id, tipo }),
   ]);
   if (!obra) notFound();
+  if (!puede) redirect(`/obras/${id}`);
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <div>

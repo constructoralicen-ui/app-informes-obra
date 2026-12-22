@@ -6,8 +6,10 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
 
 ## Qué hace
 
-- **Usuarios y permisos**: el administrador crea obras y usuarios, y define quién puede cargar informes
-  (editor) o solo verlos (lector) en cada obra. Los administradores ven todo.
+- **Usuarios y permisos**: el administrador crea obras y usuarios. Entrando a cada usuario elige las obras y los sectores
+  de la app (informes, partes, presupuestos, precios), cada uno sin acceso, en solo lectura o en edición. Para editar un
+  informe hacen falta los dos: la obra y el sector. Los administradores ven todo. Los sectores requieren
+  `supabase/migraciones/020_accesos_por_sector.sql`; la base también los controla (RLS).
 - **Carga en obra**: grabar audio desde el celular o subir audios, sacar fotos o elegirlas de la galería,
   y agregar notas escritas.
 - **IA**: transcripción de audios (OpenAI) + informe y tareas con Claude (`claude-opus-5-5`).
@@ -43,7 +45,7 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
 ## Presupuestos (back de administración)
 
 Módulo aparte para armar presupuestos de obra a partir de una planilla madre de rubros, tareas y precios.
-Solo los administradores entran al back, desde *Ajustes > Back de presupuestos* (`/presupuestos/admin`).
+Al back entran los administradores y los usuarios con el sector *Precios* en edición, desde *Ajustes > Back de presupuestos* (`/presupuestos/admin`).
 
 - **Instalación**: ejecutar `supabase/migraciones/010_presupuestos.sql` en el SQL Editor de Supabase.
   Todas las tablas llevan el prefijo `pres_`.

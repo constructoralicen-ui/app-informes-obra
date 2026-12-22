@@ -458,3 +458,21 @@ export async function marcarNotaDeReunion(taskId: string) {
   await llamar(`/task/${taskId}`, { method: "PUT", body: JSON.stringify({ custom_item_id: id }) });
   return true;
 }
+
+// ---------------- Vincular una obra con su lista ----------------
+
+/** ID de la lista a partir de lo que se pegó: el número solo o el enlace de ClickUp (.../v/li/901234567). */
+export function idDeLista(texto: string): string | null {
+  const t = texto.trim();
+  if (/^\d+$/.test(t)) return t;
+  return t.match(/\/li\/(\d+)/)?.[1] ?? t.match(/\/v\/l\/6-(\d+)-/)?.[1] ?? null;
+}
+
+/** Nombre de la lista, o null si no existe o el token de la app no la ve. */
+export async function nombreLista(listId: string): Promise<string | null> {
+  const res = await fetch(`${API}/list/${listId}`, { headers: { Authorization: token() }, signal: AbortSignal.timeout(8000) });
+  // ClickUp responde 401 tanto si la lista es de otro espacio como si no existe
+  if ([400, 401, 403, 404].includes(res.status)) return null;
+  if (!res.ok) throw new Error(`ClickUp respondió ${res.status}`);
+  return ((await res.json()) as { name: string }).name;
+}

@@ -1,5 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { puedeEditarInforme } from "@/lib/auth";
 import { procesarYEnviar } from "@/lib/procesar";
 
 export const maxDuration = 300;
@@ -17,10 +18,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
   // Con el cliente del usuario: RLS confirma que puede ver el informe
-  const { data: informe } = await supabase.from("informes").select("id, obra_id").eq("id", id).single();
+  const { data: informe } = await supabase.from("informes").select("id, obra_id, tipo").eq("id", id).single();
   if (!informe) return NextResponse.json({ error: "Informe no encontrado" }, { status: 404 });
-  const { data: puede } = await supabase.rpc("puede_editar", { o: informe.obra_id });
-  if (!puede) return NextResponse.json({ error: "Sin permiso para editar" }, { status: 403 });
+  if (!(await puedeEditarInforme(informe))) return NextResponse.json({ error: "Sin permiso para editar" }, { status: 403 });
 
   const origen = new URL(req.url).origin;
   if (new URL(req.url).searchParams.get("fondo") === "1") {

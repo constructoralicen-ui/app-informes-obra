@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requerirSesion, requerirUsuario } from "@/lib/auth";
+import { requerirSector, requerirSesion } from "@/lib/auth";
+import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { listadoMateriales, nombrePresupuesto, obraDe } from "@/lib/presupuestos/calculo";
 import { cargarConsumos, cargarPresupuesto } from "@/lib/presupuestos/datos";
@@ -15,8 +16,8 @@ import { VistaPresupuesto } from "@/components/presupuestos/VistaPresupuesto";
 export default async function VerPresupuestoPage({ params }: PageProps<"/presupuestos/[id]/ver">) {
   const { id } = await params;
   const { supabase } = await requerirSesion();
-  const [, datos, { data: puede }, celular] = await Promise.all([
-    requerirUsuario(),
+  const [{ perfil }, datos, { data: puede }, celular] = await Promise.all([
+    requerirSector("presupuestos"),
     cargarPresupuesto(supabase, id),
     supabase.rpc("pres_puede_editar", { p: id }),
     esCelular(),
@@ -43,7 +44,7 @@ export default async function VerPresupuestoPage({ params }: PageProps<"/presupu
         </p>
       </div>
       <div className="no-print flex flex-wrap gap-2">
-        {puede && !celular && <Link href={`/presupuestos/${id}`} className="btn-primary">✏️ Editar</Link>}
+        {puede && !celular && puedeEditar(perfil, "presupuestos") && <Link href={`/presupuestos/${id}`} className="btn-primary">✏️ Editar</Link>}
         <CompartirPdf url={`/api/presupuestos/${id}/pdf${soloMateriales ? "?solo=materiales" : ""}`} />
         {pedido && materiales.length > 0 && (
           <PedirMateriales enlace={enlacePedido(pedido, p.titulo ?? "", items, consumos)} listado={textoMateriales(materiales)} aviso={pedido.aviso} />

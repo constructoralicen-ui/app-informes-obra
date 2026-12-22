@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requerirUsuario } from "@/lib/auth";
+import { puedeVerEnlace } from "@/lib/permisos";
 import { IlustracionObra } from "@/components/IlustracionObra";
 
 interface Acceso {
@@ -69,6 +70,7 @@ const GRUPOS: { titulo: string; grilla: string; accesos: Acceso[] }[] = [
 /** Página de inicio: solo accesos, sin consultas, para que abra enseguida. */
 export default async function Inicio() {
   const { perfil } = await requerirUsuario();
+  const grupos = GRUPOS.map((g) => ({ ...g, accesos: g.accesos.filter((a) => puedeVerEnlace(perfil, a.href)) })).filter((g) => g.accesos.length);
   const hoy = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" });
 
   return (
@@ -78,12 +80,12 @@ export default async function Inicio() {
         <div className="relative sm:max-w-[45%]">
           <p className="text-sm text-white/75 first-letter:uppercase">{hoy}</p>
           <h1 className="mt-1 break-words text-3xl font-bold leading-tight text-white sm:text-4xl">Hola, {perfil.nombre ?? perfil.email}</h1>
-          <p className="mt-2 text-white/85">¿Qué querés hacer?</p>
+          <p className="mt-2 text-white/85">{grupos.length ? "¿Qué querés hacer?" : "Todavía no tenés sectores habilitados. Pedile al administrador que te dé acceso."}</p>
         </div>
       </section>
 
       <div className="grid gap-8 lg:grid-cols-5 lg:gap-6">
-        {GRUPOS.map((g) => (
+        {grupos.map((g) => (
           <section key={g.titulo} className={`grid grid-rows-[auto_1fr] gap-3 ${g.grilla}`}>
             <h2 className="col-span-full text-xl font-bold">{g.titulo}</h2>
             {g.accesos.map((a) => (

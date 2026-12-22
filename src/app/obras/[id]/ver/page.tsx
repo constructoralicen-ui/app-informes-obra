@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requerirSesion, requerirUsuario } from "@/lib/auth";
+import { requerirSector, requerirSesion } from "@/lib/auth";
 import type { ContenidoInforme } from "@/lib/tipos";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
@@ -8,6 +8,7 @@ import { CompartirPdf } from "@/components/CompartirPdf";
 import { ETIQUETA_NIVEL, consultaNivel, informesDelNivel, nivelDe, nombreNivel } from "@/lib/niveles";
 import { urlFoto } from "@/lib/fotos";
 import { agruparPorRubro } from "@/lib/rubros";
+import { sectorDe } from "@/lib/permisos";
 import { TIPOS } from "@/lib/tipoInforme";
 
 const ZONA = "America/Argentina/Buenos_Aires";
@@ -27,7 +28,7 @@ export default async function VerNivelPage({ params, searchParams }: PageProps<"
   if (!n) notFound();
   const { supabase } = await requerirSesion();
   const [, { data: obra }, ids] = await Promise.all([
-    requerirUsuario(),
+    requerirSector(sectorDe(n.tipo)),
     supabase.from("obras").select("id, nombre, direccion").eq("id", id).single(),
     informesDelNivel(supabase, id, n),
   ]);

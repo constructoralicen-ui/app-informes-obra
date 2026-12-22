@@ -4,6 +4,7 @@ import localFont from "next/font/local";
 import { Suspense } from "react";
 import Link from "next/link";
 import { puedeBackPresupuestos, sesionActual } from "@/lib/auth";
+import { puedeVer, puedeVerObras } from "@/lib/permisos";
 import { RegistrarSW } from "@/components/RegistrarSW";
 import { InstalarApp } from "@/components/InstalarApp";
 import { MenuMovil } from "@/components/MenuMovil";
@@ -27,6 +28,8 @@ async function Encabezado() {
   const { user, perfil } = await sesionActual();
   if (!user) return null;
   const esAdmin = perfil?.rol === "admin";
+  const obras = puedeVerObras(perfil);
+  const presupuestos = puedeVer(perfil, "presupuestos");
   const backPresupuestos = puedeBackPresupuestos(perfil);
   const link = "text-slate-600 hover:text-slate-900";
 
@@ -40,12 +43,12 @@ async function Encabezado() {
         <div className="ml-auto flex items-center gap-4">
           <div className="hidden items-center gap-5 sm:flex">
             <Link href="/" className={link}>Inicio</Link>
-            <Link href="/obras" className={link}>Obras</Link>
-            <Link href="/presupuestos" className={link}>Presupuestos</Link>
+            {obras && <Link href="/obras" className={link}>Obras</Link>}
+            {presupuestos && <Link href="/presupuestos" className={link}>Presupuestos</Link>}
             <MenuAjustes esAdmin={esAdmin} backPresupuestos={backPresupuestos} />
           </div>
           <InstalarApp />
-          <MenuMovil esAdmin={esAdmin} backPresupuestos={backPresupuestos} />
+          <MenuMovil esAdmin={esAdmin} obras={obras} presupuestos={presupuestos} backPresupuestos={backPresupuestos} />
         </div>
       </nav>
     </header>
