@@ -5,6 +5,7 @@ import { AplicarAjuste } from "@/components/presupuestos/AplicarAjuste";
 import { numeroCampo } from "@/lib/presupuestos/formato";
 import { Fragment } from "react";
 import { PAGINA_CAC, combinar, obtenerCac } from "@/lib/presupuestos/cac";
+import { PAGINA_ICC, PAGINA_IPC, obtenerIcc, obtenerIpc } from "@/lib/presupuestos/indec";
 import {
   FAMILIAS,
   INDICADORES,
@@ -43,7 +44,7 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
   // Últimos 7 meses (más uno anterior para calcular variaciones)
   const meses: string[] = [periodo];
   for (let i = 0; i < 7; i++) meses.push(mesAnterior(meses[meses.length - 1]));
-  const [{ data: filas }, { data: ajustes }, cac] = await Promise.all([
+  const [{ data: filas }, { data: ajustes }, cac, icc, ipc] = await Promise.all([
     supabase.from("pres_indicadores").select("periodo, indicador, valor, variacion").in("periodo", meses).returns<FilaIndicador[]>(),
     supabase
       .from("pres_ajustes")
@@ -52,10 +53,17 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
       .limit(50)
       .returns<Ajuste[]>(),
     obtenerCac(),
+    obtenerIcc(),
+    obtenerIpc(),
   ]);
-  const datos = combinar(filas ?? [], cac.filter((f) => meses.includes(f.periodo)));
-  const publicadoDelMes = (clave: string) => cac.find((f) => f.periodo === periodo && f.indicador === clave)?.valor;
-  const ultimoCac = cac.reduce((max, f) => (f.periodo > max ? f.periodo : max), "");
+  const publicados = [...cac, ...icc, ...ipc];
+  const datos = combinar(filas ?? [], publicados.filter((f) => meses.includes(f.periodo)));
+  const publicadoDelMes = (clave: string) => publicados.find((f) => f.periodo === periodo && f.indicador === clave)?.valor;
+  const fuentes = [
+    { nombre: "CAC", sitio: "iKiwi", pagina: PAGINA_CAC, filas: cac },
+    { nombre: "ICC", sitio: "INDEC", pagina: PAGINA_ICC, filas: icc },
+    { nombre: "IPC", sitio: "INDEC", pagina: PAGINA_IPC, filas: ipc },
+  ].map((f) => ({ ...f, ultimo: f.filas.reduce((max, x) => (x.periodo > max ? x.periodo : max), "") }));
   const delMes = (clave: string) => datos.find((f) => f.periodo === periodo && f.indicador === clave);
   const recMat = recomendacion(datos, periodo, "material");
   const recMo = recomendacion(datos, periodo, "mano_obra");
@@ -99,17 +107,24 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
             Cargá el <b>valor</b> del índice (o el valor hora de UOCRA) y la variación se calcula sola contra el mes
             anterior. Si ya tenés el porcentaje publicado, escribilo directo en <b>Variación %</b>.
           </p>
-          <p className="text-sm text-slate-600">
-            {ultimoCac ? (
-              <>
-                El <b>CAC</b> se completa solo desde <a href={PAGINA_CAC} target="_blank" rel="noreferrer" className="underline">iKiwi</a>.
-                Último mes publicado: <Link href={`?mes=${ultimoCac.slice(0, 7)}`} className="underline">{nombreMes(ultimoCac)}</Link>.
-                Si escribís otro valor, vale el tuyo; si lo borrás, vuelve el publicado.
-              </>
-            ) : (
-              <>No se pudo traer el CAC de <a href={PAGINA_CAC} target="_blank" rel="noreferrer" className="underline">iKiwi</a> en este momento. Podés cargarlo a mano.</>
-            )}
-          </p>
+          <div className="space-y-1 text-sm text-slate-600">
+            <p>
+              El CAC, el ICC y el IPC se completan solos; UOCRA se carga a mano. Si escribís otro valor, vale el tuyo; si lo
+              borrás, vuelve el publicado.
+            </p>
+            <ul className="flex flex-wrap gap-x-6 gap-y-1">
+              {fuentes.map((f) => (
+                <li key={f.nombre}>
+                  <b>{f.nombre}</b> (<a href={f.pagina} target="_blank" rel="noreferrer" className="underline">{f.sitio}</a>):{" "}
+                  {f.ultimo ? (
+                    <>último mes <Link href={`?mes=${f.ultimo.slice(0, 7)}`} className="underline">{nombreMes(f.ultimo)}</Link></>
+                  ) : (
+                    <span className="text-amber-600">no se pudo traer, podés cargarlo a mano</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[56rem] text-sm">
               <thead className="text-xs uppercase text-slate-500">
