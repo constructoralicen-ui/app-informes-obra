@@ -64,7 +64,7 @@ export async function presupuestoPdf(d: DatosExportacion) {
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
           <View>
             <Text style={s.h}>Presupuesto · {d.titulo}</Text>
-            <Text style={s.sub}>Obra: {d.obra ?? "—"}   ·   {d.fecha}   ·   {d.nombreVista}</Text>
+            <Text style={s.sub}>Obra: {d.obra ?? "—"}   ·   {d.fecha}   ·   {d.nombreVista}   ·   Precios sin IVA</Text>
           </View>
           <Svg viewBox={LOGO_VIEWBOX} style={{ height: 26, width: (26 * 477.2) / 189.14 }}>
             {LOGO_TRAZOS.map((t, i) => <Path key={i} d={t} fill={AZUL} />)}
@@ -109,7 +109,7 @@ export async function presupuestoPdf(d: DatosExportacion) {
               <View style={[s.fila, { color: GRIS }]}><Text style={{ flex: 1 }}>Mano de obra</Text><Text>{pesos(d.totales.manoObra)}</Text></View>
             </>
           )}
-          <View style={s.fila}><Text style={{ flex: 1, fontWeight: 700 }}>Subtotal</Text><Text style={{ fontWeight: 700 }}>{pesos(d.totales.neto)}</Text></View>
+          <View style={s.fila}><Text style={{ flex: 1, fontWeight: 700 }}>Subtotal sin IVA</Text><Text style={{ fontWeight: 700 }}>{pesos(d.totales.neto)}</Text></View>
           <View style={s.fila}><Text style={{ flex: 1 }}>IVA {(d.iva * 100).toLocaleString("es-AR")} %</Text><Text>{pesos(d.totales.iva)}</Text></View>
           <View style={[s.fila, { borderBottomWidth: 0, paddingTop: 6 }]}>
             <Text style={{ flex: 1, fontWeight: 700, color: AZUL, fontSize: 14 }}>Total + IVA</Text>
@@ -138,8 +138,8 @@ export async function presupuestoPdf(d: DatosExportacion) {
               <Text style={{ width: 60 }}>UNIDAD</Text>
               <Text style={[{ width: 90 }, s.der]}>CALCULADA</Text>
               <Text style={[{ width: 90 }, s.der]}>A COMPRAR</Text>
-              <Text style={[{ width: 110 }, s.der]}>PRECIO UNIT.</Text>
-              <Text style={[{ width: 120, paddingRight: 4 }, s.der]}>SUBTOTAL</Text>
+              <Text style={[{ width: 110 }, s.der]}>P.U. SIN IVA</Text>
+              <Text style={[{ width: 120, paddingRight: 4 }, s.der]}>SUBT. SIN IVA</Text>
             </View>
             {d.materiales.map((m) => (
               <View key={`${m.material}|${m.unidad}`} style={s.fila} wrap={false}>

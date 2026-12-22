@@ -351,11 +351,11 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
                       </label>
                     )}
                     <label>
-                      <span className="label">Precio unit. materiales</span>
+                      <span className="label">Materiales, unit. sin IVA</span>
                       <input className="input text-right" inputMode="decimal" value={f.material} onChange={(e) => cambiar(f.key, { material: e.target.value })} />
                     </label>
                     <label>
-                      <span className="label">Precio unit. mano de obra</span>
+                      <span className="label">Mano de obra, unit. sin IVA</span>
                       <input className="input text-right" inputMode="decimal" value={f.manoObra} onChange={(e) => cambiar(f.key, { manoObra: e.target.value })} />
                     </label>
                   </div>
@@ -402,7 +402,7 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
 function Valores({ t }: { t: TareaMadre }) {
   return (
     <span className="block text-xs text-slate-500">
-      Mat. <b className="font-semibold text-slate-700">{pesos(t.precio_material)}</b> · MDO <b className="font-semibold text-slate-700">{pesos(t.precio_mano_obra)}</b>
+      Mat. <b className="font-semibold text-slate-700">{pesos(t.precio_material)}</b> · MDO <b className="font-semibold text-slate-700">{pesos(t.precio_mano_obra)}</b> · sin IVA
     </span>
   );
 }

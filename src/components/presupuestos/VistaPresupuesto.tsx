@@ -8,6 +8,7 @@ export function VistaPresupuesto({ items, iva }: { items: Item[]; iva: number })
   if (!items.length) return <p className="card text-sm text-slate-500">Este presupuesto todavía no tiene tareas.</p>;
   return (
     <div className="space-y-3">
+      <p className="text-sm text-slate-500">Los importes de materiales y mano de obra están sin IVA. El IVA se suma al final.</p>
       {grupos.map((g) => (
         <details key={g.clave} open className="group/rubro card overflow-hidden p-0">
           <summary className="flex cursor-pointer list-none items-center gap-3 bg-slate-100 px-4 py-3 [&::-webkit-details-marker]:hidden">
@@ -35,12 +36,12 @@ export function VistaPresupuesto({ items, iva }: { items: Item[]; iva: number })
         </details>
       ))}
       <div className="card space-y-1">
-        <p className="flex justify-between"><span>Subtotal</span><span>{pesos(tot.neto)}</span></p>
+        <p className="flex justify-between"><span>Subtotal sin IVA</span><span>{pesos(tot.neto)}</span></p>
         <p className="flex justify-between text-slate-500">
           <span>IVA {(iva * 100).toLocaleString("es-AR", { maximumFractionDigits: 2 })} %</span>
           <span>{pesos(tot.iva)}</span>
         </p>
-        <p className="flex justify-between border-t border-slate-200 pt-2 text-xl font-bold text-celeste"><span>Total</span><span>{pesos(tot.total)}</span></p>
+        <p className="flex justify-between border-t border-slate-200 pt-2 text-xl font-bold text-celeste"><span>Total con IVA</span><span>{pesos(tot.total)}</span></p>
       </div>
     </div>
   );

@@ -83,11 +83,11 @@ export function EditarTarea({
             <datalist id="unidades-et">{UNIDADES.map((u) => <option key={u} value={u} />)}</datalist>
           </div>
           <div>
-            <label className="label" htmlFor="et-mat">$ Unit. material</label>
+            <label className="label" htmlFor="et-mat">$ Material s/IVA</label>
             <CampoNumero id="et-mat" valor={material} onCambio={setMaterial} className="input text-right" />
           </div>
           <div>
-            <label className="label" htmlFor="et-mo">$ Unit. mano obra</label>
+            <label className="label" htmlFor="et-mo">$ M. obra s/IVA</label>
             <CampoNumero id="et-mo" valor={manoObra} onCambio={setManoObra} className="input text-right" />
           </div>
         </div>

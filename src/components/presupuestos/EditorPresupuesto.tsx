@@ -433,9 +433,9 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                         <th className="px-2 py-1.5">Tarea</th>
                         <th className="px-2 py-1.5">Unid.</th>
                         <th className="w-24 px-2 py-1.5 text-right">Cantidad</th>
-                        {verMat && <th className="px-2 py-1.5 text-right">P.U. mat.</th>}
-                        {verMo && <th className="px-2 py-1.5 text-right">P.U. M.O.</th>}
-                        <th className="px-2 py-1.5 text-right">Total</th>
+                        {verMat && <th className="px-2 py-1.5 text-right">P.U. mat. s/IVA</th>}
+                        {verMo && <th className="px-2 py-1.5 text-right">P.U. M.O. s/IVA</th>}
+                        <th className="px-2 py-1.5 text-right">Total s/IVA</th>
                         <th className="w-16" />
                       </tr>
                     </thead>
@@ -507,13 +507,13 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                 <div className="card ml-auto max-w-md space-y-1 text-sm">
                   {vista === "ambos" && (
                     <>
-                      <p className="flex justify-between text-slate-500"><span>Materiales</span><span>{pesos(tot.material)}</span></p>
-                      <p className="flex justify-between text-slate-500"><span>Mano de obra</span><span>{pesos(tot.manoObra)}</span></p>
+                      <p className="flex justify-between text-slate-500"><span>Materiales (sin IVA)</span><span>{pesos(tot.material)}</span></p>
+                      <p className="flex justify-between text-slate-500"><span>Mano de obra (sin IVA)</span><span>{pesos(tot.manoObra)}</span></p>
                     </>
                   )}
-                  <p className="flex justify-between font-semibold"><span>Subtotal {vista !== "ambos" && `(${NOMBRE_VISTA[vista].toLowerCase()})`}</span><span>{pesos(tot.neto)}</span></p>
+                  <p className="flex justify-between font-semibold"><span>Subtotal sin IVA {vista !== "ambos" && `(${NOMBRE_VISTA[vista].toLowerCase()})`}</span><span>{pesos(tot.neto)}</span></p>
                   <p className="flex justify-between"><span>IVA {pct(iva)}</span><span>{pesos(tot.iva)}</span></p>
-                  <p className="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold text-celeste"><span>Total</span><span>{pesos(tot.total)}</span></p>
+                  <p className="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold text-celeste"><span>Total con IVA</span><span>{pesos(tot.total)}</span></p>
                   {sinCantidad > 0 && <p className="text-xs text-amber-600">{sinCantidad} tareas todavía sin cantidad.</p>}
                 </div>
               )}
@@ -542,7 +542,7 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                       <th className="px-3 py-2">Unidad</th>
                       <th className="px-3 py-2 text-right">Cantidad calculada</th>
                       <th className="px-3 py-2 text-right">A comprar</th>
-                      <th className="px-3 py-2 text-right">Precio unit.</th>
+                      <th className="px-3 py-2 text-right">P. unit. sin IVA</th>
                       <th className="px-4 py-2 text-right">Subtotal</th>
                     </tr>
                   </thead>

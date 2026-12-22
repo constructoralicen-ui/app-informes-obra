@@ -5,3 +5,5 @@ export const IVA_MATERIALES = 0.21;
 export const diceSinIva = (encabezado: string) => /sin iva/i.test(encabezado);
 
 export const sacarIva = (precio: number | null) => (precio == null ? null : Math.round((precio / (1 + IVA_MATERIALES)) * 100) / 100);
+
+export const sumarIva = (precio: number) => precio * (1 + IVA_MATERIALES);

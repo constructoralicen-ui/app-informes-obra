@@ -10,6 +10,7 @@ import {
 } from "@/app/presupuestos/admin/acciones-materiales";
 import { coincide, leerNumero } from "@/lib/presupuestos/busqueda";
 import { numeroCampo, pesos } from "@/lib/presupuestos/formato";
+import { sacarIva, sumarIva } from "@/lib/presupuestos/iva";
 import { rubroSugerido, UNIDADES_MATERIAL, unidadInvalida, type RubroMaterial } from "@/lib/presupuestos/rubrosMateriales";
 import { AsociarTareas, type TareaOpcion } from "./AsociarTareas";
 import { ElegirMaterial } from "./ElegirMaterial";
@@ -34,7 +35,7 @@ type Abierta =
   | { tipo: "agrupar" | "rubro" }
   | null;
 
-const FILA = "grid grid-cols-2 items-center gap-2 lg:grid-cols-[5rem_minmax(14rem,1fr)_5.5rem_8rem_11rem_12rem_9.5rem]";
+const FILA = "grid grid-cols-2 items-start gap-2 lg:grid-cols-[5rem_minmax(14rem,1fr)_5.5rem_8rem_11rem_12rem_9.5rem]";
 const SIN_RUBRO = "sin-rubro";
 
 /** Preciario agrupado por rubro de compra, con buscador en vivo. */
@@ -70,6 +71,7 @@ export function PreciarioMateriales({ materiales, rubros, tareas }: { materiales
             {materiales.length} materiales{sinPrecio > 0 && <span className="text-amber-600"> · {sinPrecio} sin precio</span>}. Lo que
             cambies acá se ve en toda la app y en los Excel que descargues.
           </p>
+          <p className="text-sm text-slate-500">Los precios se guardan <b>sin IVA</b>. Debajo de cada uno está el valor con IVA (21 %), para compararlo con el del proveedor.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setVentana({ tipo: "rubro" })} className="btn-secondary">+ Rubro</button>
@@ -156,6 +158,37 @@ function SelectorRubro({ valor, rubros, onCambio }: { valor: string; rubros: Rub
   );
 }
 
+/** Precio sin IVA, con el equivalente con IVA debajo. Al escribir uno nuevo ofrece sacarle el IVA. */
+function PrecioSinIva({ valor, onCambio, editado, className = "", ...resto }: {
+  valor: string;
+  onCambio: (valor: string) => void;
+  editado: boolean;
+  className?: string;
+  placeholder: string;
+  "aria-label": string;
+}) {
+  const [descontado, setDescontado] = useState<string | null>(null); // para no sacarlo dos veces
+  const n = leerNumero(valor);
+  const sacar = () => {
+    const nuevo = numeroCampo(sacarIva(n));
+    setDescontado(nuevo);
+    onCambio(nuevo);
+  };
+  return (
+    <div className="min-w-0">
+      <input value={valor} onChange={(e) => onCambio(e.target.value)} inputMode="decimal" className={`input ${className}`} {...resto} />
+      {n != null && Number.isFinite(n) && (
+        <p className="px-1 pt-0.5 text-xs text-slate-500">
+          {pesos(sumarIva(n))} con IVA
+          {editado && valor !== descontado && (
+            <button type="button" onClick={sacar} className="block text-left text-celeste underline">Lo escribí con IVA: sacárselo</button>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: RubroMaterial[]; onVentana: (tipo: "combinar" | "tareas") => void }) {
   const inicial = { nombre: m.nombre, unidad: m.unidad, precio: numeroCampo(m.precio), proveedor: m.proveedor ?? "", rubro_id: m.rubro_id ?? "" };
   const [d, setD] = useState(inicial);
@@ -182,17 +215,16 @@ function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: 
   return (
     <form onSubmit={(e) => { e.preventDefault(); guardar(); }} className={`rounded-xl p-1 hover:bg-slate-50 ${ocupado ? "opacity-60" : ""}`}>
       <div className={FILA}>
-        <span className="text-sm text-celeste">{m.codigo ?? "—"}</span>
+        <span className="pt-2 text-sm text-celeste">{m.codigo ?? "—"}</span>
         <input value={d.nombre} onChange={(e) => poner({ nombre: e.target.value })} className="input order-first col-span-2 lg:order-none lg:col-span-1" aria-label="Material" title={d.nombre} />
         <input value={d.unidad} onChange={(e) => poner({ unidad: e.target.value })} list="unidades-pr" className={`input ${unidadInvalida(d.unidad) ? "border-amber-500" : ""}`} aria-label="Unidad" />
-        <input
-          value={d.precio}
-          onChange={(e) => poner({ precio: e.target.value })}
-          inputMode="decimal"
-          className={`input ${m.precio == null ? "border-amber-500" : ""}`}
+        <PrecioSinIva
+          valor={d.precio}
+          onCambio={(precio) => poner({ precio })}
+          editado={d.precio !== inicial.precio}
+          className={m.precio == null ? "border-amber-500" : ""}
           placeholder="Sin precio"
           aria-label="Precio sin IVA"
-          title={m.precio != null ? pesos(m.precio) : undefined}
         />
         <input value={d.proveedor} onChange={(e) => poner({ proveedor: e.target.value })} className="input" placeholder="Proveedor" aria-label="Proveedor" />
         <SelectorRubro valor={d.rubro_id} rubros={rubros} onCambio={(rubro_id) => poner({ rubro_id })} />
@@ -243,7 +275,7 @@ function NuevoMaterial({ rubros, materiales, onCreado }: { rubros: RubroMaterial
         <span className="text-sm font-semibold text-slate-500">Nuevo</span>
         <input value={d.nombre} onChange={(e) => poner({ nombre: e.target.value })} required className="input order-first col-span-2 lg:order-none lg:col-span-1" placeholder="Material, medida, marca…" aria-label="Nuevo material" />
         <input value={d.unidad} onChange={(e) => poner({ unidad: e.target.value })} required list="unidades-pr" className="input" placeholder="Unidad" aria-label="Unidad del nuevo material" />
-        <input value={d.precio} onChange={(e) => poner({ precio: e.target.value })} inputMode="decimal" className="input" placeholder="$ Sin IVA" aria-label="Precio del nuevo material" />
+        <PrecioSinIva valor={d.precio} onCambio={(precio) => poner({ precio })} editado placeholder="$ Sin IVA" aria-label="Precio sin IVA del nuevo material" />
         <input value={d.proveedor} onChange={(e) => poner({ proveedor: e.target.value })} className="input" placeholder="Proveedor" aria-label="Proveedor del nuevo material" />
         <SelectorRubro valor={rubro} rubros={rubros} onCambio={(rubro_id) => poner({ rubro_id })} />
         <button disabled={ocupado} className="btn-primary col-span-2 py-2 lg:col-span-1">{ocupado ? "Agregando…" : "+ Agregar"}</button>
@@ -325,7 +357,7 @@ function Combinar({ material, materiales, onCerrar }: { material: MaterialPrecia
             Queda <b>{destino.nombre}</b> ({destino.unidad}) y se borra <b>{material.nombre}</b> ({material.unidad}).
             {usos > 0 && ` ${usos === 1 ? "La tarea que lo usa pasa" : `Las ${usos} tareas que lo usan pasan`} a usar el que queda.`}
           </p>
-          <p className="text-slate-500">Precio que queda: {destino.precio != null ? pesos(destino.precio) : material.precio != null ? `el de "${material.nombre}"` : "sin precio"}.</p>
+          <p className="text-slate-500">Precio que queda (sin IVA): {destino.precio != null ? pesos(destino.precio) : material.precio != null ? `el de "${material.nombre}"` : "sin precio"}.</p>
           {otraUnidad && (
             <label className="flex flex-wrap items-center gap-2">
               Tienen distinta unidad: 1 {material.unidad} equivale a

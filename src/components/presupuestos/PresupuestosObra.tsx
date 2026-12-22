@@ -29,7 +29,7 @@ export function PresupuestosObra({ lista }: { lista: PresupuestoDeObra[] }) {
                 {p.tipo === "materiales" ? "Listado de materiales" : "Presupuesto"} · {p.pres_items.length} tareas · {p.profiles?.nombre ?? p.profiles?.email ?? "—"} · {fechaCorta(p.updated_at)}
               </span>
             </span>
-            {p.tipo !== "materiales" && <span className="font-semibold">{pesos(neto * (1 + Number(p.iva)))}</span>}
+            {p.tipo !== "materiales" && <span className="font-semibold">{pesos(neto * (1 + Number(p.iva)))} <span className="text-xs font-normal text-slate-500">con IVA</span></span>}
           </Link>
         );
       })}
