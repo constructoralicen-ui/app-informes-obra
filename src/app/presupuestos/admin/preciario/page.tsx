@@ -1,5 +1,4 @@
 import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
-import { ImportarPreciario } from "@/components/presupuestos/ImportarPreciario";
 import { PreciarioMateriales, type MaterialPreciario } from "@/components/presupuestos/PreciarioMateriales";
 import { cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
 import type { RubroMaterial } from "@/lib/presupuestos/rubrosMateriales";
@@ -27,10 +26,5 @@ export default async function PreciarioPage() {
   const materiales = filas.map(({ pres_consumos, ...m }) => ({ ...m, tareas: pres_consumos.map((c) => c.tarea_id) }));
   const tareas = madre.flatMap((r) => r.tareas.map((t) => ({ id: t.id, nombre: t.nombre, unidad: t.unidad, rubro: r.nombre })));
 
-  return (
-    <div className="space-y-6">
-      <PreciarioMateriales materiales={materiales} rubros={rubros ?? []} tareas={tareas} />
-      <ImportarPreciario />
-    </div>
-  );
+  return <PreciarioMateriales materiales={materiales} rubros={rubros ?? []} tareas={tareas} />;
 }

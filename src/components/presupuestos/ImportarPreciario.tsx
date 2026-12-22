@@ -2,6 +2,7 @@
 
 import { useActionState, useState, startTransition } from "react";
 import { importarPreciarioExcel, type ResultadoPreciario } from "@/app/presupuestos/admin/acciones";
+import { ErrorImportacion } from "@/components/importar/ErrorImportacion";
 import type { ResumenPreciario } from "@/lib/presupuestos/preciario";
 
 const lista = (items: string[], max = 8) =>
@@ -43,14 +44,9 @@ export function ImportarPreciario() {
 
   return (
     <section className="card space-y-3">
-      <h2 className="text-lg font-semibold">Actualizar precios desde Excel</h2>
-      <p className="text-sm text-slate-600">
-        El Excel tiene que tener una fila de encabezados con <b>MATERIAL</b> (o DESCRIPCIÓN) y <b>PRECIO</b>; si tiene
-        <b> CÓDIGO</b>, <b>RUBRO</b>, <b>UNIDAD</b> o <b>PROVEEDOR</b> también se usan. Los materiales se reconocen por nombre
-        y unidad (también por los nombres que tuvieron antes) o por código.
-        Podés descargar el preciario actual como modelo.
-      </p>
-      <input type="file" accept=".xlsx,.xlsm" className="input" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
+      <h2 className="text-lg font-semibold">Subir el preciario</h2>
+      <p className="text-sm text-slate-600">Antes de guardar te muestro qué cambia.</p>
+      <input type="file" aria-label="Excel del preciario" accept=".xlsx,.xlsm" className="input" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
       <label className="flex items-center gap-2 text-sm text-slate-700">
         <input type="checkbox" checked={nuevos} onChange={(e) => setNuevos(e.target.checked)} />
         Agregar al preciario los materiales que todavía no están
@@ -69,7 +65,7 @@ export function ImportarPreciario() {
           </button>
         )}
       </div>
-      {estado && !estado.ok && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{estado.mensaje}</p>}
+      {estado && !estado.ok && <ErrorImportacion {...estado} />}
       {estado?.ok && r && (
         <div className={`space-y-1 rounded-xl p-3 text-sm ${estado.aplicado ? "bg-emerald-50 text-emerald-800" : "bg-sky-50 text-sky-800"}`}>
           <p className="font-semibold">

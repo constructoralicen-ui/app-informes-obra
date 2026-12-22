@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
+import { mensajeOtraPestana, type TipoArchivo } from "@/lib/archivos";
+import { archivoDeOtraPestana } from "@/lib/reconocerArchivo";
 import { leerPlanillaMadre } from "@/lib/presupuestos/excel";
 import { importarPlanilla, type ResumenImportacion } from "@/lib/presupuestos/importar";
 import { sacarIva } from "@/lib/presupuestos/iva";
@@ -24,7 +26,7 @@ function num(f: FormData, k: string): number | null {
 // ---------- Importar Excel madre ----------
 export type ResultadoImportacion =
   | null
-  | { ok: false; mensaje: string }
+  | { ok: false; mensaje: string; corresponde?: TipoArchivo }
   | { ok: true; aplicado: boolean; archivo: string; resumen: ResumenImportacion; preciario: ResumenPreciario | null; sinIva: string | null };
 
 export async function importarMadre(_prev: ResultadoImportacion, formData: FormData): Promise<ResultadoImportacion> {
@@ -38,6 +40,8 @@ export async function importarMadre(_prev: ResultadoImportacion, formData: FormD
   };
   try {
     const datos = await archivo.arrayBuffer();
+    const otra = await archivoDeOtraPestana(datos, "madre");
+    if (otra) return { ok: false, mensaje: mensajeOtraPestana(otra), corresponde: otra };
     const planilla = await leerPlanillaMadre(datos);
     // Si trae la hoja PRECIARIO se carga primero, así los consumos encuentran los materiales con su código y precio
     const hojaPreciario = formData.get("preciario") === "on" ? await leerPreciario(datos, true) : null;
@@ -53,6 +57,7 @@ export async function importarMadre(_prev: ResultadoImportacion, formData: FormD
     if (aplicar) {
       await supabase.from("pres_importaciones").insert({ autor_id: user.id, archivo: archivo.name, resumen });
       revalidatePath(BASE, "layout");
+      revalidatePath("/importar");
     }
     return { ok: true, aplicado: aplicar, archivo: archivo.name, resumen, preciario, sinIva: [...avisosIva].join(" ") || null };
   } catch (e) {
@@ -109,7 +114,7 @@ export async function guardarTarea(formData: FormData) {
 // ---------- Preciario de materiales ----------
 export type ResultadoPreciario =
   | null
-  | { ok: false; mensaje: string }
+  | { ok: false; mensaje: string; corresponde?: TipoArchivo }
   | { ok: true; aplicado: boolean; archivo: string; resumen: ResumenPreciario; sinIva: string | null };
 
 /** Si los precios de materiales del Excel incluyen IVA, se lo saca. Devuelve qué se hizo, para mostrarlo en la vista previa. */
@@ -126,7 +131,10 @@ export async function importarPreciarioExcel(_prev: ResultadoPreciario, formData
   if (!(archivo instanceof File) || !archivo.size) return { ok: false, mensaje: "Elegí el archivo Excel con los precios." };
   const aplicar = formData.get("modo") === "aplicar";
   try {
-    const leido = await leerPreciario(await archivo.arrayBuffer());
+    const datos = await archivo.arrayBuffer();
+    const otra = await archivoDeOtraPestana(datos, "preciario");
+    if (otra) return { ok: false, mensaje: mensajeOtraPestana(otra), corresponde: otra };
+    const leido = await leerPreciario(datos);
     const sinIva = ajustarIva(formData, leido.sinIva, () => leido.materiales.forEach((m) => (m.precio = sacarIva(m.precio))));
     const resumen = await importarPreciario(supabase, leido, formData.get("nuevos") === "on", aplicar);
     if (aplicar) revalidatePath(`${BASE}/preciario`);

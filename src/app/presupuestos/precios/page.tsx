@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { BuscadorPrecios, type Sugerencia } from "@/components/presupuestos/BuscadorPrecios";
 import { puedeBackPresupuestos, requerirSector, requerirSesion } from "@/lib/auth";
+import { coincide } from "@/lib/presupuestos/busqueda";
 import { cargarConsumos, cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
 import { sumarIva } from "@/lib/presupuestos/iva";
 import { pesos } from "@/lib/presupuestos/formato";
@@ -9,7 +11,7 @@ import { claveTexto } from "@/lib/presupuestos/texto";
 type Vista = "mdo" | "materiales" | "ambos";
 const VISTAS: Record<Vista, { nombre: string; titulo: string; buscar: string }> = {
   mdo: { nombre: "Mano de obra", titulo: "Costo de mano de obra", buscar: "Buscar tarea o rubro (ej. mampostería, pintura)" },
-  materiales: { nombre: "Materiales", titulo: "Costo de materiales", buscar: "Buscar tarea, rubro o material (ej. mampostería, cemento)" },
+  materiales: { nombre: "Materiales", titulo: "Costo de materiales", buscar: "Buscar material, rubro o proveedor (ej. cemento, albañilería)" },
   ambos: { nombre: "Ambos", titulo: "Consulta de precios", buscar: "Buscar tarea, rubro o material (ej. mampostería, pintura, cemento)" },
 };
 
@@ -27,25 +29,45 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
   const [{ perfil }, rubros, consumos, preciario] = await Promise.all([
     requerirSector("precios"),
     cargarMadre(supabase),
-    conMateriales ? cargarConsumos(supabase) : [],
+    vista === "ambos" ? cargarConsumos(supabase) : [],
     !conMateriales ? [] : todasLasFilas<{ id: string; nombre: string; unidad: string; precio: number | null; proveedor: string | null; pres_rubros_materiales: { prefijo: string; nombre: string; orden: number } | null }>((a, b) =>
       supabase.from("pres_materiales").select("id, nombre, unidad, precio, proveedor, pres_rubros_materiales(prefijo, nombre, orden)").eq("activo", true).order("nombre").order("id").range(a, b),
     ),
   ]);
-  const buscado = claveTexto(q);
+  const yaSugeridos = new Set<string>();
+  const sugerencias: Sugerencia[] = [];
+  const sugerir = (tipo: Sugerencia["tipo"], texto: string) => {
+    const clave = `${tipo}|${claveTexto(texto)}`;
+    if (yaSugeridos.has(clave)) return;
+    yaSugeridos.add(clave);
+    sugerencias.push({ tipo, texto });
+  };
 
+  // Cada opción muestra solo lo suyo: las tareas no van en Materiales, y en Mano de obra no van las que son solo la compra
+  // de un material ("Provisión de bañeras"). "Ambos" muestra todo.
   const materialesDe = (tareaId: string) => consumos.filter((c) => c.tarea_id === tareaId);
-  const coincide = (r: (typeof rubros)[number], t: (typeof rubros)[number]["tareas"][number]) =>
-    !buscado ||
-    claveTexto(`${t.nombre} ${t.subtitulo ?? ""} ${r.nombre} ${r.codigo}`).includes(buscado) ||
-    materialesDe(t.id).some((c) => claveTexto(c.material).includes(buscado));
-  const resultados = rubros.map((r) => ({ r, tareas: r.tareas.filter((t) => coincide(r, t)) })).filter((x) => x.tareas.length);
+  type Rubro = (typeof rubros)[number];
+  const corresponde = (t: Rubro["tareas"][number]) => vista === "ambos" || t.precio_mano_obra > 0 || !/^provisión de /i.test(t.nombre);
+  const encontrada = (r: Rubro, t: Rubro["tareas"][number]) =>
+    !q || coincide(`${t.nombre} ${t.subtitulo ?? ""} ${r.nombre} ${r.codigo}`, q) || materialesDe(t.id).some((c) => coincide(c.material, q));
+  const visibles = conManoDeObra ? rubros.map((r) => ({ r, tareas: r.tareas.filter(corresponde) })).filter((x) => x.tareas.length) : [];
+  for (const { r, tareas } of visibles) {
+    sugerir("Rubro", r.nombre);
+    for (const t of tareas) sugerir("Tarea", t.nombre);
+  }
+  const resultados = visibles.map(({ r, tareas }) => ({ r, tareas: tareas.filter((t) => encontrada(r, t)) })).filter((x) => x.tareas.length);
   const cantidad = resultados.reduce((a, x) => a + x.tareas.length, 0);
+
   // En la vista de materiales el preciario se ve entero aunque no se busque nada
+  for (const m of preciario) {
+    if (m.pres_rubros_materiales) sugerir("Rubro", m.pres_rubros_materiales.nombre);
+    sugerir("Material", m.nombre);
+  }
   const materiales =
-    buscado || vista === "materiales"
-      ? preciario.filter(({ pres_rubros_materiales: r, ...m }) => claveTexto(`${m.nombre} ${m.proveedor ?? ""} ${r?.nombre ?? ""} ${r?.prefijo ?? ""}`).includes(buscado))
+    q || vista === "materiales"
+      ? preciario.filter(({ pres_rubros_materiales: r, ...m }) => !q || coincide(`${m.nombre} ${m.proveedor ?? ""} ${r?.nombre ?? ""} ${r?.prefijo ?? ""}`, q))
       : [];
+  const encontrados = [conManoDeObra && `${cantidad} ${cantidad === 1 ? "tarea" : "tareas"}`, conMateriales && `${materiales.length} ${materiales.length === 1 ? "material" : "materiales"}`].filter(Boolean).join(" y ");
   const porRubro = new Map<string, { prefijo: string; nombre: string; orden: number; lista: typeof materiales }>();
   for (const m of materiales) {
     const r = m.pres_rubros_materiales ?? { prefijo: "", nombre: "SIN RUBRO", orden: Infinity };
@@ -67,7 +89,12 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
           ← Inicio
         </Link>
         <h1 className="text-2xl font-bold">{VISTAS[vista].titulo}</h1>
-        <p className="text-sm text-slate-500">Precios vigentes de la planilla madre, por unidad. Materiales y mano de obra están <b>sin IVA</b>{conMateriales && "; en el preciario de materiales figura también el precio con IVA (21 %)"}.</p>
+        <p className="text-sm text-slate-500">
+          Precios vigentes, por unidad.{" "}
+          {vista === "mdo" && <>La mano de obra está <b>sin IVA</b>.</>}
+          {vista === "materiales" && <>Los materiales figuran <b>sin IVA</b> y con IVA (21 %).</>}
+          {vista === "ambos" && <>Materiales y mano de obra están <b>sin IVA</b>; en el preciario de materiales figura también el precio con IVA (21 %).</>}
+        </p>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -78,14 +105,9 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
         ))}
       </div>
 
-      <form className="flex gap-2">
-        {vista !== "ambos" && <input type="hidden" name="ver" value={vista} />}
-        <input key={q} name="q" defaultValue={q} autoFocus className="input" placeholder={VISTAS[vista].buscar} />
-        <button className="btn-primary">Buscar</button>
-        {q && <Link href={enlace(vista, "")} className="btn-secondary">Limpiar</Link>}
-      </form>
+      <BuscadorPrecios key={`${vista}|${q}`} inicial={q} ver={vista === "ambos" ? null : vista} placeholder={VISTAS[vista].buscar} sugerencias={sugerencias} />
 
-      {q && <p className="text-sm text-slate-500">Encontré {cantidad} tareas{conMateriales && ` y ${materiales.length} materiales`}.</p>}
+      {q && <p className="text-sm text-slate-500">Encontré {encontrados}.</p>}
 
       {materiales.length > 0 && <h2 className="text-lg font-semibold">Preciario de materiales</h2>}
       {rubrosMateriales.map((r) => (
@@ -122,9 +144,9 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
           </table>
         </details>
       ))}
-      {!resultados.length && !materiales.length && <p className="card text-sm text-slate-500">{q ? `No encontré ${conMateriales ? "tareas ni materiales" : "tareas"} con "${q}".` : "Todavía no hay precios cargados."}</p>}
+      {!resultados.length && !materiales.length && <p className="card text-sm text-slate-500">{q ? `No encontré ${{ mdo: "tareas", materiales: "materiales", ambos: "tareas ni materiales" }[vista]} con "${q}".` : "Todavía no hay precios cargados."}</p>}
 
-      {materiales.length > 0 && resultados.length > 0 && <h2 className="text-lg font-semibold">{vista === "materiales" ? "Costo de materiales por tarea" : "Costo por tarea"}</h2>}
+      {materiales.length > 0 && resultados.length > 0 && <h2 className="text-lg font-semibold">Costo por tarea</h2>}
       {resultados.map(({ r, tareas }) => (
         <details key={r.id} open={!!q} className="card p-0">
           <summary className="cursor-pointer px-5 py-3 font-semibold">

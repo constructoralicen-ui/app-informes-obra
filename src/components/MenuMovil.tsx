@@ -36,6 +36,7 @@ export function MenuMovil({ esAdmin, obras, presupuestos, backPresupuestos }: { 
             <Link href="/seguridad" className={item} onClick={cerrar}>🔒 Ingreso con huella o PIN</Link>
             {esAdmin && <Link href="/admin" className={item} onClick={cerrar}>🛠️ Administración</Link>}
             {backPresupuestos && <Link href="/presupuestos/admin" className={item} onClick={cerrar}>🧮 Back de presupuestos</Link>}
+            {backPresupuestos && <Link href="/importar" className={item} onClick={cerrar}>📥 Importar archivos</Link>}
             <form action="/logout" method="post">
               <button className={`${item} w-full text-left text-red-600`}>↩ Salir</button>
             </form>

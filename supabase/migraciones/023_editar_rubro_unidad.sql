@@ -26,7 +26,7 @@ create table if not exists public.pres_tareas_unidades (
 alter table public.pres_tareas_unidades enable row level security;
 drop policy if exists "ver pres_tareas_unidades" on public.pres_tareas_unidades;
 create policy "ver pres_tareas_unidades" on public.pres_tareas_unidades for select to authenticated
-  using ((select public.mi_acceso('precios')) <> 'ninguno' or (select public.mi_acceso('presupuestos')) <> 'ninguno');
+  using (exists (select 1 from public.pres_tareas t where t.id = tarea_id)); -- quien ve la tarea (no depende de la 020)
 drop policy if exists "admin edita pres_tareas_unidades" on public.pres_tareas_unidades;
 create policy "admin edita pres_tareas_unidades" on public.pres_tareas_unidades for all to authenticated
   using (public.pres_es_admin()) with check (public.pres_es_admin());

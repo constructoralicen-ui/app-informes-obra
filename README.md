@@ -34,13 +34,20 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
    El primer usuario queda como administrador. Después conviene desactivar los registros abiertos en
    Supabase (*Authentication > Sign In / Providers > Allow new users to sign up*), ya que los demás
    usuarios los crea el administrador desde la app.
-5. En **Administración**: crear las obras (con su ID de lista de ClickUp), crear usuarios y asignarlos.
+5. En *Ajustes > Administración*, por pestañas: crear las obras (con su ID de lista de ClickUp), crear usuarios y asignarlos.
 
 ### Dónde encontrar cada ID de ClickUp
 
 - **ID de lista**: abrir la lista en ClickUp; en la URL `.../v/li/901234567` el número final es el ID.
 - **ID de usuario**: en ClickUp, *Settings > People*, o pedirlo con la API (`GET /api/v2/team`).
 - **Token**: *Settings > Apps > API Token* (empieza con `pk_`).
+
+## Importar archivos
+
+*Ajustes > Importar archivos* (`/importar`) reúne los Excel que la app usa como base de datos, con una pestaña para cada uno:
+planilla madre, preciario de materiales y guía de lenguaje de obra (esta última, solo para administradores). Si se sube un
+archivo en la pestaña de otro, la app lo reconoce por el nombre de sus hojas (`src/lib/reconocerArchivo.ts`), no importa nada y
+lleva a la pestaña que corresponde.
 
 ## Presupuestos (back de administración)
 
