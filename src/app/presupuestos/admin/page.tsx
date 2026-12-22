@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { requerirBackPresupuestos as requerirAdmin, requerirSesion } from "@/lib/auth";
 import { guardarRubro, guardarTarea } from "./acciones";
-import { ImportarMadre } from "@/components/presupuestos/ImportarMadre";
 import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
 import { claveTexto } from "@/lib/presupuestos/texto";
@@ -24,7 +23,7 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
   const q = String(sp.q ?? "").trim();
   const verInactivas = sp.inactivas === "1";
 
-  const [, tareas, { data: rubros }, { data: importacion }, { count: consumos }] = await Promise.all([
+  const [, tareas, { data: rubros }] = await Promise.all([
     requerirAdmin(),
     todasLasFilas<Tarea>((a, b) =>
       supabase
@@ -35,8 +34,6 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
         .range(a, b),
     ),
     supabase.from("pres_rubros").select("*").order("orden").returns<Rubro[]>(),
-    supabase.from("pres_importaciones").select("created_at, archivo").order("id", { ascending: false }).limit(1).maybeSingle(),
-    supabase.from("pres_consumos").select("id", { count: "exact", head: true }),
   ]);
 
   const buscado = claveTexto(q);
@@ -45,14 +42,9 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
   );
   const activas = tareas.filter((t) => t.activa);
   const sinPrecio = activas.filter((t) => !Number(t.precio_material) && !Number(t.precio_mano_obra)).length;
-  const ultima = importacion
-    ? `${new Date(importacion.created_at).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" })} (${importacion.archivo})`
-    : null;
 
   return (
     <div className="space-y-6">
-      <ImportarMadre ultima={ultima} tieneConsumos={!!consumos} />
-
       <section className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -63,7 +55,10 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
             </p>
             <p className="text-sm text-slate-500">Los precios de materiales y de mano de obra están <b>sin IVA</b>. El IVA se suma al final de cada presupuesto.</p>
           </div>
-          <a href="/api/presupuestos/madre/excel" className="btn-secondary">⬇ Descargar Excel</a>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/importar" className="btn-secondary">⬆ Importar Excel</Link>
+            <a href="/api/presupuestos/madre/excel" className="btn-secondary">⬇ Descargar Excel</a>
+          </div>
         </div>
 
         <form className="flex flex-wrap gap-2">

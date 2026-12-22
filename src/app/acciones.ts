@@ -5,6 +5,8 @@ import { puedeEditarInforme, requerirAdmin, requerirUsuario } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import { SECTORES, type Sector } from "@/lib/permisos";
 import type { Nivel, Prioridad, Rol } from "@/lib/tipos";
+import { mensajeOtraPestana, type TipoArchivo } from "@/lib/archivos";
+import { archivoDeOtraPestana } from "@/lib/reconocerArchivo";
 import { leerGuia } from "@/lib/guia";
 import { headers } from "next/headers";
 import { idDeLista, nombreLista, registrarWebhooks, type WebhookGuardado } from "@/lib/clickup";
@@ -53,7 +55,7 @@ export async function guardarObra(formData: FormData): Promise<Resultado> {
     ? await supabase.from("obras").update(datos).eq("id", id)
     : await supabase.from("obras").insert(datos);
   if (error) return { ok: false, mensaje: `No se pudo guardar: ${error.message}` };
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   revalidatePath("/obras");
   return resultado;
 }
@@ -64,10 +66,10 @@ export async function guardarIndicacionesGenerales(formData: FormData) {
     .from("ajustes")
     .upsert({ clave: "indicaciones_ia", valor: String(formData.get("valor") ?? "").trim() || null });
   if (error) throw new Error(error.message);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
 }
 
-export type ResultadoGuia = { ok: boolean; mensaje: string } | null;
+export type ResultadoGuia = { ok: boolean; mensaje: string; corresponde?: TipoArchivo } | null;
 
 /** Importa la guía de lenguaje de obra (Excel) y la guarda como indicaciones para la IA. */
 export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Promise<ResultadoGuia> {
@@ -75,7 +77,10 @@ export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Pr
   const archivo = formData.get("archivo");
   if (!(archivo instanceof File) || !archivo.size) return { ok: false, mensaje: "Elegí el archivo Excel de la guía." };
   try {
-    const guia = await leerGuia(await archivo.arrayBuffer());
+    const datos = await archivo.arrayBuffer();
+    const otra = await archivoDeOtraPestana(datos, "guia");
+    if (otra) return { ok: false, mensaje: mensajeOtraPestana(otra), corresponde: otra };
+    const guia = await leerGuia(datos);
     if (guia.glosario) {
       const { error } = await supabase.from("ajustes").upsert([{ clave: "indicaciones_glosario", valor: guia.glosario }]);
       if (error) throw new Error(error.message);
@@ -131,7 +136,8 @@ export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Pr
       }
     }
 
-    revalidatePath("/admin");
+    revalidatePath("/admin", "layout");
+    revalidatePath("/importar/guia");
     return {
       ok: !fallidos.length,
       mensaje:
@@ -168,7 +174,7 @@ export async function crearUsuario(formData: FormData) {
     user_metadata: { nombre },
   });
   if (error) throw new Error(error.message);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
 }
 
 export interface DatosUsuario {
@@ -212,7 +218,7 @@ export async function guardarUsuario(id: string, d: DatosUsuario): Promise<Resul
   ]);
   const falla = r1.error ?? r2.error;
   if (falla) return { ok: false, mensaje: `No se pudieron guardar todas las obras: ${falla.message}` };
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return { ok: true, mensaje: "Permisos guardados." };
 }
 
@@ -305,7 +311,7 @@ export async function activarSincronizacion(): Promise<{ ok: boolean; mensaje: s
       { clave: "clickup_webhooks_activado", valor: new Date().toISOString() },
     ]);
     if (error) throw new Error(error.message);
-    revalidatePath("/admin");
+    revalidatePath("/admin", "layout");
     return { ok: true, mensaje: `Listo: los cambios que hagas en ClickUp se van a ver en la app (${nuevos.length} espacio/s de trabajo).` };
   } catch (e) {
     return { ok: false, mensaje: `No se pudo activar: ${e instanceof Error ? e.message : "error"}` };
@@ -353,5 +359,5 @@ export async function guardarCredito(formData: FormData) {
     .from("ajustes")
     .upsert({ clave: `credito_${proveedor}`, valor: JSON.stringify({ saldo, desde: new Date().toISOString() }) });
   if (error) throw new Error(error.message);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import {
   asignarRubros,
   combinarMateriales,
@@ -75,6 +76,7 @@ export function PreciarioMateriales({ materiales, rubros, tareas }: { materiales
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setVentana({ tipo: "rubro" })} className="btn-secondary">+ Rubro</button>
+          <Link href="/importar/preciario" className="btn-secondary">⬆ Importar Excel</Link>
           <a href="/api/presupuestos/preciario/excel" className="btn-secondary">⬇ Descargar Excel</a>
         </div>
       </div>

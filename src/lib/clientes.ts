@@ -8,3 +8,7 @@ export function clienteDe(nombre: string): Cliente {
   if (n.startsWith("UTH")) return "UTHGRA";
   return "OTROS";
 }
+
+/** Las obras agrupadas por cliente, sin los clientes que no tienen ninguna. */
+export const porCliente = <T extends { nombre: string }>(obras: T[]) =>
+  CLIENTES.map((cliente) => ({ cliente, lista: obras.filter((o) => clienteDe(o.nombre) === cliente) })).filter((g) => g.lista.length);
