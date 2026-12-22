@@ -46,6 +46,7 @@ interface Props {
   consumos: ConsumoMaterial[];
   obras: { id: string; nombre: string }[];
   puedeEditar: boolean;
+  esAdmin: boolean;
   pedido: DatosPedido;
 }
 
@@ -56,7 +57,7 @@ const nuevaClave = () => `n${Date.now()}-${contador++}`;
 
 const pct = (n: number) => `${(n * 100).toLocaleString("es-AR", { maximumFractionDigits: 1 })} %`;
 
-export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumos, obras, puedeEditar, pedido }: Props) {
+export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumos, obras, puedeEditar, esAdmin, pedido }: Props) {
   const [titulo, setTitulo] = useState(presupuesto.titulo ?? "");
   // OBRA_A_MANO: presupuestos viejos con una obra que no está en la app (ya no se pueden crear)
   const [obra, setObra] = useState(presupuesto.obra_id ?? (presupuesto.obra_nombre ? OBRA_A_MANO : ""));
@@ -465,7 +466,22 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                             )}
                             {repetida(it) && <p className="text-xs text-amber-700">Repetida en la misma ubicación</p>}
                           </td>
-                          <td className="px-2 py-1.5 text-slate-500">{it.unidad}</td>
+                          <td className="px-2 py-1.5 text-slate-500">
+                            {/* El administrador cambia la unidad solo en este presupuesto; la planilla madre no se toca */}
+                            {puedeEditar && esAdmin ? (
+                              <select
+                                value={it.unidad}
+                                onChange={(e) => cambiar(it.key, { unidad: e.target.value })}
+                                aria-label={`Unidad de ${it.nombre}`}
+                                title="Cambia la unidad solo en este presupuesto. Revisá los precios: son por unidad."
+                                className="input w-20 px-2 py-1.5"
+                              >
+                                {[...new Set([it.unidad, ...UNIDADES])].map((u) => <option key={u} value={u}>{u}</option>)}
+                              </select>
+                            ) : (
+                              it.unidad
+                            )}
+                          </td>
                           <td className="px-2 py-1.5">
                             <CampoNumero valor={it.cantidad} onCambio={(n) => cambiar(it.key, { cantidad: n })} disabled={!puedeEditar} />
                           </td>
