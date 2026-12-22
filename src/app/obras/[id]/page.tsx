@@ -86,10 +86,10 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   };
 
   const fila = (i: Fila, sangria: string) => (
-    <div key={i.id} className={`card relative flex items-center gap-2 py-3 hover:border-orange-300 ${sangria}`}>
-      <Link href={`/informes/${i.id}`} className="flex min-w-0 flex-1 items-center gap-4 after:absolute after:inset-0 after:rounded-2xl">
-        <div className="flex-1">
-          <p className="font-semibold">{i.titulo ?? "Informe sin procesar"}</p>
+    <div key={i.id} className={`card relative flex items-center gap-3 py-3 max-sm:px-4 hover:border-orange-300 ${sangria}`}>
+      <Link href={`/informes/${i.id}`} className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-2xl">
+        <div>
+          <p className="break-words font-semibold">{i.titulo ?? "Informe sin procesar"}</p>
           <p className="text-xs text-slate-500">
             {new Date(i.created_at).toLocaleTimeString("es-AR", { timeStyle: "short", timeZone: ZONA })} ·{" "}
             {i.autorNombre} · {plural(i.nTareas, ver === "semanal" ? "trabajo" : "tarea", ver === "semanal" ? "trabajos" : "tareas")}
@@ -97,10 +97,11 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
             {i.estado === "listo" && i.error?.startsWith("ClickUp:") && <span className="text-red-600"> · falta enviar a ClickUp</span>}
           </p>
         </div>
-        <EstadoBadge estado={i.estado} />
       </Link>
-      <span className="relative z-10 flex shrink-0 items-center gap-2">
-        {i.estado === "listo" && <CompartirPdf informeId={i.id} compacto />}
+      {/* En el celular van una debajo de la otra, para dejarle el ancho al texto */}
+      <span className="pointer-events-none relative z-10 flex shrink-0 items-center gap-1 *:pointer-events-auto max-sm:flex-col sm:gap-2">
+        <span className="pointer-events-none! flex"><EstadoBadge estado={i.estado} /></span>
+        {i.estado === "listo" && <CompartirPdf informeId={i.id} compacto vertical />}
         {(perfil.rol === "admin" || i.autor_id === user.id) && (
           <EliminarInforme id={i.id} obraId={id} chico enClickUp={!!i.clickup_task_id} />
         )}
