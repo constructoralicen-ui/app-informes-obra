@@ -1,11 +1,13 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { listadoMateriales, nombrePresupuesto, totales } from "@/lib/presupuestos/calculo";
+import { puedeBackPresupuestos, sesionActual } from "@/lib/auth";
 import { esCelular } from "@/lib/dispositivo";
 import { cargarConsumos, itemDeFila, type FilaItem } from "@/lib/presupuestos/datos";
 import { pesos } from "@/lib/presupuestos/formato";
 import { datosPedido } from "@/lib/presupuestos/datosPedido";
 import { enlacePedido, textoMateriales } from "@/lib/presupuestos/pedidoMateriales";
+import { EdicionBase } from "./EditarBase";
 import { ListaMateriales } from "./ListaMateriales";
 import { PedirMateriales } from "./PedirMateriales";
 import { VistaPresupuesto } from "./VistaPresupuesto";
@@ -35,7 +37,7 @@ export async function PresupuestosInforme({ supabase, informeId, obra, puedeEdit
     .eq("informe_id", informeId)
     .order("created_at", { ascending: false })
     .returns<Fila[]>();
-  const celular = await esCelular();
+  const [celular, { perfil }] = await Promise.all([esCelular(), sesionActual()]);
   const lista = (data ?? []).map((p) => ({ ...p, items: p.pres_items.map(itemDeFila) }));
   if (!puedeEditar && !lista.length) return null;
 
@@ -85,7 +87,7 @@ export async function PresupuestosInforme({ supabase, informeId, obra, puedeEdit
               {!soloMateriales && <VistaPresupuesto items={p.items} iva={Number(p.iva)} />}
               <div>
                 {!soloMateriales && <h3 className="mb-1 font-semibold">Listado de materiales</h3>}
-                <ListaMateriales lineas={materiales} />
+                <EdicionBase permitida={puedeBackPresupuestos(perfil)}><ListaMateriales lineas={materiales} /></EdicionBase>
               </div>
             </div>
           </details>

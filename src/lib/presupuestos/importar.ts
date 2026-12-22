@@ -34,6 +34,9 @@ interface TareaDB {
   precio_mano_obra: number;
   orden: number;
   activa: boolean;
+  /** Lo que decía el Excel antes de cambiarlo desde la app (migración 023). */
+  rubro_excel_id?: string | null;
+  unidad_excel?: string | null;
 }
 
 /** Lee todas las filas de una tabla en páginas de 1000 (límite de Supabase). */
@@ -60,6 +63,8 @@ const igual = (a: number | null | undefined, b: number | null | undefined) => Ma
  * Compara el Excel con lo que hay en la base y, si `aplicar` es true, guarda los cambios.
  * Las tareas y rubros que ya no están en el Excel no se borran (pueden estar en presupuestos guardados):
  * se desactivan y dejan de aparecer para armar presupuestos.
+ * El rubro o la unidad que se cambió desde la app se mantiene mientras el Excel siga trayendo el dato anterior;
+ * si el Excel trae otro distinto, manda el Excel.
  */
 export async function importarPlanilla(
   supabase: SupabaseClient,
@@ -67,10 +72,11 @@ export async function importarPlanilla(
   opciones: OpcionesImportacion,
   aplicar: boolean,
 ): Promise<ResumenImportacion> {
-  const [rubrosDB, tareasDB, materialesDB] = await Promise.all([
+  const [rubrosDB, tareasDB, materialesDB, { data: unidadesDB }] = await Promise.all([
     todas<RubroDB>(supabase, "pres_rubros", "id, codigo, nombre, orden, activo"),
-    todas<TareaDB>(supabase, "pres_tareas", "id, rubro_id, subtitulo, nombre, unidad, precio_material, precio_mano_obra, orden, activa"),
+    todas<TareaDB>(supabase, "pres_tareas", "*"),
     todas<{ id: string; nombre: string; unidad: string }>(supabase, "pres_materiales", "id, nombre, unidad"),
+    supabase.from("pres_tareas_unidades").select("tarea_id, unidad, factor"),
   ]);
 
   const resumen: ResumenImportacion = {
@@ -105,7 +111,16 @@ export async function importarPlanilla(
     }
   });
   const enExcel = new Set(planilla.rubros.map((r) => claveTexto(r.nombre)));
-  const rubrosQueSalen = rubrosDB.filter((r) => r.activo && !enExcel.has(claveTexto(r.nombre)));
+
+  // Tareas que se pasaron de rubro desde la app y el Excel todavía trae en el anterior
+  const filasExcel = new Set(planilla.rubros.flatMap((r) => r.tareas.map((t) => `${idRubro.get(claveTexto(r.nombre))}|${claveTexto(t.nombre)}`)));
+  const movidas = new Map(
+    tareasDB
+      .filter((t) => t.rubro_excel_id && !filasExcel.has(`${t.rubro_id}|${claveTexto(t.nombre)}`))
+      .map((t) => [`${t.rubro_excel_id}|${claveTexto(t.nombre)}`, t]),
+  );
+  const rubrosConMovidas = new Set([...movidas].filter(([k]) => filasExcel.has(k)).map(([, t]) => t.rubro_id));
+  const rubrosQueSalen = rubrosDB.filter((r) => r.activo && !enExcel.has(claveTexto(r.nombre)) && !rubrosConMovidas.has(r.id));
 
   if (aplicar) {
     if (rubrosInsertar.length) {
@@ -121,6 +136,10 @@ export async function importarPlanilla(
   // ---------- Tareas ----------
   const tareaPorClave = new Map(tareasDB.map((t) => [`${t.rubro_id}|${claveTexto(t.nombre)}`, t]));
   const vistas = new Set<string>();
+  const factorDe = new Map((unidadesDB ?? []).map((u) => [`${u.tarea_id}|${u.unidad.toUpperCase()}`, Number(u.factor)]));
+  const factorTarea = new Map<string, number>(); // tareas con otra unidad que en el Excel: 1 del Excel = factor de la app
+  const conservadas: string[] = [];
+  const unidadDelExcel: string[] = []; // el Excel les cambia la unidad: las equivalencias anteriores ya no valen
   const tareasInsertar: Omit<TareaDB, "id">[] = [];
   const tareasActualizar: TareaDB[] = [];
   // Para ubicar las tareas de los consumos: código de rubro + nombre, o solo nombre si es único
@@ -133,24 +152,40 @@ export async function importarPlanilla(
     r.tareas.forEach((t, orden) => {
       resumen.tareas++;
       if (t.precio_material == null && t.precio_mano_obra == null) resumen.tareasSinPrecio++;
-      const existe = rid ? tareaPorClave.get(`${rid}|${claveTexto(t.nombre)}`) : undefined;
+      const clave = `${rid}|${claveTexto(t.nombre)}`;
+      const existe = rid ? (tareaPorClave.get(clave) ?? movidas.get(clave)) : undefined;
       if (existe) {
         vistas.add(existe.id);
+        const otroRubro = existe.rubro_id !== rid;
+        const otraUnidad = existe.unidad !== t.unidad && existe.unidad_excel === t.unidad;
+        const factor = otraUnidad ? (factorDe.get(`${existe.id}|${t.unidad}`) ?? 1) : 1;
+        const convertir = (p: number | null) => (p == null || factor === 1 ? p : Math.round((p / factor) * 100) / 100);
+        if (factor !== 1) factorTarea.set(existe.id, factor);
+        if (otroRubro || otraUnidad) conservadas.push(t.nombre);
+        const unidad = otraUnidad ? existe.unidad : t.unidad;
+        if (unidad !== existe.unidad) unidadDelExcel.push(existe.id);
+        const subtitulo = otroRubro ? existe.subtitulo : t.subtitulo;
+        const lugar = otroRubro ? existe.orden : orden;
+        // Cuando el Excel ya trae el cambio (u otro distinto) no hay nada más que recordar
+        const olvidar = {
+          ...(existe.rubro_excel_id && !otroRubro ? { rubro_excel_id: null } : {}),
+          ...(existe.unidad_excel && !otraUnidad ? { unidad_excel: null } : {}),
+        };
         const precios = opciones.actualizarPrecios
           ? {
-              precio_material: t.precio_material ?? existe.precio_material,
-              precio_mano_obra: t.precio_mano_obra ?? existe.precio_mano_obra,
+              precio_material: convertir(t.precio_material) ?? existe.precio_material,
+              precio_mano_obra: convertir(t.precio_mano_obra) ?? existe.precio_mano_obra,
             }
           : { precio_material: existe.precio_material, precio_mano_obra: existe.precio_mano_obra };
         const cambiaPrecio =
           !igual(precios.precio_material, existe.precio_material) || !igual(precios.precio_mano_obra, existe.precio_mano_obra);
         const cambiaOtro =
-          existe.nombre !== t.nombre || existe.unidad !== t.unidad || (existe.subtitulo ?? null) !== t.subtitulo ||
-          existe.orden !== orden || !existe.activa;
+          existe.nombre !== t.nombre || existe.unidad !== unidad || (existe.subtitulo ?? null) !== (subtitulo ?? null) ||
+          existe.orden !== lugar || !existe.activa;
         if (cambiaPrecio) resumen.preciosCambiados++;
-        if (cambiaPrecio || cambiaOtro) {
+        if (cambiaPrecio || cambiaOtro || Object.keys(olvidar).length) {
           if (cambiaOtro) resumen.tareasModificadas++;
-          tareasActualizar.push({ ...existe, ...precios, nombre: t.nombre, unidad: t.unidad, subtitulo: t.subtitulo, orden, activa: true });
+          tareasActualizar.push({ ...existe, ...precios, nombre: t.nombre, unidad, subtitulo, orden: lugar, activa: true, ...olvidar });
         }
         registrar(r.codigo, t.nombre, existe.id);
       } else {
@@ -166,6 +201,10 @@ export async function importarPlanilla(
   }
   const tareasQueSalen = tareasDB.filter((t) => t.activa && !vistas.has(t.id));
   resumen.tareasQueSalen = tareasQueSalen.map((t) => t.nombre);
+  if (conservadas.length)
+    resumen.avisos.push(
+      `${conservadas.length} ${conservadas.length === 1 ? "tarea mantiene" : "tareas mantienen"} el rubro o la unidad que cambiaste en la app (el Excel trae el dato anterior): ${conservadas.slice(0, 10).join("; ")}${conservadas.length > 10 ? "…" : ""}.`,
+    );
 
   if (aplicar) {
     for (const p of pendientes) {
@@ -195,6 +234,8 @@ export async function importarPlanilla(
       tareasActualizar.map((t) => ({ ...t, updated_at: new Date().toISOString() })),
       (t) => supabase.from("pres_tareas").upsert(t),
     );
+    if (unidadDelExcel.length && unidadesDB)
+      await enTandas(unidadDelExcel, (t) => supabase.from("pres_tareas_unidades").delete().in("tarea_id", t));
     if (tareasQueSalen.length)
       await enTandas(tareasQueSalen.map((t) => t.id), (t) => supabase.from("pres_tareas").update({ activa: false }).in("id", t));
   } else {
@@ -233,7 +274,7 @@ export async function importarPlanilla(
         return;
       }
       const materialKey = `${claveTexto(c.material)}|${c.unidad}`;
-      const nueva: Fila = { tarea_id: id, materialKey, consumo: c.consumo * (factores.get(materialKey) ?? 1), desperdicio: c.desperdicio, observaciones: c.observaciones, orden };
+      const nueva: Fila = { tarea_id: id, materialKey, consumo: (c.consumo * (factores.get(materialKey) ?? 1)) / (factorTarea.get(id) ?? 1), desperdicio: c.desperdicio, observaciones: c.observaciones, orden };
       const clave = `${id}|${matPorClave.get(materialKey) ?? materialKey}`;
       const previa = filas.get(clave);
       if (previa && previa.materialKey !== materialKey) {

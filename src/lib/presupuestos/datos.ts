@@ -57,16 +57,24 @@ export async function cargarMadre(supabase: SupabaseClient) {
 }
 
 export async function cargarConsumos(supabase: SupabaseClient, tareas?: string[]): Promise<ConsumoMaterial[]> {
-  const filas = await todasLasFilas<{ tarea_id: string; consumo: number; desperdicio: number; pres_tareas: { unidad: string }; pres_materiales: { nombre: string; unidad: string; precio: number | null } | null }>(
-    (a, b) => {
-      let q = supabase.from("pres_consumos").select("tarea_id, consumo, desperdicio, pres_tareas(unidad), pres_materiales(nombre, unidad, precio)");
-      if (tareas) q = q.in("tarea_id", tareas.length ? tareas : ["00000000-0000-0000-0000-000000000000"]);
-      return q.order("orden").order("id").range(a, b);
-    },
-  );
+  const [filas, { data: unidades }] = await Promise.all([
+    todasLasFilas<{ tarea_id: string; material_id: string; consumo: number; desperdicio: number; pres_tareas: { unidad: string }; pres_materiales: { nombre: string; unidad: string; precio: number | null } | null }>(
+      (a, b) => {
+        let q = supabase.from("pres_consumos").select("tarea_id, material_id, consumo, desperdicio, pres_tareas(unidad), pres_materiales(nombre, unidad, precio)");
+        if (tareas) q = q.in("tarea_id", tareas.length ? tareas : ["00000000-0000-0000-0000-000000000000"]);
+        return q.order("orden").order("id").range(a, b);
+      },
+    ),
+    // Son pocas: solo las tareas a las que se les cambió la unidad desde la app (sin la migración 023, ninguna)
+    supabase.from("pres_tareas_unidades").select("tarea_id, unidad, factor"),
+  ]);
+  const anteriores = new Map<string, { unidad: string; factor: number }[]>();
+  for (const u of unidades ?? []) anteriores.set(u.tarea_id, [...(anteriores.get(u.tarea_id) ?? []), { unidad: u.unidad, factor: Number(u.factor) }]);
   return filas.map((f) => ({
     tarea_id: f.tarea_id,
     unidad_tarea: f.pres_tareas.unidad,
+    unidades_anteriores: anteriores.get(f.tarea_id),
+    material_id: f.material_id,
     material: f.pres_materiales?.nombre ?? "",
     unidad: f.pres_materiales?.unidad ?? "U",
     consumo: Number(f.consumo),

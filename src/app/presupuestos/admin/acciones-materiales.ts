@@ -42,39 +42,40 @@ export interface DatosMaterial {
   rubro_id: string | null;
 }
 
+const REPETIDO = "Ya existe un material con ese nombre y unidad. Si es el mismo, usá Combinar en el Preciario.";
+const errorMaterial = (e: { code?: string; message: string }) =>
+  new Error(e.code === "23505" ? REPETIDO : e.code === "PGRST202" ? "Falta ejecutar la migración 023 en Supabase." : e.message);
+
+/** Crea un material o guarda su nombre, precio, proveedor y rubro. La unidad de uno existente se cambia con cambiarRubroUnidad. */
 export async function guardarMaterial(d: DatosMaterial): Promise<Resultado<{ id: string }>> {
   return comoAdmin(async (supabase) => {
     const nombre = limpio(d.nombre);
     if (!nombre) throw new Error("El material necesita un nombre");
     if (d.precio != null && !numeroValido(d.precio)) throw new Error("El precio no es un número válido");
-    const datos = {
-      nombre,
-      unidad: unidadMaterial(d.unidad),
-      precio: d.precio,
-      proveedor: limpio(d.proveedor) || null,
-      rubro_id: d.rubro_id || null,
-      updated_at: new Date().toISOString(),
-    };
+    const rubro_id = d.rubro_id || null;
+    const datos = { precio: d.precio, proveedor: limpio(d.proveedor) || null, updated_at: new Date().toISOString() };
+    if (!d.id) {
+      const { data, error } = await supabase.from("pres_materiales").insert({ ...datos, nombre, unidad: unidadMaterial(d.unidad), rubro_id }).select("id").single();
+      if (error) throw errorMaterial(error);
+      return { id: data.id as string };
+    }
+    const { data: previo } = await supabase.from("pres_materiales").select("precio").eq("id", d.id).maybeSingle();
+    const { error: e1 } = await supabase.rpc("pres_cambiar_material", { p_id: d.id, p_nombre: nombre, p_rubro: rubro_id, p_unidad: null });
+    if (e1) throw errorMaterial(e1);
     // Un precio cambiado a mano deja de tener la fecha que traía del Excel
-    const { data: previo } = d.id ? await supabase.from("pres_materiales").select("precio").eq("id", d.id).maybeSingle() : { data: null };
     const cambiaPrecio = !!previo && (previo.precio == null ? null : Number(previo.precio)) !== d.precio;
-    const { data, error } = d.id
-      ? await supabase.from("pres_materiales").update({ ...datos, ...(cambiaPrecio ? { fecha_precio: null } : {}) }).eq("id", d.id).select("id").single()
-      : await supabase.from("pres_materiales").insert(datos).select("id").single();
-    if (error) throw new Error(error.message.includes("duplicate") ? "Ya existe un material con ese nombre y unidad. Si es el mismo, usá Combinar." : error.message);
-    return { id: data.id as string };
+    const { error } = await supabase.from("pres_materiales").update({ ...datos, ...(cambiaPrecio ? { fecha_precio: null } : {}) }).eq("id", d.id);
+    if (error) throw new Error(error.message);
+    return { id: d.id };
   });
 }
 
-/** Cambia solo el nombre y la unidad (desde Materiales por tarea). */
-export async function renombrarMaterial(id: string, nombre: string, unidad: string): Promise<Resultado> {
+/** Cambia solo el nombre (desde Materiales por tarea). */
+export async function renombrarMaterial(id: string, nombre: string): Promise<Resultado> {
   return comoAdmin(async (supabase) => {
     if (!limpio(nombre)) throw new Error("El material necesita un nombre");
-    const { error } = await supabase
-      .from("pres_materiales")
-      .update({ nombre: limpio(nombre), unidad: unidadMaterial(unidad), updated_at: new Date().toISOString() })
-      .eq("id", id);
-    if (error) throw new Error(error.message.includes("duplicate") ? "Ya existe un material con ese nombre y unidad. Si es el mismo, combinalos desde el Preciario." : error.message);
+    const { error } = await supabase.from("pres_materiales").update({ nombre: limpio(nombre), updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) throw errorMaterial(error);
     return {};
   });
 }

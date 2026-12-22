@@ -1,4 +1,5 @@
 import { costoMateriales, type LineaMaterial } from "@/lib/presupuestos/calculo";
+import { EditarBase } from "./EditarBase";
 import { pesos } from "@/lib/presupuestos/formato";
 
 const cantidad = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 2 });
@@ -21,7 +22,7 @@ export function ListaMateriales({ lineas }: { lineas: LineaMaterial[] }) {
         {lineas.map((l) => (
           <tr key={`${l.material}|${l.unidad}`}>
             <td className="py-1.5 pr-2">{l.material}</td>
-            <td className="whitespace-nowrap px-2 py-1.5 text-right font-semibold">{cantidad(l.comprar)} {l.unidad}</td>
+            <td className="whitespace-nowrap px-2 py-1.5 text-right font-semibold">{cantidad(l.comprar)} {l.material_id ? <EditarBase tipo="material" id={l.material_id}>{l.unidad}</EditarBase> : l.unidad}</td>
             <td className="whitespace-nowrap py-1.5 pl-2 text-right text-slate-500">{l.subtotal == null ? "sin precio" : pesos(l.subtotal)}</td>
           </tr>
         ))}

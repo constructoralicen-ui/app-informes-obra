@@ -19,6 +19,7 @@ import { enlacePedido, textoMateriales, type DatosPedido } from "@/lib/presupues
 import { PedirMateriales } from "./PedirMateriales";
 import { claveTexto } from "@/lib/presupuestos/texto";
 import { CampoNumero, CampoUbicacion } from "./Campos";
+import { EditarBase, useEditarBase, type CambioBase } from "./EditarBase";
 import { EditarTarea, type DatosTarea } from "./EditarTarea";
 import { useAnchoPanel } from "./useAnchoPanel";
 
@@ -203,6 +204,32 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
     return null;
   };
 
+  // ---------- Rubro y unidad ----------
+  const abrirBase = useEditarBase();
+  /** Aplica el cambio a todas las ubicaciones de la tarea en este presupuesto, convirtiendo precios y cantidad. */
+  const aplicarCambio = (it: Item, c: CambioBase) =>
+    setItems((xs) =>
+      xs.map((i) => {
+        if (i.tarea_id !== it.tarea_id || i.tarea_nueva_id || i.unidad !== it.unidad || i.rubro_id !== it.rubro_id) return i;
+        const f = i.unidad === c.unidadAnterior ? c.factor : 1;
+        const { rubro: r } = c;
+        return {
+          ...i,
+          unidad: c.unidad,
+          precio_material: f === 1 ? i.precio_material : Math.round((i.precio_material / f) * 100) / 100,
+          precio_mano_obra: f === 1 ? i.precio_mano_obra : Math.round((i.precio_mano_obra / f) * 100) / 100,
+          cantidad: f === 1 || i.cantidad == null ? i.cantidad : Math.round(i.cantidad * f * 1000) / 1000,
+          ...(r && r.id !== i.rubro_id ? { rubro_id: r.id, rubro_codigo: r.codigo, rubro_nombre: r.nombre, rubro_orden: r.orden, orden: 9999 } : {}),
+        };
+      }),
+    );
+  /** Las tareas nuevas o modificadas no están en la planilla madre: no tienen qué cambiar en la base. */
+  const cambiarRubroUnidad = (it: Item, unidad?: string) => {
+    if (it.tarea_id && !it.tarea_nueva_id && abrirBase)
+      abrirBase({ tipo: "tarea", id: it.tarea_id, enPresupuesto: it, unidad, onCambio: (c) => aplicarCambio(it, c) });
+    else if (unidad) cambiar(it.key, { unidad });
+  };
+
   // ---------- Tarea nueva ----------
   const [nueva, setNueva] = useState({ abierta: false, rubro_id: "", nombre: "", unidad: "", ubicacion: "", material: null as number | null, manoObra: null as number | null, error: "" });
   const [creando, iniciarCreacion] = useTransition();
@@ -366,10 +393,13 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                             {t.subtitulo && t.subtitulo !== tareas[idx - 1]?.subtitulo && (
                               <p className="mt-1 px-1 text-[0.65rem] font-bold uppercase tracking-wide text-slate-500">{t.subtitulo}</p>
                             )}
-                            <label className="flex cursor-pointer items-start gap-2 rounded px-1 py-1 text-sm text-slate-700 hover:bg-slate-100">
-                              <input type="checkbox" checked={elegidas.has(t.id)} onChange={() => alternar(r, t)} className="mt-0.5 accent-[#1ab6ce]" />
-                              <span>{t.nombre}</span>
-                            </label>
+                            <div className="flex items-start rounded text-sm text-slate-700 hover:bg-slate-100">
+                              <label className="flex flex-1 cursor-pointer items-start gap-2 px-1 py-1">
+                                <input type="checkbox" checked={elegidas.has(t.id)} onChange={() => alternar(r, t)} className="mt-0.5 accent-[#1ab6ce]" />
+                                <span>{t.nombre}</span>
+                              </label>
+                              {abrirBase && <EditarBase tipo="tarea" id={t.id} className="shrink-0 px-1 py-1 text-xs text-slate-500">{t.unidad}</EditarBase>}
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -467,13 +497,13 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                             {repetida(it) && <p className="text-xs text-amber-700">Repetida en la misma ubicación</p>}
                           </td>
                           <td className="px-2 py-1.5 text-slate-500">
-                            {/* El administrador cambia la unidad solo en este presupuesto; la planilla madre no se toca */}
+                            {/* El administrador elige si la cambia solo en este presupuesto o también en la planilla madre */}
                             {puedeEditar && esAdmin ? (
                               <select
                                 value={it.unidad}
-                                onChange={(e) => cambiar(it.key, { unidad: e.target.value })}
+                                onChange={(e) => cambiarRubroUnidad(it, e.target.value)}
                                 aria-label={`Unidad de ${it.nombre}`}
-                                title="Cambia la unidad solo en este presupuesto. Revisá los precios: son por unidad."
+                                title="Cambiar la unidad"
                                 className="input w-20 px-2 py-1.5"
                               >
                                 {[...new Set([it.unidad, ...UNIDADES])].map((u) => <option key={u} value={u}>{u}</option>)}
@@ -491,6 +521,9 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                           <td className="px-2 py-1.5 text-right">
                             {puedeEditar && (
                               <span className="flex justify-end gap-1">
+                                {esAdmin && abrirBase && it.tarea_id && !it.tarea_nueva_id && (
+                                  <button type="button" onClick={() => cambiarRubroUnidad(it)} title="Cambiar rubro o unidad" aria-label={`Cambiar rubro o unidad de ${it.nombre}`} className="text-slate-500 hover:text-celeste">⇄</button>
+                                )}
                                 <button type="button" onClick={() => otraUbicacion(it)} title="Agregar en otra ubicación" className="text-slate-500 hover:text-celeste">⧉</button>
                                 <button type="button" onClick={() => quitar(it.key)} title="Quitar" className="text-slate-500 hover:text-red-600">✕</button>
                               </span>
@@ -550,7 +583,7 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                     {materiales.map((m) => (
                       <tr key={`${m.material}|${m.unidad}`}>
                         <td className="px-4 py-2">{m.material}</td>
-                        <td className="px-3 py-2 text-slate-500">{m.unidad}</td>
+                        <td className="px-3 py-2 text-slate-500">{m.material_id ? <EditarBase tipo="material" id={m.material_id}>{m.unidad}</EditarBase> : m.unidad}</td>
                         <td className="px-3 py-2 text-right text-slate-500">{m.calculada.toLocaleString("es-AR", { maximumFractionDigits: 3 })}</td>
                         <td className="px-3 py-2 text-right font-semibold">{m.comprar.toLocaleString("es-AR", { maximumFractionDigits: 2 })}</td>
                         <td className="px-3 py-2 text-right text-slate-500">{m.precio == null ? <span className="text-amber-600">sin precio</span> : pesos(m.precio)}</td>

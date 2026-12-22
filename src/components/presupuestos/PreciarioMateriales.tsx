@@ -13,6 +13,7 @@ import { numeroCampo, pesos } from "@/lib/presupuestos/formato";
 import { sacarIva, sumarIva } from "@/lib/presupuestos/iva";
 import { rubroSugerido, UNIDADES_MATERIAL, unidadInvalida, type RubroMaterial } from "@/lib/presupuestos/rubrosMateriales";
 import { AsociarTareas, type TareaOpcion } from "./AsociarTareas";
+import { EditarBase } from "./EditarBase";
 import { ElegirMaterial } from "./ElegirMaterial";
 import { Ventana } from "./Ventana";
 
@@ -190,7 +191,7 @@ function PrecioSinIva({ valor, onCambio, editado, className = "", ...resto }: {
 }
 
 function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: RubroMaterial[]; onVentana: (tipo: "combinar" | "tareas") => void }) {
-  const inicial = { nombre: m.nombre, unidad: m.unidad, precio: numeroCampo(m.precio), proveedor: m.proveedor ?? "", rubro_id: m.rubro_id ?? "" };
+  const inicial = { nombre: m.nombre, precio: numeroCampo(m.precio), proveedor: m.proveedor ?? "", rubro_id: m.rubro_id ?? "" };
   const [d, setD] = useState(inicial);
   const [error, setError] = useState("");
   const [ocupado, iniciar] = useTransition();
@@ -200,7 +201,7 @@ function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: 
 
   const guardar = () =>
     iniciar(async () => {
-      const r = await guardarMaterial({ id: m.id, nombre: d.nombre, unidad: d.unidad, precio: leerNumero(d.precio), proveedor: d.proveedor, rubro_id: d.rubro_id || null });
+      const r = await guardarMaterial({ id: m.id, nombre: d.nombre, unidad: m.unidad, precio: leerNumero(d.precio), proveedor: d.proveedor, rubro_id: d.rubro_id || null });
       setError(r.ok ? "" : r.mensaje);
     });
   const eliminar = () => {
@@ -217,7 +218,7 @@ function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: 
       <div className={FILA}>
         <span className="pt-2 text-sm text-celeste">{m.codigo ?? "—"}</span>
         <input value={d.nombre} onChange={(e) => poner({ nombre: e.target.value })} className="input order-first col-span-2 lg:order-none lg:col-span-1" aria-label="Material" title={d.nombre} />
-        <input value={d.unidad} onChange={(e) => poner({ unidad: e.target.value })} list="unidades-pr" className={`input ${unidadInvalida(d.unidad) ? "border-amber-500" : ""}`} aria-label="Unidad" />
+        <EditarBase tipo="material" id={m.id} className={`input ${unidadInvalida(m.unidad) ? "border-amber-500" : ""}`}>{m.unidad}</EditarBase>
         <PrecioSinIva
           valor={d.precio}
           onCambio={(precio) => poner({ precio })}

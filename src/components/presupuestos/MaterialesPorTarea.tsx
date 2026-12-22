@@ -5,6 +5,7 @@ import { eliminarConsumo, guardarConsumo, guardarMaterial, renombrarMaterial } f
 import { coincide, leerNumero } from "@/lib/presupuestos/busqueda";
 import { numeroCampo } from "@/lib/presupuestos/formato";
 import { rubroSugerido, UNIDADES_MATERIAL, unidadInvalida, type RubroMaterial } from "@/lib/presupuestos/rubrosMateriales";
+import { EditarBase } from "./EditarBase";
 import { ElegirMaterial, type MaterialOpcion } from "./ElegirMaterial";
 
 export interface ConsumoTarea {
@@ -114,7 +115,9 @@ export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateria
         ) : (
           <>
             <div>
-              <p className="text-xs text-slate-500">{rubro?.nombre}</p>
+              <p className="text-xs text-slate-500">
+                <EditarBase tipo="tarea" id={elegida.id}>{rubro?.nombre} · {elegida.unidad}</EditarBase>
+              </p>
               <h2 className="text-lg font-semibold">{elegida.nombre}</h2>
               <p className="text-sm text-slate-500">Consumo por cada {elegida.unidad} de la tarea. Si cambiás el nombre de un material, cambia en toda la app.</p>
             </div>
@@ -140,7 +143,6 @@ export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateria
 function FilaConsumo({ c, m, usos }: { c: ConsumoTarea; m: MaterialOpcion; usos: number }) {
   const inicial = {
     nombre: m.nombre,
-    unidad: m.unidad,
     consumo: numeroCampo(c.consumo, 4),
     desperdicio: numeroCampo(Number(c.desperdicio) * 100, 2),
     observaciones: c.observaciones ?? "",
@@ -149,11 +151,11 @@ function FilaConsumo({ c, m, usos }: { c: ConsumoTarea; m: MaterialOpcion; usos:
   const [error, setError] = useState("");
   const [ocupado, iniciar] = useTransition();
   const poner = (x: Partial<typeof d>) => setD((y) => ({ ...y, ...x }));
-  const cambiaMaterial = d.nombre !== inicial.nombre || d.unidad !== inicial.unidad;
+  const cambiaMaterial = d.nombre !== inicial.nombre;
   const cambiaConsumo = d.consumo !== inicial.consumo || d.desperdicio !== inicial.desperdicio || d.observaciones !== inicial.observaciones;
 
   const guardar = () => {
-    if (cambiaMaterial && usos > 1 && !confirm(`"${m.nombre}" se usa en ${usos} tareas. El cambio de nombre o unidad se aplica en todas. ¿Seguir?`)) return;
+    if (cambiaMaterial && usos > 1 && !confirm(`"${m.nombre}" se usa en ${usos} tareas. El cambio de nombre se aplica en todas. ¿Seguir?`)) return;
     iniciar(async () => {
       setError("");
       if (cambiaConsumo) {
@@ -164,7 +166,7 @@ function FilaConsumo({ c, m, usos }: { c: ConsumoTarea; m: MaterialOpcion; usos:
         if (!r.ok) return setError(r.mensaje);
       }
       if (cambiaMaterial) {
-        const r = await renombrarMaterial(m.id, d.nombre, d.unidad);
+        const r = await renombrarMaterial(m.id, d.nombre);
         if (!r.ok) setError(r.mensaje);
       }
     });
@@ -181,7 +183,7 @@ function FilaConsumo({ c, m, usos }: { c: ConsumoTarea; m: MaterialOpcion; usos:
     <form onSubmit={(e) => { e.preventDefault(); guardar(); }} className={ocupado ? "opacity-60" : ""}>
       <div className={FILA}>
         <input value={d.nombre} onChange={(e) => poner({ nombre: e.target.value })} className="input col-span-2 md:col-span-1" aria-label="Material" title={`${m.codigo ? `${m.codigo} · ` : ""}${d.nombre}`} />
-        <input value={d.unidad} onChange={(e) => poner({ unidad: e.target.value })} list="unidades-mat" className={`input ${unidadInvalida(d.unidad) ? "border-amber-500" : ""}`} aria-label="Unidad" />
+        <EditarBase tipo="material" id={m.id} className={`input ${unidadInvalida(m.unidad) ? "border-amber-500" : ""}`}>{m.unidad}</EditarBase>
         <input value={d.consumo} onChange={(e) => poner({ consumo: e.target.value })} inputMode="decimal" className="input" aria-label="Consumo" />
         <input value={d.desperdicio} onChange={(e) => poner({ desperdicio: e.target.value })} inputMode="decimal" className="input" aria-label="Desperdicio %" />
         <input value={d.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} className="input" placeholder="Observaciones" aria-label="Observaciones" title={d.observaciones} />

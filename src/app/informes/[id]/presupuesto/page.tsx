@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { puedeEditarInforme, requerirSector, requerirSesion } from "@/lib/auth";
+import { puedeBackPresupuestos, puedeEditarInforme, requerirSector, requerirSesion } from "@/lib/auth";
 import { esCelular } from "@/lib/dispositivo";
 import type { Tarea } from "@/lib/tipos";
 import { cargarConsumos, cargarMadre } from "@/lib/presupuestos/datos";
 import { buscadorParecidas, opcionParecida } from "@/lib/presupuestos/parecidas";
 import { fechaCorta } from "@/lib/titulos";
+import { EdicionBase } from "@/components/presupuestos/EditarBase";
 import { ConfirmarTareas } from "@/components/presupuestos/ConfirmarTareas";
 
 // Confirmar también actualiza las tareas en ClickUp, que puede tardar
@@ -16,7 +17,7 @@ export default async function PresupuestoInformePage({ params, searchParams }: P
   const { id } = await params;
   const tipo = (await searchParams).tipo === "materiales" ? "materiales" : "presupuesto";
   const { supabase } = await requerirSesion();
-  const [, { data: informe }, { data: tareas }, rubros, consumos] = await Promise.all([
+  const [{ perfil }, { data: informe }, { data: tareas }, rubros, consumos] = await Promise.all([
     requerirSector("presupuestos", "edicion"),
     supabase.from("informes").select("id, titulo, tipo, created_at, obra_id, obras(nombre)").eq("id", id).maybeSingle(),
     supabase.from("tareas").select("*").eq("informe_id", id).eq("incluir", true).order("created_at").returns<Tarea[]>(),
@@ -47,6 +48,7 @@ export default async function PresupuestoInformePage({ params, searchParams }: P
         <h1 className="text-2xl font-bold">{tipo === "materiales" ? "Listado de materiales del informe" : "Presupuesto del informe"}</h1>
         <p className="text-sm text-slate-500">{informe.titulo ?? "Informe de visita"}</p>
       </div>
+      <EdicionBase permitida={puedeBackPresupuestos(perfil)}>
       <ConfirmarTareas
         key={tipo}
         informeId={id}
@@ -56,6 +58,7 @@ export default async function PresupuestoInformePage({ params, searchParams }: P
         rubros={rubros}
         consumos={consumos}
       />
+      </EdicionBase>
     </div>
   );
 }

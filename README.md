@@ -61,6 +61,10 @@ Al back entran los administradores y los usuarios con el sector *Precios* en edi
   `021_preciario_rubros_excel.sql` rubros y códigos son los del Excel; al subir la planilla madre también se actualiza el preciario. Los precios se guardan sin IVA: al importar se les saca a los de materiales, salvo que el encabezado diga "SIN IVA" (como en los Excel que descarga la app). Se pueden editar, combinar si están repetidos y asociar a tareas (con sugerencias de la IA). La app
   recuerda los nombres anteriores, así un Excel viejo no vuelve a crear un material renombrado o combinado.
   Con esos precios el listado de materiales del presupuesto muestra el costo estimado.
+- **Rubro y unidad** (requiere `023_editar_rubro_unidad.sql`): el lápiz ✎ junto a la unidad cambia el rubro o la unidad de una tarea
+  o un material en la base, desde cualquier pantalla donde aparezca. Al cambiar la unidad se elige entre dejar los precios y
+  consumos como están o convertirlos con una equivalencia. En un presupuesto se puede cambiar solo ahí. Si después se sube un
+  Excel que todavía trae el dato anterior, se mantiene lo editado en la app; si trae otro distinto, manda el Excel.
 - **Tareas nuevas**: las que proponen los usuarios; el administrador las aprueba (se suman a la madre) o las rechaza.
 - **Ajustes e indicadores**: carga mensual de UOCRA (el CAC se completa solo desde iKiwi, y el ICC y el IPC desde el INDEC); promedio recomendado separado para materiales
   y mano de obra; ajuste de precios con historial y opción de deshacer el último.
