@@ -27,8 +27,8 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
     requerirSector("precios"),
     cargarMadre(supabase),
     conMateriales ? cargarConsumos(supabase) : [],
-    !conMateriales ? [] : todasLasFilas<{ id: string; nombre: string; unidad: string; precio: number | null; proveedor: string | null }>((a, b) =>
-      supabase.from("pres_materiales").select("id, nombre, unidad, precio, proveedor").eq("activo", true).order("nombre").order("id").range(a, b),
+    !conMateriales ? [] : todasLasFilas<{ id: string; nombre: string; unidad: string; precio: number | null; proveedor: string | null; pres_rubros_materiales: { prefijo: string; nombre: string; orden: number } | null }>((a, b) =>
+      supabase.from("pres_materiales").select("id, nombre, unidad, precio, proveedor, pres_rubros_materiales(prefijo, nombre, orden)").eq("activo", true).order("nombre").order("id").range(a, b),
     ),
   ]);
   const buscado = claveTexto(q);
@@ -41,7 +41,18 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
   const resultados = rubros.map((r) => ({ r, tareas: r.tareas.filter((t) => coincide(r, t)) })).filter((x) => x.tareas.length);
   const cantidad = resultados.reduce((a, x) => a + x.tareas.length, 0);
   // En la vista de materiales el preciario se ve entero aunque no se busque nada
-  const materiales = buscado || vista === "materiales" ? preciario.filter((m) => claveTexto(`${m.nombre} ${m.proveedor ?? ""}`).includes(buscado)) : [];
+  const materiales =
+    buscado || vista === "materiales"
+      ? preciario.filter(({ pres_rubros_materiales: r, ...m }) => claveTexto(`${m.nombre} ${m.proveedor ?? ""} ${r?.nombre ?? ""} ${r?.prefijo ?? ""}`).includes(buscado))
+      : [];
+  const porRubro = new Map<string, { prefijo: string; nombre: string; orden: number; lista: typeof materiales }>();
+  for (const m of materiales) {
+    const r = m.pres_rubros_materiales ?? { prefijo: "", nombre: "SIN RUBRO", orden: Infinity };
+    const grupo = porRubro.get(r.prefijo);
+    if (grupo) grupo.lista.push(m);
+    else porRubro.set(r.prefijo, { ...r, lista: [m] });
+  }
+  const rubrosMateriales = [...porRubro.values()].sort((a, b) => (a.orden === b.orden ? a.prefijo.localeCompare(b.prefijo) : a.orden - b.orden));
 
   const precio = `px-3 py-2 text-right ${vista === "ambos" ? "max-sm:px-0 max-sm:py-1 max-sm:text-left" : ""}`;
   /** Nombre de la columna arriba de cada precio, solo donde no se ven los títulos de la tabla. */
@@ -74,39 +85,44 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
 
       {q && <p className="text-sm text-slate-500">Encontré {cantidad} tareas{conMateriales && ` y ${materiales.length} materiales`}.</p>}
 
-      {materiales.length > 0 && (
-        <details open className="card overflow-x-auto p-0">
+      {materiales.length > 0 && <h2 className="text-lg font-semibold">Preciario de materiales</h2>}
+      {rubrosMateriales.map((r) => (
+        <details key={r.prefijo} open={!!q} className="card overflow-x-auto p-0">
           <summary className="cursor-pointer px-5 py-3 font-semibold">
-            Preciario de materiales
-            <span className="ml-2 text-xs font-normal text-slate-500">{materiales.length} {materiales.length === 1 ? "material" : "materiales"}</span>
+            <span className="mr-2 text-celeste">{r.prefijo}</span>
+            {r.nombre}
+            <span className="ml-2 text-xs font-normal text-slate-500">{r.lista.length} {r.lista.length === 1 ? "material" : "materiales"}</span>
           </summary>
           <table className="w-full border-t border-slate-200 text-sm">
             <thead>
               <tr className="text-left text-xs uppercase text-slate-500">
                 <th className="px-5 py-2">Material</th>
-                <th className="px-3 py-2">Unidad</th>
+                <th className="hidden px-3 py-2 sm:table-cell">Unidad</th>
                 <th className="hidden px-3 py-2 sm:table-cell">Proveedor</th>
-                <th className="px-3 py-2 text-right">Sin IVA</th>
-                <th className="px-5 py-2 text-right">Con IVA</th>
+                <th className="px-3 py-2 text-right max-sm:px-1">Sin IVA</th>
+                <th className="px-5 py-2 text-right max-sm:pl-1 max-sm:pr-3">Con IVA</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {materiales.map((m) => (
+              {r.lista.map((m) => (
                 <tr key={m.id}>
-                  <td className="px-5 py-2">{m.nombre}</td>
-                  <td className="px-3 py-2 text-slate-500">{m.unidad}</td>
+                  <td className="px-5 py-2">
+                    {m.nombre}
+                    <span className="text-slate-500 sm:hidden"> · {m.unidad}</span>
+                  </td>
+                  <td className="hidden px-3 py-2 text-slate-500 sm:table-cell">{m.unidad}</td>
                   <td className="hidden px-3 py-2 text-slate-500 sm:table-cell">{m.proveedor ?? ""}</td>
-                  <td className="px-3 py-2 text-right font-semibold">{m.precio == null ? <span className="font-normal text-slate-500">sin precio</span> : pesos(m.precio)}</td>
-                  <td className="px-5 py-2 text-right text-slate-500">{m.precio == null ? "—" : pesos(sumarIva(m.precio))}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-semibold max-sm:px-1">{m.precio == null ? <span className="font-normal text-slate-500">sin precio</span> : pesos(m.precio)}</td>
+                  <td className="whitespace-nowrap px-5 py-2 text-right text-slate-500 max-sm:pl-1 max-sm:pr-3">{m.precio == null ? "—" : pesos(sumarIva(m.precio))}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </details>
-      )}
+      ))}
       {!resultados.length && !materiales.length && <p className="card text-sm text-slate-500">{q ? `No encontré ${conMateriales ? "tareas ni materiales" : "tareas"} con "${q}".` : "Todavía no hay precios cargados."}</p>}
 
-      {vista === "materiales" && resultados.length > 0 && <h2 className="text-lg font-semibold">Costo de materiales por tarea</h2>}
+      {materiales.length > 0 && resultados.length > 0 && <h2 className="text-lg font-semibold">{vista === "materiales" ? "Costo de materiales por tarea" : "Costo por tarea"}</h2>}
       {resultados.map(({ r, tareas }) => (
         <details key={r.id} open={!!q} className="card p-0">
           <summary className="cursor-pointer px-5 py-3 font-semibold">
