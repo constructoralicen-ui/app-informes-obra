@@ -60,7 +60,7 @@ Solo los administradores entran al back, desde *Ajustes > Back de presupuestos* 
   recuerda los nombres anteriores, así un Excel viejo no vuelve a crear un material renombrado o combinado.
   Con esos precios el listado de materiales del presupuesto muestra el costo estimado.
 - **Tareas nuevas**: las que proponen los usuarios; el administrador las aprueba (se suman a la madre) o las rechaza.
-- **Ajustes e indicadores**: carga mensual de UOCRA, ICC e IPC (el CAC se completa solo desde iKiwi); promedio recomendado separado para materiales
+- **Ajustes e indicadores**: carga mensual de UOCRA (el CAC se completa solo desde iKiwi, y el ICC y el IPC desde el INDEC); promedio recomendado separado para materiales
   y mano de obra; ajuste de precios con historial y opción de deshacer el último.
 - **Front** (`/presupuestos`, todos los usuarios; requiere también `011_presupuestos_front.sql`): presupuestos por obra
   de la app, obra nueva o sin nombre; armado con rubros desplegables y checkbox por tarea, cantidades, subtotales,
