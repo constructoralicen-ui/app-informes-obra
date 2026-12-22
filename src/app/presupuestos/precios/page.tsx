@@ -8,7 +8,7 @@ type Vista = "mdo" | "materiales" | "ambos";
 const VISTAS: Record<Vista, { nombre: string; titulo: string; buscar: string }> = {
   mdo: { nombre: "Mano de obra", titulo: "Costo de mano de obra", buscar: "Buscar tarea o rubro (ej. mampostería, pintura)" },
   materiales: { nombre: "Materiales", titulo: "Costo de materiales", buscar: "Buscar tarea, rubro o material (ej. mampostería, cemento)" },
-  ambos: { nombre: "Ambos", titulo: "Consultar precios", buscar: "Buscar tarea, rubro o material (ej. mampostería, pintura, cemento)" },
+  ambos: { nombre: "Ambos", titulo: "Consulta de precios", buscar: "Buscar tarea, rubro o material (ej. mampostería, pintura, cemento)" },
 };
 
 export default async function ConsultarPreciosPage({ searchParams }: PageProps<"/presupuestos/precios">) {
@@ -42,11 +42,15 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
   // En la vista de materiales el preciario se ve entero aunque no se busque nada
   const materiales = buscado || vista === "materiales" ? preciario.filter((m) => claveTexto(`${m.nombre} ${m.proveedor ?? ""}`).includes(buscado)) : [];
 
+  const precio = `px-3 py-2 text-right ${vista === "ambos" ? "max-sm:px-0 max-sm:py-1 max-sm:text-left" : ""}`;
+  /** Nombre de la columna arriba de cada precio, solo donde no se ven los títulos de la tabla. */
+  const rotulo = (nombre: string) => vista === "ambos" && <span className="block text-xs font-normal text-slate-500 sm:hidden">{nombre}</span>;
+
   return (
     <div className="space-y-5">
       <div>
-        <Link href={vista === "ambos" ? "/presupuestos" : "/"} className="text-sm text-slate-500 hover:text-slate-800">
-          ← {vista === "ambos" ? "Presupuestos" : "Inicio"}
+        <Link href="/" className="text-sm text-slate-500 hover:text-slate-800">
+          ← Inicio
         </Link>
         <h1 className="text-2xl font-bold">{VISTAS[vista].titulo}</h1>
         <p className="text-sm text-slate-500">Precios vigentes de la planilla madre, por unidad, sin IVA.</p>
@@ -108,8 +112,9 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
             <span className="ml-2 text-xs font-normal text-slate-500">{tareas.length} tareas</span>
           </summary>
           <div className="overflow-x-auto border-t border-slate-200">
-            <table className={`w-full ${vista === "ambos" ? "min-w-[40rem]" : ""} text-sm`}>
-              <thead>
+            {/* En el celular, con los tres precios juntos, cada tarea va en dos renglones: el nombre y abajo los precios */}
+            <table className={`w-full text-sm ${vista === "ambos" ? "max-sm:block" : ""}`}>
+              <thead className={vista === "ambos" ? "max-sm:hidden" : ""}>
                 <tr className="text-left text-xs uppercase text-slate-500">
                   <th className="px-5 py-2">Tarea</th>
                   <th className="px-3 py-2">Unidad</th>
@@ -118,13 +123,14 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
                   {vista === "ambos" && <th className="px-5 py-2 text-right">Total</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className={`divide-y divide-slate-200 ${vista === "ambos" ? "max-sm:block" : ""}`}>
                 {tareas.map((t) => {
                   const mats = materialesDe(t.id);
                   return (
-                    <tr key={t.id} className="align-top">
-                      <td className="px-5 py-2">
+                    <tr key={t.id} className={`align-top ${vista === "ambos" ? "max-sm:grid max-sm:grid-cols-3 max-sm:gap-x-2 max-sm:px-4 max-sm:py-2" : ""}`}>
+                      <td className={`px-5 py-2 ${vista === "ambos" ? "max-sm:col-span-3 max-sm:px-0 max-sm:py-1" : ""}`}>
                         {t.nombre}
+                        {vista === "ambos" && <span className="text-slate-500 sm:hidden"> · {t.unidad}</span>}
                         {mats.length > 0 && (
                           <details className="mt-1 text-xs text-slate-500">
                             <summary className="cursor-pointer">Materiales por {t.unidad}</summary>
@@ -139,10 +145,10 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
                           </details>
                         )}
                       </td>
-                      <td className="px-3 py-2 text-slate-500">{t.unidad}</td>
-                      {conMateriales && <td className="px-3 py-2 text-right">{pesos(t.precio_material)}</td>}
-                      {conManoDeObra && <td className="px-3 py-2 text-right">{pesos(t.precio_mano_obra)}</td>}
-                      {vista === "ambos" && <td className="px-5 py-2 text-right font-semibold">{pesos(t.precio_material + t.precio_mano_obra)}</td>}
+                      <td className={`px-3 py-2 text-slate-500 ${vista === "ambos" ? "max-sm:hidden" : ""}`}>{t.unidad}</td>
+                      {conMateriales && <td className={precio}>{rotulo("Materiales")}{pesos(t.precio_material)}</td>}
+                      {conManoDeObra && <td className={precio}>{rotulo("Mano de obra")}{pesos(t.precio_mano_obra)}</td>}
+                      {vista === "ambos" && <td className="px-5 py-2 text-right font-semibold max-sm:px-0 max-sm:py-1">{rotulo("Total")}{pesos(t.precio_material + t.precio_mano_obra)}</td>}
                     </tr>
                   );
                 })}
