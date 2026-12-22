@@ -32,6 +32,7 @@ export function MenuAjustes({ esAdmin, backPresupuestos }: { esAdmin: boolean; b
           <Link href="/seguridad" className={item} onClick={() => setAbierto(false)}>🔒 Ingreso con huella o PIN</Link>
           {esAdmin && <Link href="/admin" className={item} onClick={() => setAbierto(false)}>🛠️ Administración</Link>}
           {backPresupuestos && <Link href="/presupuestos/admin" className={item} onClick={() => setAbierto(false)}>🧮 Back de presupuestos</Link>}
+          {backPresupuestos && <Link href="/importar" className={item} onClick={() => setAbierto(false)}>📥 Importar archivos</Link>}
           <form action="/logout" method="post">
             <button className={`${item} text-red-600`}>↩ Salir</button>
           </form>

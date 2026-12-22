@@ -24,3 +24,7 @@ export const tituloParte = (obra: string, iso: string) => `Parte semanal - ${obr
 export function tituloFoto(etiqueta: string, encargado: string, prioridad: Prioridad | null) {
   return `${etiqueta} (${encargado})${prioridad ? ` - ${mayuscula(prioridad)}` : ""}`;
 }
+
+/** Fecha y hora de Argentina, ej. "22 dic 2026, 15:40". */
+export const fechaHora = (iso: string) =>
+  new Date(iso).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });

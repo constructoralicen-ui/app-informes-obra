@@ -2,13 +2,14 @@
 
 import { useActionState, useState, startTransition } from "react";
 import { importarMadre, type ResultadoImportacion } from "@/app/presupuestos/admin/acciones";
+import { ErrorImportacion } from "@/components/importar/ErrorImportacion";
 import { DetallePreciario } from "./ImportarPreciario";
 
 const lista = (items: string[], max = 8) =>
   items.length > max ? `${items.slice(0, max).join(", ")} y ${items.length - max} más` : items.join(", ");
 
 /** Subir el Excel madre: primero muestra qué cambia y después se confirma. */
-export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null; tieneConsumos: boolean }) {
+export function ImportarMadre({ tieneConsumos }: { tieneConsumos: boolean }) {
   const [estado, accion, cargando] = useActionState<ResultadoImportacion, FormData>(importarMadre, null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [precios, setPrecios] = useState(true);
@@ -32,15 +33,11 @@ export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null
   const r = estado?.ok ? estado.resumen : null;
   return (
     <section className="card space-y-3">
-      <h2 className="text-lg font-semibold">Actualizar desde Excel</h2>
-      <p className="text-sm text-slate-600">
-        Subí la planilla madre (.xlsx o .xlsm). Se leen las hojas <b>LISTA MADRE</b> (rubros, tareas, unidad, precio de
-        materiales y de mano de obra) <b>MATERIALES POR TAREAS</b> y <b>PRECIARIO</b>. Antes de guardar te muestro qué cambia.
-        Las tareas que ya no estén en el Excel no se borran: quedan desactivadas.
-        {ultima && ` Última importación: ${ultima}.`}
-      </p>
+      <h2 className="text-lg font-semibold">Subir la planilla madre</h2>
+      <p className="text-sm text-slate-600">Antes de guardar te muestro qué cambia.</p>
       <input
         type="file"
+        aria-label="Excel de la planilla madre"
         accept=".xlsx,.xlsm"
         className="input"
         onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
@@ -74,7 +71,7 @@ export function ImportarMadre({ ultima, tieneConsumos }: { ultima: string | null
         )}
       </div>
 
-      {estado && !estado.ok && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{estado.mensaje}</p>}
+      {estado && !estado.ok && <ErrorImportacion {...estado} />}
       {estado?.ok && r && (
         <div className={`space-y-1 rounded-xl p-3 text-sm ${estado.aplicado ? "bg-emerald-50 text-emerald-800" : "bg-sky-50 text-sky-800"}`}>
           <p className="font-semibold">
