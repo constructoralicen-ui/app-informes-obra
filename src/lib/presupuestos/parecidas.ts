@@ -79,3 +79,22 @@ export function opcionParecida(nombre: string, opciones: string[]): string | nul
     .sort((a, b) => b.puntos - a.puntos)[0];
   return mejor?.puntos ? mejor.o : null;
 }
+
+/**
+ * La única opción que corresponde a un nombre propio, como el de una obra: igual, o con todas las palabras de uno
+ * dentro del otro ("Belgrano 847" → "UTH - BELGRANO 847"). Si hay más de una posible devuelve null: mejor vacío que equivocado.
+ */
+export function opcionUnica(nombre: string, opciones: string[]): string | null {
+  const partes = (s: string) => new Set(claveTexto(s).split(/[^a-z0-9]+/).filter(Boolean));
+  const n = partes(nombre);
+  if (!n.size) return null;
+  const todas = opciones.map((o) => ({ o, p: partes(o) })).filter((x) => x.p.size);
+  const incluye = (a: Set<string>, b: Set<string>) => [...b].every((x) => a.has(x));
+  for (const candidatas of [
+    todas.filter((x) => x.p.size === n.size && incluye(x.p, n)),
+    todas.filter((x) => incluye(x.p, n)),
+    todas.filter((x) => incluye(n, x.p)),
+  ])
+    if (candidatas.length) return candidatas.length === 1 ? candidatas[0].o : null;
+  return null;
+}

@@ -46,7 +46,7 @@ export default async function VerPresupuestoPage({ params }: PageProps<"/presupu
         {puede && !celular && <Link href={`/presupuestos/${id}`} className="btn-primary">✏️ Editar</Link>}
         <CompartirPdf url={`/api/presupuestos/${id}/pdf${soloMateriales ? "?solo=materiales" : ""}`} />
         {pedido && materiales.length > 0 && (
-          <PedirMateriales enlace={enlacePedido(pedido, p.titulo ?? "", items, consumos)} listado={textoMateriales(materiales)} />
+          <PedirMateriales enlace={enlacePedido(pedido, p.titulo ?? "", items, consumos)} listado={textoMateriales(materiales)} aviso={pedido.aviso} />
         )}
       </div>
       {soloMateriales ? (

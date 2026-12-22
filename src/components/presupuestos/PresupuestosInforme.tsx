@@ -80,7 +80,7 @@ export async function PresupuestosInforme({ supabase, informeId, obra, puedeEdit
                 <Link href={`/presupuestos/${p.id}`} className="btn-secondary">{puedeEditar && !celular ? "✏️ Abrir y editar" : "Abrir"}</Link>
                 <a href={exportar("pdf")} target="_blank" className="btn-secondary">⬇ PDF</a>
                 <a href={exportar("excel")} className="btn-secondary">⬇ Excel</a>
-                {materiales.length > 0 && <PedirMateriales enlace={enlacePedido(pedidos[n], p.titulo ?? "", p.items, consumos)} listado={textoMateriales(materiales)} />}
+                {materiales.length > 0 && <PedirMateriales enlace={enlacePedido(pedidos[n], p.titulo ?? "", p.items, consumos)} listado={textoMateriales(materiales)} aviso={pedidos[n].aviso} />}
               </div>
               {!soloMateriales && <VistaPresupuesto items={p.items} iva={Number(p.iva)} />}
               <div>

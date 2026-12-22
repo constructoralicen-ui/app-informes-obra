@@ -37,6 +37,8 @@ interface Fila {
   original: TareaInforme | null;
   incluir: boolean;
   opciones: string[];
+  /** Elegidas con el buscador: siguen a mano aunque se cambie a tarea nueva. */
+  buscadas: string[];
   confianza: Confianza | null;
   madre_id: string | null;
   nombre: string;
@@ -72,6 +74,12 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
   const router = useRouter();
   const conPrecios = tipo === "presupuesto";
   const madre = useMemo(() => new Map<string, TareaMadre>(rubros.flatMap((r) => r.tareas.map((t) => [t.id, { ...t, rubro: r }] as const))), [rubros]);
+  // Las de siempre más las que use la lista madre
+  const unidades = useMemo(() => {
+    const claves = new Set(UNIDADES.map(claveUnidad));
+    const otras = rubros.flatMap((r) => r.tareas.map((t) => t.unidad.trim().toUpperCase())).filter((u) => u && !claves.has(claveUnidad(u)));
+    return [...UNIDADES, ...[...new Set(otras)].sort()];
+  }, [rubros]);
   const conMateriales = useMemo(() => new Set(consumos.map((c) => c.tarea_id)), [consumos]);
 
   /** Lo que se completa al elegir una tarea de la madre (o ninguna: tarea nueva). */
@@ -90,11 +98,19 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
     };
   };
 
+  /** Tarea nueva con los valores de una de la madre: se mantiene el texto escrito y, de ella, salen también los materiales. */
+  const usarValores = (f: Fila, id: string): Partial<Fila> => {
+    const e = eleccion(f.original, id);
+    const mismaUnidad = !f.unidad || claveUnidad(f.unidad) === claveUnidad(e.unidad);
+    return { ...e, nombre: f.nombre, cantidad: mismaUnidad ? f.cantidad : (e.cantidad ?? "") };
+  };
+
   const filaNueva = (original: TareaInforme | null, opciones: string[], rubro_id: string | null, key: string): Fila => ({
     key,
     original,
     incluir: true,
     opciones,
+    buscadas: [],
     confianza: null,
     madre_id: null,
     nombre: "",
@@ -228,9 +244,9 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
       {filas.map((f) => {
         const m = f.madre_id ? madre.get(f.madre_id) : undefined;
         const nueva = esNueva(f);
-        // La elegida con el buscador también se muestra entre las opciones
-        const opciones = m && !f.opciones.includes(m.id) ? [...f.opciones, m.id] : f.opciones;
-        const otraUnidad = f.original?.cantidad != null && m && f.original.unidad && claveUnidad(f.original.unidad) !== claveUnidad(m.unidad);
+        const opciones = [...new Set([...f.opciones, ...f.buscadas, ...(m ? [m.id] : [])])].filter((id) => madre.has(id));
+        const otraUnidad = f.original?.cantidad != null && f.original.unidad && f.unidad && claveUnidad(f.original.unidad) !== claveUnidad(f.unidad);
+        const unidad = unidades.find((u) => claveUnidad(u) === claveUnidad(f.unidad)) ?? f.unidad;
         const p = precios(f);
         return (
           <article key={f.key} className={`card space-y-3 p-4 ${f.incluir ? "" : "opacity-60"}`}>
@@ -261,25 +277,25 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
               <>
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Tarea de la lista madre">
                   {opciones.map((id) => {
-                    const t = madre.get(id);
-                    if (!t) return null;
-                    const activa = f.madre_id === id;
+                    const t = madre.get(id)!;
+                    const activa = f.madre_id === id && !nueva;
                     return (
                       <button key={id} type="button" aria-pressed={activa} onClick={() => cambiar(f.key, eleccion(f.original, id))}
                         className={`rounded-xl border px-3 py-1.5 text-left text-sm ${activa ? "border-celeste bg-teal-50 text-slate-900" : "border-slate-300 text-slate-600 hover:border-slate-400"}`}>
                         <span className="block text-[0.65rem] uppercase tracking-wide text-celeste">{t.rubro.codigo} {t.rubro.nombre}</span>
                         {t.nombre} <span className="text-slate-500">({t.unidad})</span>
+                        <Valores t={t} />
                       </button>
                     );
                   })}
                   <button type="button" className="btn-secondary px-3 py-1.5" aria-expanded={f.buscando} onClick={() => cambiar(f.key, { buscando: !f.buscando })}>🔍 Buscar otra</button>
-                  <button type="button" aria-pressed={!f.madre_id} onClick={() => cambiar(f.key, eleccion(f.original, null))}
-                    className={`rounded-xl border px-3 py-1.5 text-sm ${!f.madre_id ? "border-celeste bg-teal-50 text-slate-900" : "border-slate-300 text-slate-600 hover:border-slate-400"}`}>
+                  <button type="button" aria-pressed={nueva} onClick={() => cambiar(f.key, eleccion(f.original, null))}
+                    className={`rounded-xl border px-3 py-1.5 text-sm ${nueva ? "border-celeste bg-teal-50 text-slate-900" : "border-slate-300 text-slate-600 hover:border-slate-400"}`}>
                     + Tarea nueva
                   </button>
                 </div>
 
-                {f.buscando && <Buscador madre={madre} onElegir={(id) => cambiar(f.key, eleccion(f.original, id))} />}
+                {f.buscando && <Buscador madre={madre} onElegir={(id) => cambiar(f.key, { ...eleccion(f.original, id), buscadas: [...f.buscadas, id] })} />}
 
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_6rem_12rem]">
                   <label className="col-span-2 sm:col-span-1">
@@ -292,7 +308,11 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
                   </label>
                   <label>
                     <span className="label">Unidad</span>
-                    <input className="input" list="unidades-confirmar" value={f.unidad} onChange={(e) => cambiar(f.key, { unidad: e.target.value })} />
+                    <select className="input" value={unidad} onChange={(e) => cambiar(f.key, { unidad: e.target.value })}>
+                      <option value="">Elegir…</option>
+                      {unidad && !unidades.includes(unidad) && <option value={unidad}>{unidad}</option>}
+                      {unidades.map((u) => <option key={u} value={u}>{u}</option>)}
+                    </select>
                   </label>
                   <label className="col-span-2 sm:col-span-1">
                     <span className="label">Ubicación</span>
@@ -305,6 +325,22 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
                     <p className="text-sm text-amber-800 sm:col-span-3">
                       {m ? "Cambiaste la tarea de la lista madre: queda como tarea nueva" : "No está en la lista madre: queda como tarea nueva"} para aprobar en el back de presupuestos.
                     </p>
+                    {opciones.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 text-sm sm:col-span-3" role="group" aria-label="Usar los valores de una tarea de la lista madre">
+                        <span className="text-slate-600">Usar los valores de:</span>
+                        {opciones.map((id) => {
+                          const t = madre.get(id)!;
+                          const usada = f.madre_id === id;
+                          return (
+                            <button key={id} type="button" aria-pressed={usada} onClick={() => cambiar(f.key, usarValores(f, id))}
+                              className={`rounded-xl border bg-panel px-3 py-1.5 text-left ${usada ? "border-celeste text-slate-900" : "border-slate-300 text-slate-600 hover:border-slate-400"}`}>
+                              {usada && "✓ "}{t.nombre} <span className="text-slate-500">({t.unidad})</span>
+                              <Valores t={t} />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     {!m && (
                       <label>
                         <span className="label">Rubro</span>
@@ -326,7 +362,7 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
                 )}
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                  {otraUnidad && <span className="text-amber-700">El informe dice {numeroCampo(f.original!.cantidad, 3)} {f.original!.unidad}: cargá la cantidad en {m!.unidad}.</span>}
+                  {otraUnidad && <span className="text-amber-700">El informe dice {numeroCampo(f.original!.cantidad, 3)} {f.original!.unidad}: cargá la cantidad en {unidad}.</span>}
                   {sinMateriales(f) && <span>Sin materiales cargados para esta tarea: no suma al listado.</span>}
                   {conPrecios && (
                     <span className="ml-auto text-sm">
@@ -339,7 +375,6 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
           </article>
         );
       })}
-      <datalist id="unidades-confirmar">{UNIDADES.map((u) => <option key={u} value={u} />)}</datalist>
 
       <button type="button" className="btn-secondary w-full" onClick={agregar}>+ Agregar otra tarea</button>
 
@@ -363,6 +398,15 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
   );
 }
 
+/** Precios unitarios de referencia de una tarea de la lista madre. */
+function Valores({ t }: { t: TareaMadre }) {
+  return (
+    <span className="block text-xs text-slate-500">
+      Mat. <b className="font-semibold text-slate-700">{pesos(t.precio_material)}</b> · MDO <b className="font-semibold text-slate-700">{pesos(t.precio_mano_obra)}</b>
+    </span>
+  );
+}
+
 /** Búsqueda en toda la lista madre: cada palabra escrita tiene que estar en la tarea o en su rubro. */
 function Buscador({ madre, onElegir }: { madre: Map<string, TareaMadre>; onElegir: (id: string) => void }) {
   const [texto, setTexto] = useState("");
@@ -383,6 +427,7 @@ function Buscador({ madre, onElegir }: { madre: Map<string, TareaMadre>; onElegi
               <button type="button" onClick={() => onElegir(t.id)} className="w-full px-3 py-1.5 text-left text-sm hover:bg-slate-100">
                 <span className="mr-2 text-xs text-celeste">{t.rubro.codigo} {t.rubro.nombre}</span>
                 {t.nombre} <span className="text-slate-500">({t.unidad})</span>
+                <Valores t={t} />
               </button>
             </li>
           ))}
