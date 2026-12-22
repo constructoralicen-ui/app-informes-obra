@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { deshacerAjuste, guardarIndicadores } from "../acciones";
-import { AplicarAjuste } from "@/components/presupuestos/AplicarAjuste";
+import { AplicarAjuste, type Recomendado } from "@/components/presupuestos/AplicarAjuste";
 import { numeroCampo } from "@/lib/presupuestos/formato";
 import { Fragment } from "react";
 import { PAGINA_CAC, combinar, obtenerCac } from "@/lib/presupuestos/cac";
@@ -65,32 +65,32 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
     { nombre: "IPC", sitio: "INDEC", pagina: PAGINA_IPC, filas: ipc },
   ].map((f) => ({ ...f, ultimo: f.filas.reduce((max, x) => (x.periodo > max ? x.periodo : max), "") }));
   const delMes = (clave: string) => datos.find((f) => f.periodo === periodo && f.indicador === clave);
-  const recMat = recomendacion(datos, periodo, "material");
-  const recMo = recomendacion(datos, periodo, "mano_obra");
+  // Recomendación del mes elegido o, si todavía no hay índices publicados, la del último mes que sí tiene
+  const recomendado = (grupo: Grupo): Recomendado | null => {
+    const m = meses.find((x) => recomendacion(datos, x, grupo));
+    const rec = m && recomendacion(datos, m, grupo);
+    if (!rec) return null;
+    const detalle = INDICADORES.filter((i) => i.grupo === grupo).flatMap((i) => {
+      const v = variacionDe(datos, m, i.clave);
+      return v == null ? [] : [`${FAMILIAS.find((f) => f.clave === i.familia)?.nombre} ${pct(v)}`];
+    });
+    return {
+      texto: pct(rec.promedio),
+      campo: numeroCampo(rec.promedio * 100, 2),
+      mes: nombreMes(m),
+      detalle: `${detalle.length > 1 ? "Promedio de " : "Según "}${detalle.join(" · ")}`,
+      esDelMes: m === periodo,
+    };
+  };
   const ultimoAplicado = ajustes?.find((a) => a.estado === "aplicado")?.id;
-  const sugerido = (v: number | null | undefined) => (v == null ? "" : numeroCampo(v * 100, 2));
   const columnas = meses.slice(0, 6).reverse();
   const grupos: Grupo[] = ["material", "mano_obra", "referencia"];
   const indicadorDe = (familia: string, grupo: Grupo) => INDICADORES.find((i) => i.familia === familia && i.grupo === grupo);
 
   return (
     <div className="space-y-6">
-      {/* ---------- Recomendación ---------- */}
-      <section className="grid gap-3 sm:grid-cols-2">
-        {([["Materiales", recMat], ["Mano de obra", recMo]] as const).map(([titulo, rec]) => (
-          <div key={titulo} className="card">
-            <p className="label">Ajuste recomendado · {titulo}</p>
-            <p className="text-3xl font-bold text-celeste">{rec ? pct(rec.promedio) : "—"}</p>
-            <p className="text-xs text-slate-500">
-              {rec
-                ? `Promedio de ${rec.cantidad} indicador${rec.cantidad === 1 ? "" : "es"} de ${nombreMes(periodo)}.`
-                : `Cargá indicadores de ${nombreMes(periodo)} para calcularlo.`}
-            </p>
-          </div>
-        ))}
-      </section>
-
-      <AplicarAjuste sugeridoMaterial={sugerido(recMat?.promedio)} sugeridoManoObra={sugerido(recMo?.promedio)} />
+      {/* ---------- Ajuste del mes, con su recomendación ---------- */}
+      <AplicarAjuste key={periodo} mes={nombreMes(periodo)} material={recomendado("material")} manoObra={recomendado("mano_obra")} />
 
       {/* ---------- Carga de indicadores del mes ---------- */}
       <section className="space-y-3">
