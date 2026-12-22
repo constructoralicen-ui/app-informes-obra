@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requerirBackPresupuestos as requerirAdmin, requerirSesion } from "@/lib/auth";
 import { guardarRubro, guardarTarea } from "./acciones";
+import { EditarBase } from "@/components/presupuestos/EditarBase";
 import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
 import { claveTexto } from "@/lib/presupuestos/texto";
@@ -95,7 +96,9 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
                   return (
                     <div key={t.id}>
                       {titulo && <p className="mt-3 px-1 text-xs font-bold uppercase tracking-wide text-slate-500">{titulo}</p>}
+                      {/* La clave cambia al guardar, así los campos toman los precios convertidos */}
                       <form
+                        key={`${t.unidad}|${t.precio_material}|${t.precio_mano_obra}`}
                         action={guardarTarea}
                         className={`grid grid-cols-2 items-center gap-2 rounded-xl p-1 hover:bg-slate-50 lg:grid-cols-[1fr_5rem_8rem_8rem_7rem_5.5rem] ${t.activa ? "" : "opacity-50"}`}
                       >
@@ -103,7 +106,8 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
                         <input type="hidden" name="rubro_id" value={rubro.id} />
                         <input type="hidden" name="subtitulo" value={t.subtitulo ?? ""} />
                         <input name="nombre" defaultValue={t.nombre} className="input col-span-2 lg:col-span-1" aria-label="Tarea" />
-                        <input name="unidad" defaultValue={t.unidad} list="unidades" className="input" aria-label="Unidad" />
+                        <input type="hidden" name="unidad" value={t.unidad} />
+                        <EditarBase tipo="tarea" id={t.id} className="input">{t.unidad}</EditarBase>
                         <input name="precio_material" defaultValue={numeroCampo(t.precio_material)} inputMode="decimal" className="input" aria-label="Precio materiales sin IVA" />
                         <input name="precio_mano_obra" defaultValue={numeroCampo(t.precio_mano_obra)} inputMode="decimal" className="input" aria-label="Precio mano de obra sin IVA" />
                         <span className="text-right text-sm text-slate-700">{pesos(Number(t.precio_material) + Number(t.precio_mano_obra))}</span>

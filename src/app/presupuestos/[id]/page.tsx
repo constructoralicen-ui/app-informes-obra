@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requerirSector, requerirSesion } from "@/lib/auth";
+import { puedeBackPresupuestos, requerirSector, requerirSesion } from "@/lib/auth";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { cargarConsumos, cargarMadre, cargarPresupuesto } from "@/lib/presupuestos/datos";
 import { obraDe } from "@/lib/presupuestos/calculo";
 import { ajustesGuia, datosPedido } from "@/lib/presupuestos/datosPedido";
+import { EdicionBase } from "@/components/presupuestos/EditarBase";
 import { EditorPresupuesto } from "@/components/presupuestos/EditorPresupuesto";
 import { BotonConfirmar } from "@/components/presupuestos/BotonConfirmar";
 import { duplicarPresupuesto, eliminarPresupuesto } from "../acciones";
@@ -52,6 +53,7 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
           )}
         </div>
       </div>
+      <EdicionBase permitida={puedeBackPresupuestos(perfil)}>
       <EditorPresupuesto
         presupuesto={p}
         itemsIniciales={items}
@@ -62,6 +64,7 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
         esAdmin={perfil.rol === "admin"}
         pedido={pedido}
       />
+      </EdicionBase>
     </div>
   );
 }

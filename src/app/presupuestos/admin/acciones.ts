@@ -89,23 +89,23 @@ export async function guardarRubro(formData: FormData) {
 export async function guardarTarea(formData: FormData) {
   const { supabase } = await requerirAdmin();
   const id = txt(formData, "id");
+  const lugar = { rubro_id: txt(formData, "rubro_id"), unidad: txt(formData, "unidad").toUpperCase() };
   const datos = {
-    rubro_id: txt(formData, "rubro_id"),
     nombre: txt(formData, "nombre"),
-    unidad: txt(formData, "unidad").toUpperCase(),
     subtitulo: txt(formData, "subtitulo") || null,
     precio_material: num(formData, "precio_material") ?? 0,
     precio_mano_obra: num(formData, "precio_mano_obra") ?? 0,
     activa: formData.get("activa") !== "false",
     updated_at: new Date().toISOString(),
   };
-  if (!datos.nombre || !datos.unidad || !datos.rubro_id) throw new Error("La tarea necesita rubro, nombre y unidad");
+  if (!datos.nombre || !lugar.unidad || !lugar.rubro_id) throw new Error("La tarea necesita rubro, nombre y unidad");
   if (id) {
+    // El rubro y la unidad de una tarea existente se cambian con cambiarRubroUnidad
     const { error } = await supabase.from("pres_tareas").update(datos).eq("id", id);
     if (error) throw new Error(error.message);
   } else {
-    const { count } = await supabase.from("pres_tareas").select("id", { count: "exact", head: true }).eq("rubro_id", datos.rubro_id);
-    const { error } = await supabase.from("pres_tareas").insert({ ...datos, orden: count ?? 0 });
+    const { count } = await supabase.from("pres_tareas").select("id", { count: "exact", head: true }).eq("rubro_id", lugar.rubro_id);
+    const { error } = await supabase.from("pres_tareas").insert({ ...datos, ...lugar, orden: count ?? 0 });
     if (error) throw new Error(error.message.includes("duplicate") ? "Ya existe esa tarea en el rubro" : error.message);
   }
   revalidatePath(BASE, "layout");

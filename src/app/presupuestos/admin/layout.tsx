@@ -1,5 +1,6 @@
 import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { Pestanas } from "@/components/Pestanas";
+import { EdicionBase } from "@/components/presupuestos/EditarBase";
 
 /** Back de Presupuestos: separado de la Administración de informes, solo para administradores. */
 export default async function PresupuestosAdminLayout({ children }: LayoutProps<"/presupuestos/admin">) {
@@ -23,7 +24,7 @@ export default async function PresupuestosAdminLayout({ children }: LayoutProps<
           { href: "/presupuestos/admin/ajustes", texto: "Ajustes e indicadores" },
         ]}
       />
-      {children}
+      <EdicionBase permitida>{children}</EdicionBase>
     </div>
   );
 }

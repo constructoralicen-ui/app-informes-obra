@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { BuscadorPrecios, type Sugerencia } from "@/components/presupuestos/BuscadorPrecios";
-import { requerirSector, requerirSesion } from "@/lib/auth";
+import { puedeBackPresupuestos, requerirSector, requerirSesion } from "@/lib/auth";
 import { coincide } from "@/lib/presupuestos/busqueda";
 import { cargarConsumos, cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
 import { sumarIva } from "@/lib/presupuestos/iva";
 import { pesos } from "@/lib/presupuestos/formato";
+import { EdicionBase, EditarBase } from "@/components/presupuestos/EditarBase";
 import { claveTexto } from "@/lib/presupuestos/texto";
 
 type Vista = "mdo" | "materiales" | "ambos";
@@ -25,7 +26,7 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
     const p = new URLSearchParams({ ...(v !== "ambos" && { ver: v }), ...(texto && { q: texto }) }).toString();
     return `/presupuestos/precios${p && `?${p}`}`;
   };
-  const [, rubros, consumos, preciario] = await Promise.all([
+  const [{ perfil }, rubros, consumos, preciario] = await Promise.all([
     requerirSector("precios"),
     cargarMadre(supabase),
     vista === "ambos" ? cargarConsumos(supabase) : [],
@@ -81,6 +82,7 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
   const rotulo = (nombre: string) => vista === "ambos" && <span className="block text-xs font-normal text-slate-500 sm:hidden">{nombre}</span>;
 
   return (
+    <EdicionBase permitida={puedeBackPresupuestos(perfil)}>
     <div className="space-y-5">
       <div>
         <Link href="/" className="text-sm text-slate-500 hover:text-slate-800">
@@ -130,9 +132,9 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
                 <tr key={m.id}>
                   <td className="px-5 py-2">
                     {m.nombre}
-                    <span className="text-slate-500 sm:hidden"> · {m.unidad}</span>
+                    <span className="text-slate-500 sm:hidden"> · <EditarBase tipo="material" id={m.id}>{m.unidad}</EditarBase></span>
                   </td>
-                  <td className="hidden px-3 py-2 text-slate-500 sm:table-cell">{m.unidad}</td>
+                  <td className="hidden whitespace-nowrap px-3 py-2 text-slate-500 sm:table-cell"><EditarBase tipo="material" id={m.id}>{m.unidad}</EditarBase></td>
                   <td className="hidden px-3 py-2 text-slate-500 sm:table-cell">{m.proveedor ?? ""}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right font-semibold max-sm:px-1">{m.precio == null ? <span className="font-normal text-slate-500">sin precio</span> : pesos(m.precio)}</td>
                   <td className="whitespace-nowrap px-5 py-2 text-right text-slate-500 max-sm:pl-1 max-sm:pr-3">{m.precio == null ? "—" : pesos(sumarIva(m.precio))}</td>
@@ -171,14 +173,14 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
                     <tr key={t.id} className={`align-top ${vista === "ambos" ? "max-sm:grid max-sm:grid-cols-3 max-sm:gap-x-2 max-sm:px-4 max-sm:py-2" : ""}`}>
                       <td className={`px-5 py-2 ${vista === "ambos" ? "max-sm:col-span-3 max-sm:px-0 max-sm:py-1" : ""}`}>
                         {t.nombre}
-                        {vista === "ambos" && <span className="text-slate-500 sm:hidden"> · {t.unidad}</span>}
+                        {vista === "ambos" && <span className="text-slate-500 sm:hidden"> · <EditarBase tipo="tarea" id={t.id}>{t.unidad}</EditarBase></span>}
                         {mats.length > 0 && (
                           <details className="mt-1 text-xs text-slate-500">
                             <summary className="cursor-pointer">Materiales por {t.unidad}</summary>
                             <ul className="mt-1 space-y-0.5 pl-3">
                               {mats.map((m) => (
                                 <li key={m.material}>
-                                  {m.material}: {m.consumo.toLocaleString("es-AR", { maximumFractionDigits: 4 })} {m.unidad}
+                                  {m.material}: {m.consumo.toLocaleString("es-AR", { maximumFractionDigits: 4 })} <EditarBase tipo="material" id={m.material_id}>{m.unidad}</EditarBase>
                                   {m.desperdicio > 0 && ` (+${Math.round(m.desperdicio * 100)} % desperdicio)`}
                                 </li>
                               ))}
@@ -186,7 +188,7 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
                           </details>
                         )}
                       </td>
-                      <td className={`px-3 py-2 text-slate-500 ${vista === "ambos" ? "max-sm:hidden" : ""}`}>{t.unidad}</td>
+                      <td className={`px-3 py-2 text-slate-500 ${vista === "ambos" ? "max-sm:hidden" : ""}`}><EditarBase tipo="tarea" id={t.id}>{t.unidad}</EditarBase></td>
                       {conMateriales && <td className={precio}>{rotulo("Materiales")}{pesos(t.precio_material)}</td>}
                       {conManoDeObra && <td className={precio}>{rotulo("Mano de obra")}{pesos(t.precio_mano_obra)}</td>}
                       {vista === "ambos" && <td className="px-5 py-2 text-right font-semibold max-sm:px-0 max-sm:py-1">{rotulo("Total")}{pesos(t.precio_material + t.precio_mano_obra)}</td>}
@@ -199,5 +201,6 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
         </details>
       ))}
     </div>
+    </EdicionBase>
   );
 }

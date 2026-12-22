@@ -9,6 +9,7 @@ import type { cargarMadre } from "@/lib/presupuestos/datos";
 import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
 import { claveUnidad } from "@/lib/presupuestos/parecidas";
 import { claveTexto } from "@/lib/presupuestos/texto";
+import { EditarBase, useEditarBase, type CambioBase } from "./EditarBase";
 import type { Confianza, Sugerencia } from "@/lib/presupuestos/sugerir";
 
 type Rubros = Awaited<ReturnType<typeof cargarMadre>>;
@@ -159,6 +160,18 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
 
   const cambiar = (key: string, c: Partial<Fila>) => setFilas((fs) => fs.map((f) => (f.key === key ? { ...f, tocada: true, ...c } : f)));
   const agregar = () => setFilas((fs) => [...fs, { ...filaNueva(null, [], null, `n${contador++}`), buscando: true, tocada: true }]);
+
+  // La unidad o el rubro de la tarea elegida se cambió en la lista madre
+  const puedeBase = !!useEditarBase();
+  const convertir = (s: string, f: number, dec = 2) => (f === 1 ? s : numeroCampo((leer(s) ?? 0) * f, dec));
+  const cambioEnMadre = (id: string, c: CambioBase) =>
+    setFilas((fs) =>
+      fs.map((f) =>
+        f.madre_id !== id || claveUnidad(f.unidad) !== claveUnidad(c.unidadAnterior)
+          ? f
+          : { ...f, tocada: true, unidad: c.unidad, material: convertir(f.material, 1 / c.factor), manoObra: convertir(f.manoObra, 1 / c.factor), cantidad: f.cantidad && convertir(f.cantidad, c.factor, 3) },
+      ),
+    );
 
   /** Distinta de la lista madre: va a "Tareas nuevas" para que la apruebe el administrador. */
   const esNueva = (f: Fila) => {
@@ -364,6 +377,7 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                   {otraUnidad && <span className="text-amber-700">El informe dice {numeroCampo(f.original!.cantidad, 3)} {f.original!.unidad}: cargá la cantidad en {unidad}.</span>}
                   {sinMateriales(f) && <span>Sin materiales cargados para esta tarea: no suma al listado.</span>}
+                  {puedeBase && m && !nueva && <EditarBase tipo="tarea" id={m.id} onCambio={(c) => cambioEnMadre(m.id, c)}>Cambiar rubro o unidad en la lista madre</EditarBase>}
                   {conPrecios && (
                     <span className="ml-auto text-sm">
                       {pesos(p.material + p.manoObra)} × {f.cantidad || "0"} = <b className="text-slate-800">{pesos((leer(f.cantidad) ?? 0) * (p.material + p.manoObra))}</b>

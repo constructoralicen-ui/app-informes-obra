@@ -28,6 +28,9 @@ export interface Item {
 export interface ConsumoMaterial {
   tarea_id: string;
   unidad_tarea: string; // el consumo es por esta unidad de la tarea
+  /** Unidades que tuvo antes la tarea: 1 de esas = factor de las actuales. */
+  unidades_anteriores?: { unidad: string; factor: number }[];
+  material_id: string;
   material: string;
   unidad: string;
   consumo: number;
@@ -83,9 +86,19 @@ export function totales(items: Item[], vista: Vista, iva: number) {
   };
 }
 
+/** Consumo por unidad del ítem, o null si su unidad no es la de la tarea ni una que haya tenido antes. */
+function consumoEn(c: ConsumoMaterial, unidad: string): number | null {
+  const u = unidad.toUpperCase();
+  if (c.unidad_tarea.toUpperCase() === u) return Number(c.consumo);
+  const anterior = c.unidades_anteriores?.find((x) => x.unidad.toUpperCase() === u);
+  return anterior ? Number(c.consumo) * anterior.factor : null;
+}
+
 const ENTERAS = new Set(["U", "BOLSA", "KG", "L"]);
 
 export interface LineaMaterial {
+  /** Material del preciario; null en las "Provisión de…", que salen de la tarea. */
+  material_id: string | null;
   material: string;
   unidad: string;
   calculada: number;
@@ -97,15 +110,16 @@ export interface LineaMaterial {
 
 /**
  * Listado de materiales: cantidad de cada tarea × consumo × (1 + desperdicio), sumado por material.
- * Si en el presupuesto la tarea tiene otra unidad que en la planilla madre, sus consumos no se aplican.
+ * Si en el presupuesto la tarea tiene una unidad que no es la de la planilla madre (ni la que tenía antes de
+ * cambiarla desde la app), sus consumos no se aplican.
  * Las tareas "Provisión de…" que no tienen desglose pasan directo como material (igual que en el Excel).
  */
 export function listadoMateriales(items: Item[], consumos: ConsumoMaterial[]): LineaMaterial[] {
   const suma = new Map<string, LineaMaterial>();
-  const sumar = (material: string, unidad: string, cantidad: number, precio: number | null) => {
+  const sumar = (material_id: string | null, material: string, unidad: string, cantidad: number, precio: number | null) => {
     if (!cantidad) return;
     const k = `${material.toLowerCase()}|${unidad}`;
-    const l = suma.get(k) ?? { material, unidad, calculada: 0, comprar: 0, precio, subtotal: null };
+    const l = suma.get(k) ?? { material_id, material, unidad, calculada: 0, comprar: 0, precio, subtotal: null };
     if (l.precio == null && precio != null) l.precio = precio;
     l.calculada += cantidad;
     suma.set(k, l);
@@ -113,12 +127,17 @@ export function listadoMateriales(items: Item[], consumos: ConsumoMaterial[]): L
   for (const it of items) {
     const cant = Number(it.cantidad ?? 0);
     if (!cant) continue;
-    const propios = it.tarea_id ? consumos.filter((c) => c.tarea_id === it.tarea_id && c.unidad_tarea.toUpperCase() === it.unidad.toUpperCase()) : [];
+    const propios = it.tarea_id
+      ? consumos.filter((c) => c.tarea_id === it.tarea_id).flatMap((c) => {
+          const consumo = consumoEn(c, it.unidad);
+          return consumo == null ? [] : [{ ...c, consumo }];
+        })
+      : [];
     if (propios.length) {
-      for (const c of propios) sumar(c.material, c.unidad.toUpperCase(), cant * Number(c.consumo) * (1 + Number(c.desperdicio)), c.precio == null ? null : Number(c.precio));
+      for (const c of propios) sumar(c.material_id, c.material, c.unidad.toUpperCase(), cant * c.consumo * (1 + Number(c.desperdicio)), c.precio == null ? null : Number(c.precio));
     } else if (/^provisión de /i.test(it.nombre)) {
       const nombre = it.nombre.slice("provisión de ".length);
-      sumar(nombre.charAt(0).toUpperCase() + nombre.slice(1), it.unidad, cant, Number(it.precio_material) || null);
+      sumar(null, nombre.charAt(0).toUpperCase() + nombre.slice(1), it.unidad, cant, Number(it.precio_material) || null);
     }
   }
   return [...suma.values()]

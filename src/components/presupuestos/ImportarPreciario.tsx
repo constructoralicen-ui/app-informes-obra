@@ -16,6 +16,7 @@ export function DetallePreciario({ r }: { r: ResumenPreciario }) {
       {r.nuevos.length > 0 && <li>Nuevos: {r.nuevos.length} ({lista(r.nuevos)}).</li>}
       {r.rubrosNuevos.length > 0 && <li>Rubros nuevos: {lista(r.rubrosNuevos)}.</li>}
       {r.renombrados.length > 0 && <li>Cambian de nombre: {r.renombrados.length} ({lista(r.renombrados)}).</li>}
+      {r.conservados.length > 0 && <li>Mantienen el rubro o la unidad que cambiaste en la app (el Excel trae el dato anterior): {r.conservados.length} ({lista(r.conservados)}).</li>}
       {r.unidadInvalida.length > 0 && <li>No se agregan porque la unidad no es de un material: {lista(r.unidadInvalida)}.</li>}
       {r.sinPrecio > 0 && <li>{r.sinPrecio} filas sin precio (conservan el precio actual).</li>}
       {r.ambiguos.length > 0 && <li>No se tocaron porque hay más de uno con ese nombre (agregá la unidad en el Excel): {lista(r.ambiguos)}.</li>}

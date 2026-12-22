@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requerirSector, requerirSesion } from "@/lib/auth";
+import { puedeBackPresupuestos, requerirSector, requerirSesion } from "@/lib/auth";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { listadoMateriales, nombrePresupuesto, obraDe } from "@/lib/presupuestos/calculo";
@@ -8,6 +8,7 @@ import { cargarConsumos, cargarPresupuesto } from "@/lib/presupuestos/datos";
 import { datosPedido } from "@/lib/presupuestos/datosPedido";
 import { enlacePedido, textoMateriales } from "@/lib/presupuestos/pedidoMateriales";
 import { CompartirPdf } from "@/components/CompartirPdf";
+import { EdicionBase } from "@/components/presupuestos/EditarBase";
 import { ListaMateriales } from "@/components/presupuestos/ListaMateriales";
 import { PedirMateriales } from "@/components/presupuestos/PedirMateriales";
 import { VistaPresupuesto } from "@/components/presupuestos/VistaPresupuesto";
@@ -53,7 +54,7 @@ export default async function VerPresupuestoPage({ params }: PageProps<"/presupu
         )}
       </div>
       {soloMateriales ? (
-        <div className="card"><ListaMateriales lineas={materiales} /></div>
+        <EdicionBase permitida={puedeBackPresupuestos(perfil)}><div className="card"><ListaMateriales lineas={materiales} /></div></EdicionBase>
       ) : (
         <VistaPresupuesto items={items} iva={p.iva} />
       )}

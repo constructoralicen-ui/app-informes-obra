@@ -110,6 +110,8 @@ export interface ResumenPreciario {
   ambiguos: string[];
   /** Unidades que no son de un material (DIA, HS, %, GL, MES): no se agregan. */
   unidadInvalida: string[];
+  /** Mantienen el rubro o la unidad que se cambió en la app, porque el Excel todavía trae el anterior. */
+  conservados: string[];
 }
 
 interface MaterialDB {
@@ -123,6 +125,8 @@ interface MaterialDB {
   presentacion: string | null;
   fecha_precio: string | null;
   observaciones: string | null;
+  /** Rubro que decía el Excel antes de cambiarlo desde la app (migración 023). */
+  rubro_excel_id?: string | null;
 }
 
 /**
@@ -137,14 +141,14 @@ export async function importarPreciario(
 ): Promise<ResumenPreciario> {
   const [db, buscar, { data: rubrosDB, error: errorRubros }] = await Promise.all([
     todasLasFilas<MaterialDB>((a, b) =>
-      supabase.from("pres_materiales").select("id, nombre, unidad, precio, codigo, proveedor, rubro_id, presentacion, fecha_precio, observaciones").order("id").range(a, b),
+      supabase.from("pres_materiales").select("*").order("id").range(a, b),
     ),
     buscadorDeMateriales(supabase),
     supabase.from("pres_rubros_materiales").select("id, prefijo, nombre, orden").returns<RubroMaterial[]>(),
   ]);
   if (errorRubros) throw new Error(errorRubros.message);
   const resumen: ResumenPreciario = {
-    hoja: leido.hoja, filas: leido.materiales.length, actualizados: 0, sinCambios: 0, nuevos: [], rubrosNuevos: [], renombrados: [], sinPrecio: 0, ambiguos: [], unidadInvalida: [],
+    hoja: leido.hoja, filas: leido.materiales.length, actualizados: 0, sinCambios: 0, nuevos: [], rubrosNuevos: [], renombrados: [], sinPrecio: 0, ambiguos: [], unidadInvalida: [], conservados: [],
   };
   const actualizar: MaterialDB[] = [];
   const insertar: Omit<MaterialDB, "id">[] = [];
@@ -173,6 +177,7 @@ export async function importarPreciario(
   const clave = (nombre: string, unidad: string) => `${claveTexto(nombre)}|${unidad.toUpperCase()}`;
   const enExcel = new Set(leido.materiales.map((m) => clave(m.nombre, m.unidad ?? "U")));
   const codigosUsados = new Set<string>();
+  const conservaCodigo = new Set<string>();
 
   for (const m of leido.materiales) {
     if (m.precio == null) resumen.sinPrecio++;
@@ -197,9 +202,13 @@ export async function importarPreciario(
       if (vistos.has(existe.id)) continue;
       vistos.add(existe.id);
       const factor = anterior?.factor ?? 1;
-      const rubro_id = rubroDe(m) ?? existe.rubro_id;
-      const codigo = codigoValido(m.codigo, rubro_id) && !codigosUsados.has(m.codigo!) ? m.codigo : existe.codigo;
-      if (codigo) codigosUsados.add(codigo);
+      const rubroExcel = rubroDe(m);
+      const otroRubro = !!rubroExcel && rubroExcel !== existe.rubro_id && rubroExcel === existe.rubro_excel_id;
+      const rubro_id = otroRubro ? existe.rubro_id : (rubroExcel ?? existe.rubro_id);
+      const codigo = !otroRubro && codigoValido(m.codigo, rubro_id) && !codigosUsados.has(m.codigo!) ? m.codigo : existe.codigo;
+      if (otroRubro) conservaCodigo.add(existe.id);
+      else if (codigo) codigosUsados.add(codigo);
+      if (otroRubro || (anterior && existe.unidad.toUpperCase() !== m.unidad)) resumen.conservados.push(existe.nombre);
       const nuevo: MaterialDB = {
         ...existe,
         nombre: porCodigo ? m.nombre : existe.nombre,
@@ -210,6 +219,8 @@ export async function importarPreciario(
         fecha_precio: m.precio == null ? existe.fecha_precio : (m.fecha_precio ?? existe.fecha_precio),
         observaciones: m.observaciones ?? existe.observaciones,
         rubro_id,
+        // El Excel ya trae el rubro de la app, u otro distinto: no hay nada más que recordar
+        ...(existe.rubro_excel_id && rubroExcel && !otroRubro ? { rubro_excel_id: null } : {}),
       };
       if (porCodigo) resumen.renombrados.push(`${existe.nombre} → ${m.nombre}`);
       if (
@@ -220,7 +231,8 @@ export async function importarPreciario(
         nuevo.presentacion !== existe.presentacion ||
         nuevo.fecha_precio !== existe.fecha_precio ||
         nuevo.observaciones !== existe.observaciones ||
-        nuevo.rubro_id !== existe.rubro_id
+        nuevo.rubro_id !== existe.rubro_id ||
+        nuevo.rubro_excel_id !== existe.rubro_excel_id
       ) {
         resumen.actualizados++;
         actualizar.push(nuevo);
@@ -257,8 +269,8 @@ export async function importarPreciario(
       const { error } = await supabase.from("pres_materiales").insert(insertar.slice(i, i + 500));
       if (error) throw new Error(error.message);
     }
-    // Materiales que no están en el Excel y tenían un código que ahora es de otro: reciben uno nuevo
-    for (const m of db.filter((x) => !vistos.has(x.id) && x.codigo && x.rubro_id && codigosUsados.has(x.codigo))) {
+    // Materiales que no están en el Excel, o que cambiaron de rubro en la app, y tenían un código que ahora es de otro: reciben uno nuevo
+    for (const m of db.filter((x) => (!vistos.has(x.id) || conservaCodigo.has(x.id)) && x.codigo && x.rubro_id && codigosUsados.has(x.codigo))) {
       const { error } = await supabase.rpc("pres_recodificar_material", { p_id: m.id });
       if (error) throw new Error(error.message);
     }
