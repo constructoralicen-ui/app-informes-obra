@@ -8,7 +8,7 @@ type Vista = "mdo" | "materiales" | "ambos";
 const VISTAS: Record<Vista, { nombre: string; titulo: string; buscar: string }> = {
   mdo: { nombre: "Mano de obra", titulo: "Costo de mano de obra", buscar: "Buscar tarea o rubro (ej. mampostería, pintura)" },
   materiales: { nombre: "Materiales", titulo: "Costo de materiales", buscar: "Buscar tarea, rubro o material (ej. mampostería, cemento)" },
-  ambos: { nombre: "Ambos", titulo: "Consultar precios", buscar: "Buscar tarea, rubro o material (ej. mampostería, pintura, cemento)" },
+  ambos: { nombre: "Ambos", titulo: "Consulta de precios", buscar: "Buscar tarea, rubro o material (ej. mampostería, pintura, cemento)" },
 };
 
 export default async function ConsultarPreciosPage({ searchParams }: PageProps<"/presupuestos/precios">) {
@@ -45,8 +45,8 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
   return (
     <div className="space-y-5">
       <div>
-        <Link href={vista === "ambos" ? "/presupuestos" : "/"} className="text-sm text-slate-500 hover:text-slate-800">
-          ← {vista === "ambos" ? "Presupuestos" : "Inicio"}
+        <Link href="/" className="text-sm text-slate-500 hover:text-slate-800">
+          ← Inicio
         </Link>
         <h1 className="text-2xl font-bold">{VISTAS[vista].titulo}</h1>
         <p className="text-sm text-slate-500">Precios vigentes de la planilla madre, por unidad, sin IVA.</p>

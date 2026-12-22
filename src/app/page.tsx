@@ -9,8 +9,6 @@ interface Acceso {
   /** Trazos del ícono, en un cuadro de 24 x 24. */
   icono: string;
   fondo: string;
-  /** Más ancho en el celular, para que la grilla de a dos cierre pareja. */
-  ancho?: boolean;
 }
 
 const COSTOS = "from-navy to-navy-oscuro";
@@ -18,7 +16,7 @@ const COSTOS = "from-navy to-navy-oscuro";
 const GRUPOS: { titulo: string; grilla: string; accesos: Acceso[] }[] = [
   {
     titulo: "Obra",
-    grilla: "grid-cols-2 lg:col-span-2",
+    grilla: "grid-cols-2",
     accesos: [
       {
         href: "/obras?tipo=visita",
@@ -38,7 +36,7 @@ const GRUPOS: { titulo: string; grilla: string; accesos: Acceso[] }[] = [
   },
   {
     titulo: "Costos",
-    grilla: "grid-cols-2 sm:grid-cols-3 lg:col-span-3",
+    grilla: "grid-cols-2",
     accesos: [
       {
         href: "/presupuestos",
@@ -46,20 +44,12 @@ const GRUPOS: { titulo: string; grilla: string; accesos: Acceso[] }[] = [
         detalle: "Armar o ver presupuestos",
         icono: "M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8.5 6.5h7v3h-7zM8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17h.01M12 17h.01M15.5 17h.01",
         fondo: COSTOS,
-        ancho: true,
       },
       {
-        href: "/presupuestos/precios?ver=mdo",
-        nombre: "Costo MDO",
-        detalle: "Consultar precios de mano de obra",
-        icono: "M3 17.5h18M5 17.5V15a7 7 0 0 1 14 0v2.5M10 8.4V13M14 8.4V13M10 8.2V6.5h4v1.7",
-        fondo: COSTOS,
-      },
-      {
-        href: "/presupuestos/precios?ver=materiales",
-        nombre: "Costo materiales",
-        detalle: "Consultar precios de materiales",
-        icono: "M3 5h18v14H3zM3 9.7h18M3 14.3h18M9 5v4.7M15 5v4.7M6 9.7v4.6M12 9.7v4.6M18 9.7v4.6M9 14.3V19M15 14.3V19",
+        href: "/presupuestos/precios",
+        nombre: "Consulta de precios",
+        detalle: "Ver precios de mano de obra y materiales",
+        icono: "M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.3 15.3 20.5 20.5M12.4 8.3c-.4-.5-1-.8-1.9-.8-1.1 0-1.9.5-1.9 1.4 0 2.1 3.9 1.1 3.9 3.2 0 .9-.8 1.4-2 1.4-.9 0-1.6-.3-2-.9M10.5 6.5v1M10.5 13.5v1",
         fondo: COSTOS,
       },
     ],
@@ -82,7 +72,7 @@ export default async function Inicio() {
         </div>
       </section>
 
-      <div className="grid gap-8 lg:grid-cols-5 lg:gap-6">
+      <div className="grid gap-8 lg:grid-cols-2 lg:gap-6">
         {GRUPOS.map((g) => (
           <section key={g.titulo} className={`grid grid-rows-[auto_1fr] gap-3 ${g.grilla}`}>
             <h2 className="col-span-full text-xl font-bold">{g.titulo}</h2>
@@ -90,12 +80,12 @@ export default async function Inicio() {
               <Link
                 key={a.href}
                 href={a.href}
-                className={`flex justify-between rounded-2xl bg-linear-to-br p-4 text-white shadow-lg outline-none transition hover:-translate-y-0.5 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-white motion-reduce:transform-none ${a.fondo} ${a.ancho ? "col-span-2 items-center gap-4 sm:col-span-1 sm:min-h-40 sm:flex-col sm:items-start sm:gap-6" : "min-h-40 flex-col gap-6"}`}
+                className={`flex min-h-40 flex-col justify-between gap-6 rounded-2xl bg-linear-to-br p-4 text-white shadow-lg outline-none transition hover:-translate-y-0.5 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-white motion-reduce:transform-none ${a.fondo}`}
               >
                 <svg viewBox="0 0 24 24" className="-ml-1 h-10 w-10 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d={a.icono} />
                 </svg>
-                <span className={a.ancho ? "flex-1 sm:flex-none" : ""}>
+                <span>
                   <span className="block font-marca text-lg font-bold leading-tight">{a.nombre}</span>
                   <span className="mt-1 block text-sm leading-snug text-white/85">{a.detalle}</span>
                 </span>
