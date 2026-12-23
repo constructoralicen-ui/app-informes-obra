@@ -109,6 +109,32 @@ function useDirectorio() {
   return { campos, fichas, cargando, fallo, cargar, poner };
 }
 
+/** Por qué datos se puede agrupar. Se buscan entre los campos de la lista de ClickUp por su nombre. */
+const AGRUPACIONES = ["Rubro", "Concepto", "Zona"];
+
+function campoDe(campos: CampoFicha[], nombre: string) {
+  const buscado = sinAcentos(nombre);
+  return campos.find((c) => sinAcentos(c.nombre).trim().startsWith(buscado)) ?? campos.find((c) => sinAcentos(c.nombre).includes(buscado));
+}
+
+interface Grupo { clave: string; nombre: string; fichas: Ficha[] }
+
+/** Los proveedores por cada valor del campo. Con varias etiquetas, uno aparece en cada grupo; los que no tienen dato van al final. */
+function agrupar(fichas: Ficha[], campo: CampoFicha): Grupo[] {
+  const grupos = new Map<string, Grupo>();
+  for (const f of fichas) {
+    const valor = f.valores[campo.id];
+    const textos = (campo.tipo === "labels" ? (valor ?? "").split(",") : [valor]).map((v) => textoDe(campo, v).trim());
+    for (const nombre of new Set(textos)) {
+      const clave = sinAcentos(nombre);
+      const grupo = grupos.get(clave);
+      if (grupo) grupo.fichas.push(f);
+      else grupos.set(clave, { clave, nombre, fichas: [f] });
+    }
+  }
+  return [...grupos.values()].sort((a, b) => Number(!a.clave) - Number(!b.clave) || a.nombre.localeCompare(b.nombre, "es"));
+}
+
 /** Directorio de proveedores: se lee de ClickUp al entrar y al volver a la pestaña, y lo que se guarda va directo a ClickUp. */
 export function Directorio() {
   const { campos, fichas, cargando, fallo, cargar, poner } = useDirectorio();
@@ -128,7 +154,30 @@ export function Directorio() {
     });
   }, [buscar, campos, fichas]);
 
-  const enPantalla = visibles.slice(0, limite);
+  const [agrupacion, setAgrupacion] = useState("");
+  // Los grupos empiezan cerrados, para ver primero cuáles hay; al buscar se abren todos
+  const [abiertos, setAbiertos] = useState<ReadonlySet<string>>(new Set());
+  const campoGrupo = agrupacion ? campoDe(campos, agrupacion) : undefined;
+  const grupos = useMemo(() => (campoGrupo ? agrupar(visibles, campoGrupo) : null), [campoGrupo, visibles]);
+  const buscando = !!buscar.trim();
+  const estaAbierto = (g: Grupo) => buscando || abiertos.has(g.clave);
+  const alternar = (g: Grupo) => {
+    const nuevos = new Set(abiertos);
+    if (!nuevos.delete(g.clave)) nuevos.add(g.clave);
+    setAbiertos(nuevos);
+  };
+
+  // Hasta `limite` filas entre todos los grupos abiertos
+  const partes: { grupo: Grupo | null; filas: Ficha[] }[] = [];
+  let ocultas = 0;
+  let quedan = limite;
+  for (const grupo of grupos ?? [null]) {
+    const todas = !grupo ? visibles : estaAbierto(grupo) ? grupo.fichas : [];
+    const filas = todas.slice(0, quedan);
+    quedan -= filas.length;
+    ocultas += todas.length - filas.length;
+    partes.push({ grupo, filas });
+  }
 
   const abrir = (f: Ficha | "nueva") => {
     setResultado(null);
@@ -146,6 +195,16 @@ export function Directorio() {
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" value={buscar} onChange={(e) => { setBuscar(e.target.value); setLimite(TANDA); }} className="input min-w-52 flex-1" placeholder="Buscar por nombre, rubro, teléfono…" aria-label="Buscar proveedor" />
+        <label className="flex items-center gap-2 text-sm text-slate-600">
+          Agrupar por
+          <select value={agrupacion} onChange={(e) => { setAgrupacion(e.target.value); setAbiertos(new Set()); setLimite(TANDA); }} className="input w-auto">
+            <option value="">Sin agrupar</option>
+            {AGRUPACIONES.map((a) => {
+              const falta = !campoDe(campos, a);
+              return <option key={a} value={a} disabled={falta}>{a}{falta && campos.length ? " (no está en ClickUp)" : ""}</option>;
+            })}
+          </select>
+        </label>
         <button type="button" className="btn-secondary" disabled={cargando} onClick={() => void cargar()}>{cargando ? "Actualizando…" : "Actualizar"}</button>
         <button type="button" className="btn-primary" disabled={!campos.length && cargando} onClick={() => abrir("nueva")}>+ Proveedor</button>
       </div>
@@ -171,52 +230,84 @@ export function Directorio() {
         )
       ) : (
         <>
+          {grupos && !buscando && (
+            <div className="flex gap-4 text-sm font-semibold text-celeste">
+              <button type="button" className="hover:underline" onClick={() => setAbiertos(new Set(grupos.map((g) => g.clave)))}>Abrir todos</button>
+              <button type="button" className="hover:underline" onClick={() => setAbiertos(new Set())}>Cerrar todos</button>
+            </div>
+          )}
           <div className="card hidden max-h-[70vh] overflow-auto p-0 md:block">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="text-xs uppercase tracking-wide text-slate-500">
-                  <th className="sticky left-0 top-0 z-20 bg-slate-100 px-4 py-2.5">Proveedor</th>
+                  <th className="sticky left-0 top-0 z-20 after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-slate-400 bg-slate-100 px-4 py-2.5">Proveedor</th>
                   {columnas.map((c) => <th key={c.id} className="sticky top-0 z-10 whitespace-nowrap bg-slate-100 px-4 py-2.5">{c.nombre}</th>)}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
-                {enPantalla.map((f) => (
-                  <tr key={f.id} className="align-top">
-                    <th scope="row" className="sticky left-0 min-w-44 max-w-64 bg-panel px-4 py-2.5">
-                      <button type="button" onClick={() => abrir(f)} title="Editar" className="break-words text-left font-semibold hover:text-celeste hover:underline">{f.nombre} <span aria-hidden className="font-normal text-slate-500">✎</span></button>
-                    </th>
-                    {columnas.map((c) => <td key={c.id} className="max-w-72 px-4 py-2.5"><Valor campo={c} valor={f.valores[c.id]} /></td>)}
-                  </tr>
-                ))}
-              </tbody>
+              {partes.map(({ grupo, filas }) => (
+                <tbody key={grupo?.clave ?? "todos"} className="divide-y divide-slate-200 border-t border-slate-200">
+                  {grupo && (
+                    <tr>
+                      <th colSpan={columnas.length + 1} scope="rowgroup" className="bg-slate-50 p-0">
+                        <TituloGrupo grupo={grupo} abierto={estaAbierto(grupo)} fijo={buscando} onClick={() => alternar(grupo)} className="sticky left-0 w-max px-4 py-2.5" />
+                      </th>
+                    </tr>
+                  )}
+                  {filas.map((f) => (
+                    <tr key={f.id} className="align-top">
+                      <th scope="row" className="sticky left-0 z-[5] whitespace-nowrap after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-slate-400 bg-panel px-4 py-2.5">
+                        <button type="button" onClick={() => abrir(f)} title="Editar" className="text-left font-semibold hover:text-celeste hover:underline">{f.nombre} <span aria-hidden className="font-normal text-slate-500">✎</span></button>
+                      </th>
+                      {columnas.map((c) => <td key={c.id} className="max-w-72 px-4 py-2.5"><Valor campo={c} valor={f.valores[c.id]} /></td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
             </table>
           </div>
-          <ul className="space-y-2 md:hidden">
-            {enPantalla.map((f) => (
-              <li key={f.id} className="card space-y-2 p-4 text-sm">
-                <div className="flex items-start justify-between gap-3">
-                  <p className="min-w-0 break-words font-semibold">{f.nombre}</p>
-                  <button type="button" onClick={() => abrir(f)} aria-label={`Editar ${f.nombre}`} className="btn-secondary px-3 py-1.5 text-xs">Editar</button>
-                </div>
-                <dl className="space-y-1">
-                  {columnas.filter((c) => textoDe(c, f.valores[c.id])).map((c) => (
-                    <div key={c.id} className="flex gap-2">
-                      <dt className="shrink-0 text-slate-500">{c.nombre}:</dt>
-                      <dd className="min-w-0"><Valor campo={c} valor={f.valores[c.id]} /></dd>
-                    </div>
+          <div className="space-y-2 md:hidden">
+            {partes.map(({ grupo, filas }) => (
+              <section key={grupo?.clave ?? "todos"} className="space-y-2">
+                {grupo && <TituloGrupo grupo={grupo} abierto={estaAbierto(grupo)} fijo={buscando} onClick={() => alternar(grupo)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3" />}
+                <ul className="space-y-2">
+                  {filas.map((f) => (
+                    <li key={f.id} className="card space-y-2 p-4 text-sm">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 break-words font-semibold">{f.nombre}</p>
+                        <button type="button" onClick={() => abrir(f)} aria-label={`Editar ${f.nombre}`} className="btn-secondary px-3 py-1.5 text-xs">Editar</button>
+                      </div>
+                      <dl className="space-y-1">
+                        {columnas.filter((c) => textoDe(c, f.valores[c.id])).map((c) => (
+                          <div key={c.id} className="flex gap-2">
+                            <dt className="shrink-0 text-slate-500">{c.nombre}:</dt>
+                            <dd className="min-w-0"><Valor campo={c} valor={f.valores[c.id]} /></dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </li>
                   ))}
-                </dl>
-              </li>
+                </ul>
+              </section>
             ))}
-          </ul>
-          {visibles.length > limite && (
-            <button type="button" className="btn-secondary w-full" onClick={() => setLimite((n) => n + TANDA)}>Mostrar más ({visibles.length - limite} sin mostrar)</button>
+          </div>
+          {ocultas > 0 && (
+            <button type="button" className="btn-secondary w-full" onClick={() => setLimite((n) => n + TANDA)}>Mostrar más ({ocultas} sin mostrar)</button>
           )}
         </>
       )}
 
       {abierta && <FormularioProveedor campos={campos} ficha={abierta === "nueva" ? null : abierta} onCerrar={() => setAbierta(null)} onGuardar={alGuardar} />}
     </section>
+  );
+}
+
+function TituloGrupo({ grupo, abierto, fijo, onClick, className }: { grupo: Grupo; abierto: boolean; fijo: boolean; onClick: () => void; className: string }) {
+  return (
+    <button type="button" aria-expanded={abierto} disabled={fijo} onClick={onClick} className={`flex items-center gap-2 text-left text-sm font-semibold text-celeste ${className}`}>
+      <span aria-hidden className={`text-xs transition-transform ${abierto ? "" : "-rotate-90"}`}>▾</span>
+      {grupo.nombre || "Sin dato"}
+      <span className="font-normal text-slate-500">({grupo.fichas.length})</span>
+    </button>
   );
 }
 
