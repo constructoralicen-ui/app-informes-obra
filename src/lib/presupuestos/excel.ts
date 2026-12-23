@@ -17,6 +17,8 @@ export interface TareaExcel {
   /** null = celda vacía en el Excel (se conserva el precio que ya tiene la app) */
   precio_material: number | null;
   precio_mano_obra: number | null;
+  /** El precio de materiales es una fórmula: sale del preciario. */
+  material_con_formula: boolean;
 }
 
 export interface ConsumoExcel {
@@ -68,6 +70,8 @@ export function numero(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+
+const esFormula = (v: unknown) => typeof v === "object" && v != null && ("formula" in v || "sharedFormula" in v);
 
 /** Busca una hoja por nombre, sin importar prefijo (FT-/BK-), mayúsculas ni tildes. */
 function hoja(wb: ExcelJS.Workbook, ...nombres: string[]) {
@@ -156,6 +160,7 @@ export async function leerPlanillaMadre(datos: ArrayBuffer): Promise<PlanillaExc
       subtitulo,
       precio_material: numero(row.getCell(5).value),
       precio_mano_obra: numero(row.getCell(7).value),
+      material_con_formula: esFormula(row.getCell(5).value),
     });
   }
   if (!rubros.length) throw new Error("La hoja de la lista madre no tiene rubros (filas con código en la columna A).");

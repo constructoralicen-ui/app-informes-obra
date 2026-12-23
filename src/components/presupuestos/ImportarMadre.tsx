@@ -84,6 +84,7 @@ export function ImportarMadre({ tieneConsumos }: { tieneConsumos: boolean }) {
               Tareas nuevas: {r.tareasNuevas}. Con cambios de nombre, unidad u orden: {r.tareasModificadas}. Con precio
               distinto: {r.preciosCambiados}.
             </li>
+            {r.tareasDelPreciario > 0 && <li>{r.tareasDelPreciario} tareas toman el precio de materiales del preciario.</li>}
             {estado.sinIva && <li>{estado.sinIva}</li>}
             {r.tareasSinPrecio > 0 && <li>{r.tareasSinPrecio} tareas no tienen precio en el Excel.</li>}
             {r.tareasQueSalen.length > 0 && <li>Se desactivan {r.tareasQueSalen.length}: {lista(r.tareasQueSalen)}.</li>}

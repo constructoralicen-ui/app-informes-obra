@@ -42,7 +42,7 @@ export function AplicarAjuste({ mes, material, manoObra }: { mes: string; materi
     <form
       action={accion}
       onSubmit={(e) => {
-        if (!confirm("¿Aplicar el ajuste a todos los precios de la planilla madre?")) e.preventDefault();
+        if (!confirm("¿Aplicar el ajuste a los precios del preciario de materiales y de la planilla madre?")) e.preventDefault();
       }}
       className="card grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr_auto]"
     >
@@ -55,7 +55,9 @@ export function AplicarAjuste({ mes, material, manoObra }: { mes: string; materi
       </div>
       <button className="btn-primary self-start lg:mt-5" disabled={cargando}>{cargando ? "Aplicando..." : "Aplicar"}</button>
       <p className="text-xs text-slate-500 sm:col-span-full">
-        Se aplica a los precios unitarios de todas las tareas activas. Los presupuestos ya guardados no cambian.
+        <b>Materiales:</b> se ajusta el preciario y ese precio pasa a las tareas que lo usan, sin ajustarlas otra vez. Las tareas
+        con precio de materiales propio se ajustan directo. <b>Mano de obra:</b> se ajusta en todas las tareas. Si dejás un campo
+        vacío, esos precios no cambian. Los presupuestos ya guardados tampoco.
         Si te equivocás, podés deshacer el último ajuste desde el historial.
       </p>
       {estado && (

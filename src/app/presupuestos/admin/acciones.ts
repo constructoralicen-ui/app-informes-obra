@@ -7,6 +7,7 @@ import { archivoDeOtraPestana } from "@/lib/reconocerArchivo";
 import { leerPlanillaMadre } from "@/lib/presupuestos/excel";
 import { importarPlanilla, type ResumenImportacion } from "@/lib/presupuestos/importar";
 import { sacarIva } from "@/lib/presupuestos/iva";
+import { detalleAjuste } from "@/lib/presupuestos/ajuste";
 import { INDICADORES } from "@/lib/presupuestos/indicadores";
 import { importarPreciario, leerPreciario, type ResumenPreciario } from "@/lib/presupuestos/preciario";
 
@@ -111,6 +112,14 @@ export async function guardarTarea(formData: FormData) {
   revalidatePath(BASE, "layout");
 }
 
+/** Vuelve a tomar el precio de materiales de una tarea del preciario, en lugar del que se cargó a mano. */
+export async function usarPrecioDelPreciario(formData: FormData) {
+  const { supabase } = await requerirAdmin();
+  const { error } = await supabase.from("pres_tareas").update({ material_del_preciario: true }).eq("id", txt(formData, "id"));
+  if (error) throw new Error(error.message);
+  revalidatePath(BASE, "layout");
+}
+
 // ---------- Preciario de materiales ----------
 export type ResultadoPreciario =
   | null
@@ -137,7 +146,7 @@ export async function importarPreciarioExcel(_prev: ResultadoPreciario, formData
     const leido = await leerPreciario(datos);
     const sinIva = ajustarIva(formData, leido.sinIva, () => leido.materiales.forEach((m) => (m.precio = sacarIva(m.precio))));
     const resumen = await importarPreciario(supabase, leido, formData.get("nuevos") === "on", aplicar);
-    if (aplicar) revalidatePath(`${BASE}/preciario`);
+    if (aplicar) revalidatePath("/presupuestos", "layout"); // los precios nuevos pasan a las tareas
     return { ok: true, aplicado: aplicar, archivo: archivo.name, resumen, sinIva };
   } catch (e) {
     return { ok: false, mensaje: `No se pudo leer el archivo: ${(e as Error).message}` };
@@ -205,14 +214,18 @@ export async function aplicarAjuste(_prev: ResultadoAjuste, formData: FormData):
     const material = (num(formData, "pct_material") ?? 0) / 100;
     const manoObra = (num(formData, "pct_mano_obra") ?? 0) / 100;
     if (Math.abs(material) > 1 || Math.abs(manoObra) > 1) return { ok: false, mensaje: "El ajuste no puede superar el 100 %." };
-    const { error } = await supabase.rpc("pres_aplicar_ajuste", {
+    // Sin la 027 el ajuste viejo no toca el preciario y deja la lista madre desfasada
+    const { error: falta } = await supabase.from("pres_ajustes").select("materiales_afectados").limit(1);
+    if (falta) return { ok: false, mensaje: "Falta ejecutar la migración 027 en Supabase para poder ajustar los precios." };
+    const { data: id, error } = await supabase.rpc("pres_aplicar_ajuste", {
       p_material: material,
       p_mano_obra: manoObra,
       p_obs: txt(formData, "observaciones"),
     });
     if (error) return { ok: false, mensaje: error.message };
-    revalidatePath(BASE, "layout");
-    return { ok: true, mensaje: "Ajuste aplicado a todos los precios de la planilla madre." };
+    revalidatePath("/presupuestos", "layout");
+    const { data: a } = await supabase.from("pres_ajustes").select("materiales_afectados, tareas_recalculadas, tareas_afectadas").eq("id", id).maybeSingle();
+    return { ok: true, mensaje: `Ajuste aplicado: ${a ? detalleAjuste(a) : "precios actualizados"}.` };
   } catch (e) {
     return { ok: false, mensaje: (e as Error).message };
   }
