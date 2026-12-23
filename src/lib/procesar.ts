@@ -172,11 +172,11 @@ export async function prepararInforme(informe: NonNullable<Awaited<ReturnType<ty
       }
     : deGuia;
 
-  // Encargado de quien cargó el informe (por su mail, según la guía)
+  // Encargado de quien cargó el informe (según su mail en la guía; si no está, su nombre de usuario)
   const perfilAutor = perfiles?.find((p) => p.id === informe.autor_id);
   const mailAutor = perfilAutor?.email?.toLowerCase();
-  const encargadoAutor = mailAutor ? guia.encargados.find((e) => e.mail === mailAutor)?.nombre ?? null : null;
-  const nombreAutor = encargadoAutor || perfilAutor?.nombre || mailAutor?.split("@")[0] || "Sin encargado";
+  const encargadoAutor = (mailAutor && guia.encargados.find((e) => e.mail === mailAutor)?.nombre) || perfilAutor?.nombre || null;
+  const nombreAutor = encargadoAutor || mailAutor?.split("@")[0] || "Sin encargado";
 
   const pedido: PedidoInforme = {
     obra: obraNombre,
