@@ -40,22 +40,30 @@ export function CampoProveedor({ valor, onCambio, contratistas, posicion, disabl
         aria-label={etiqueta}
       />
     );
+  // El desplegable del navegador corta los nombres largos: se muestra el texto completo y el desplegable va encima, invisible
   return (
-    <select
-      value={valor}
-      onChange={(e) => {
-        if (e.target.value !== OTRO) return onCambio(e.target.value);
-        onCambio("");
-        setEscribiendo(true);
-      }}
-      disabled={disabled}
-      className={className}
-      aria-label={etiqueta}
-    >
-      <option value="">Elegí el proveedor {posicion}</option>
-      {valor && !contratistas.includes(valor) && <option value={valor}>{valor}</option>}
-      <option value={OTRO}>✏️ Escribir uno que no está…</option>
-      {contratistas.map((c) => <option key={c} value={c}>{c}</option>)}
-    </select>
+    <span className="relative block min-w-0 flex-1 rounded-lg focus-within:outline-2 focus-within:outline-celeste">
+      <span aria-hidden className={`${className} flex items-center gap-1 text-left leading-tight ${disabled ? "opacity-60" : ""}`}>
+        <span className={`min-w-0 flex-1 break-words ${valor ? "" : "font-normal text-slate-500"}`}>{valor || "Elegí el proveedor"}</span>
+        <span className="text-xs text-slate-500">▾</span>
+      </span>
+      <select
+        value={valor}
+        onChange={(e) => {
+          if (e.target.value !== OTRO) return onCambio(e.target.value);
+          onCambio("");
+          setEscribiendo(true);
+        }}
+        disabled={disabled}
+        title={valor || undefined}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+        aria-label={etiqueta}
+      >
+        <option value="">Elegí el proveedor {posicion}</option>
+        {valor && !contratistas.includes(valor) && <option value={valor}>{valor}</option>}
+        <option value={OTRO}>✏️ Escribir uno que no está…</option>
+        {contratistas.map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+    </span>
   );
 }
