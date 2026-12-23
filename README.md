@@ -12,7 +12,7 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
   `supabase/migraciones/020_accesos_por_sector.sql`; la base también los controla (RLS).
 - **Carga en obra**: grabar audio desde el celular o subir audios, sacar fotos o elegirlas de la galería,
   y agregar notas escritas.
-- **IA**: transcripción de audios (OpenAI) + informe y tareas con Claude (`claude-opus-5-5`).
+- **IA**: transcripción de audios (OpenAI) + informe y tareas con Claude (informes y partes con `claude-sonnet-5-6`; el resto con `claude-opus-5-5`).
 - **Tareas** con OBRA, RUBRO, PROVEEDOR, FECHA DE CREACIÓN, FECHA LÍMITE, DESCRIPCIÓN, ENCARGADO y PRIORIDAD,
   editables antes de enviarlas.
 - **ClickUp**: cada obra tiene su ID de lista. Al enviar, se crea una tarea por fila con prioridad,

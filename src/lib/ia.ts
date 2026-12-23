@@ -113,10 +113,14 @@ const PARTE_SEMANAL = `ESTO ES UN PARTE SEMANAL: un registro de trabajos YA REAL
 - "proximos_pasos" solo si se mencionan.
 Generá el parte semanal y el listado de trabajos realizados.`;
 
-/** Lo que Sonnet 5.6 no hizo bien con las instrucciones de siempre. Por ahora solo se usa en la prueba de costo. */
+/** Lo que Sonnet 5.6 no hizo bien con las instrucciones generales. */
 export const PRECISIONES_SONNET = `Precisiones, tan importantes como las reglas anteriores:
 - FOTOS DE CADA TAREA: cuando un audio dice "[Este audio explica: Fotos ...]", todas las tareas y trabajos que salen de ese audio llevan en "fotos" todos esos números, aunque en la imagen el trabajo no se distinga con claridad. Quien cargó el informe ya las vinculó al grabar. "fotos" queda vacío solo si la tarea no sale de un audio con fotos ni se ve en ninguna. Si las fotos no permiten verificar el trabajo, decilo en el informe, pero igual vinculalas.
-- TÍTULOS CON MATERIALES: si el trabajo lleva materiales, el título empieza con "Provisión y ..." ("Provisión y colocación de piso", "Provisión y aplicación de pintura látex", "Provisión y ejecución de contrapiso", "Provisión e instalación de artefactos"), aunque en el audio digan solo "colocamos" o "pintamos". No lo lleva si es solo mano de obra (demolición, retiro, picado, limpieza, reparación o traslado) o si se aclara que los materiales los pone otro.`;
+- TÍTULOS CON MATERIALES: si el trabajo lleva materiales, el título empieza con "Provisión y ..." ("Provisión y colocación de piso", "Provisión y aplicación de pintura látex", "Provisión y ejecución de contrapiso", "Provisión e instalación de artefactos"), aunque en el audio digan solo "colocamos" o "pintamos". No lo lleva si es solo mano de obra (demolición, retiro, picado, limpieza, reparación o traslado) o si se aclara que los materiales los pone otro.
+- RECAMBIOS: cambiar un elemento por otro son dos tareas, el retiro del existente y la provisión e instalación del nuevo.
+- LO QUE SE DIJO: la redacción técnica no cambia los datos del audio. Si dicen "sobre losa", no escribas "bajo losa"; respetá materiales, soportes y posiciones, y usá las mismas palabras en el título, el resumen y los hallazgos.
+- HALLAZGOS: en "rubro" usá el mismo texto que en las tareas; si te paso opciones de rubro, una de esas opciones exacta, con su código (ej. "24 - PISOS Y REVESTIMIENTOS").
+- "resumen" y "avance_general" son texto corrido, en oraciones. Sin guiones, viñetas ni saltos de línea.`;
 
 export type OpcionesIA = Record<"rubros" | "proveedores" | "encargados" | "unidades" | "subobras", string[]>;
 
@@ -136,7 +140,14 @@ function listaOpciones(o: OpcionesIA | null | undefined) {
 
 /** Cuánto piensa la IA cada informe. */
 export type Esfuerzo = "low" | "medium" | "high";
-export const ESFUERZO_INFORME: Esfuerzo = "high";
+type FormaInforme = { modelo: string; esfuerzo: Esfuerzo; precisiones?: string };
+const FORMAS = {
+  /** Cuesta cerca de la mitad. La eligió Licen comparando el mismo parte (23/12/2026). */
+  economica: { modelo: "claude-sonnet-5-6", esfuerzo: "medium", precisiones: PRECISIONES_SONNET },
+  anterior: { modelo: MODELO_CLAUDE, esfuerzo: "high" },
+} satisfies Record<string, FormaInforme>;
+/** Cómo se arman los informes y partes. Para volver a la de antes alcanza con poner FORMAS.anterior. */
+const FORMA_INFORME: FormaInforme = FORMAS.economica;
 
 export interface PedidoInforme {
   obra: string;
@@ -149,11 +160,12 @@ export interface PedidoInforme {
   semanal?: boolean;
 }
 
-/** Arma el informe y las tareas. Con `modelo` y `esfuerzo` se prueba otra forma sin cambiar la de siempre. */
+/** Arma el informe y las tareas. Con `forma` se prueba otra sin cambiar la de siempre. */
 export async function generarInforme(
   params: PedidoInforme,
-  { informeId, modelo = MODELO_CLAUDE, esfuerzo = ESFUERZO_INFORME, precisiones }: { informeId?: string; modelo?: string; esfuerzo?: Esfuerzo; precisiones?: string } = {},
+  { informeId, forma = FORMA_INFORME }: { informeId?: string; forma?: FormaInforme } = {},
 ) {
+  const { modelo, esfuerzo, precisiones } = forma;
   const client = new Anthropic({ maxRetries: 8 }); // usa ANTHROPIC_API_KEY; reintenta si hay muchos informes a la vez
   const hoy = new Date().toISOString().slice(0, 10);
 

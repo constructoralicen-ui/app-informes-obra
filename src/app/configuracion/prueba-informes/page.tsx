@@ -77,7 +77,7 @@ export default async function PruebaInformesPage({ searchParams }: PageProps<"/c
     <div className="space-y-4">
       <section className="card space-y-3">
         <p className="text-sm text-slate-600">
-          Repite un informe tuyo con las mismas fotos y audios, con una opción más económica de la IA. El informe original, sus tareas y ClickUp no cambian.
+          La comparación con la que se eligió la opción económica (Sonnet 5.6), que ahora se usa en todos los informes y partes.
         </p>
         <div className="flex flex-col gap-1 text-sm">
           {cargas.map((c) => (
@@ -100,7 +100,7 @@ export default async function PruebaInformesPage({ searchParams }: PageProps<"/c
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Total nombre="Como está hoy" detalle="Opus 5.5, nivel alto" costo={costoActual} />
+        <Total nombre="Informe original" detalle="Como se generó al cargarlo" costo={costoActual} />
         {CLAVES.map((v, n) => (totales[n] !== null || ABIERTAS.includes(v)) && (
           <Total
             key={v}
@@ -113,15 +113,15 @@ export default async function PruebaInformesPage({ searchParams }: PageProps<"/c
       </section>
       {actualParejo !== null && costoActual !== null && Math.abs(actualParejo - costoActual) > 0.002 && (
         <p className="text-xs text-slate-500">
-          La prueba usa las fotos como están guardadas ahora, más chicas que cuando se cargaron. Con esas mismas fotos, el informe de hoy costaría {dolares(actualParejo)}: el ahorro se calcula contra ese número.
+          La prueba usa las fotos como están guardadas ahora, más chicas que cuando se cargaron. Con esas mismas fotos, el original costaría {dolares(actualParejo)}: el ahorro se calcula contra ese número.
         </p>
       )}
 
       {elegida.lista.map((i, k) => {
         const columnas: Columna[] = [
           {
-            nombre: "Como está hoy",
-            detalle: "Opus 5.5, nivel alto",
+            nombre: "Informe original",
+            detalle: "Como se generó al cargarlo",
             costo: original[k] ? Number(original[k].costo_usd) : null,
             contenido: i.contenido,
             tareas: (tareas ?? [])
