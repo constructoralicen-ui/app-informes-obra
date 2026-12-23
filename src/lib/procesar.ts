@@ -4,7 +4,7 @@ import { adjuntarArchivo, contextoLista, marcarNotaDeReunion, crearTareaClickUp,
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
 import { opcionesVigentes } from "@/lib/desplegables";
 import { parsearOpciones } from "@/lib/guia";
-import type { OpcionesIA } from "@/lib/ia";
+import type { OpcionesIA, PedidoInforme } from "@/lib/ia";
 import { nombreFotos } from "@/lib/fotos";
 import { prioridadMaxima, tituloFoto, tituloParte, tituloVisita } from "@/lib/titulos";
 
@@ -37,130 +37,149 @@ export async function procesarYEnviar(id: string, origen: string) {
   return { procesado: r, clickup: ck };
 }
 
-/** Transcribe audios, arma el informe y las tareas con IA. Usa el cliente admin: verificar permisos antes. */
-export async function procesarInforme(id: string): Promise<{ ok: true; tareas: number } | { ok: false; error: string }> {
-  const admin = createAdminClient();
-  const { data: informe } = await admin
+/** Informe con los datos que hacen falta para armarlo. */
+export async function leerInforme(id: string) {
+  const { data } = await createAdminClient()
     .from("informes")
     .select("id, obra_id, notas, autor_id, tipo, created_at, tanda_id, tanda_orden, obras(nombre, clickup_list_id, indicaciones_ia)")
     .eq("id", id)
     .single();
+  return data;
+}
+
+/**
+ * Junta lo que se le manda a la IA: fotos, audios en texto, opciones e indicaciones. No cambia el informe.
+ * Un audio sin transcribir se transcribe y se guarda, salvo con `transcribir: false`, que da error.
+ */
+export async function prepararInforme(informe: NonNullable<Awaited<ReturnType<typeof leerInforme>>>, { transcribir = true } = {}) {
+  const admin = createAdminClient();
+  const id = informe.id;
+  const { data: archivos } = await admin
+    .from("archivos")
+    .select("*")
+    .eq("informe_id", id)
+    .order("created_at");
+
+  const transcripciones: string[] = [];
+  const fotos: { media_type: MimeImagen; data: string }[] = [];
+
+  // Las fotos de una misma nota y su audio comparten el prefijo "pNN-" en el nombre.
+  // Así la IA sabe qué audio explica qué fotos.
+  const par = (path: string) => path.split("/").pop()?.match(/^p(\d+)-/)?.[1];
+  const fotosDelPar = new Map<string, number[]>();
+  (archivos ?? []).filter((a) => a.tipo === "foto").forEach((a, i) => {
+    const p = par(a.storage_path);
+    if (p) fotosDelPar.set(p, [...(fotosDelPar.get(p) ?? []), i + 1]);
+  });
+  const etiqueta = (path: string) => {
+    const p = par(path);
+    const n = p ? fotosDelPar.get(p) : undefined;
+    return n ? `[Este audio explica: ${nombreFotos(n)}]\n` : "";
+  };
+
+  for (const a of archivos ?? []) {
+    if (a.tipo === "audio") {
+      if (a.transcripcion) {
+        transcripciones.push(etiqueta(a.storage_path) + a.transcripcion);
+        continue;
+      }
+      if (!transcribir) throw new Error("Hay un audio sin transcribir.");
+      const { data: blob, error } = await admin.storage.from("evidencias").download(a.storage_path);
+      if (error || !blob) throw new Error(`No se pudo leer el audio ${a.storage_path}`);
+      const nombre = a.storage_path.split("/").pop() ?? "audio.webm";
+      const texto = await transcribirAudio(await blob.arrayBuffer(), nombre, a.mime ?? blob.type, id);
+      await admin.from("archivos").update({ transcripcion: texto }).eq("id", a.id);
+      transcripciones.push(etiqueta(a.storage_path) + texto);
+    } else {
+      const { data: blob, error } = await admin.storage.from("evidencias").download(a.storage_path);
+      if (error || !blob) throw new Error(`No se pudo leer la foto ${a.storage_path}`);
+      const mime = (IMAGEN_OK as readonly string[]).includes(a.mime ?? "") ? (a.mime as MimeImagen) : "image/jpeg";
+      fotos.push({ media_type: mime, data: Buffer.from(await blob.arrayBuffer()).toString("base64") });
+    }
+  }
+
+  // Con muchas fotos el pedido a la IA puede superar su límite de 32 MB: ahí van más chicas
+  if (fotos.reduce((n, f) => n + f.data.length, 0) > MAX_FOTOS_IA) {
+    const { default: sharp } = await import("sharp");
+    for (const f of fotos) {
+      const chica = await sharp(Buffer.from(f.data, "base64")).rotate().resize({ width: 1000, height: 1000, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 70 }).toBuffer();
+      f.data = chica.toString("base64");
+      f.media_type = "image/jpeg";
+    }
+  }
+
+  const { data: perfiles } = await admin.from("profiles").select("id, nombre, email");
+  const { data: ajustes } = await admin
+    .from("ajustes")
+    .select("clave, valor")
+    .in("clave", ["indicaciones_ia", "indicaciones_guia", "indicaciones_glosario", "opciones_guia", "mapa_obras"]);
+  const ajuste = (k: string) => ajustes?.find((a) => a.clave === k)?.valor;
+  const obraInfo = informe.obras as unknown as {
+    nombre: string;
+    clickup_list_id: string | null;
+    indicaciones_ia: string | null;
+  } | null;
+  const obraNombre = obraInfo?.nombre ?? "";
+
+  // Opciones reales de los campos de ClickUp de esta obra (rubros, proveedores, encargados)
+  const deClickUp =
+    obraInfo?.clickup_list_id && process.env.CLICKUP_API_TOKEN
+      ? await opcionesParaIA(obraInfo.clickup_list_id).catch(() => null)
+      : null;
+  // Sin lista propia se usan los desplegables de otra obra; si ClickUp no responde, los de la guía Excel
+  const guia = parsearOpciones(ajuste("opciones_guia"));
+  let obraClickUp = obraNombre;
+  try {
+    obraClickUp = (JSON.parse(ajuste("mapa_obras") ?? "{}") as Record<string, string>)[obraNombre] ?? obraNombre;
+  } catch {}
+  const vigentes = deClickUp ? guia : await opcionesVigentes(guia, obraInfo?.clickup_list_id);
+  const deGuia: OpcionesIA = {
+    subobras: vigentes.subobras.filter((s) => !s.obra || s.obra === obraClickUp || s.obra === obraNombre).map((s) => s.nombre),
+    rubros: vigentes.rubros,
+    unidades: vigentes.unidades,
+    encargados: vigentes.encargados.map((e) => e.nombre),
+    proveedores: [],
+  };
+  const opciones: OpcionesIA = deClickUp
+    ? {
+        subobras: deClickUp.subobras.length ? deClickUp.subobras : deGuia.subobras,
+        rubros: deClickUp.rubros.length ? deClickUp.rubros : deGuia.rubros,
+        unidades: deClickUp.unidades.length ? deClickUp.unidades : deGuia.unidades,
+        encargados: deClickUp.encargados.length ? deClickUp.encargados : deGuia.encargados,
+        proveedores: deClickUp.proveedores,
+      }
+    : deGuia;
+
+  // Encargado de quien cargó el informe (por su mail, según la guía)
+  const perfilAutor = perfiles?.find((p) => p.id === informe.autor_id);
+  const mailAutor = perfilAutor?.email?.toLowerCase();
+  const encargadoAutor = mailAutor ? guia.encargados.find((e) => e.mail === mailAutor)?.nombre ?? null : null;
+  const nombreAutor = encargadoAutor || perfilAutor?.nombre || mailAutor?.split("@")[0] || "Sin encargado";
+
+  const pedido: PedidoInforme = {
+    obra: obraNombre,
+    transcripciones,
+    notas: informe.notas,
+    fotos,
+    usuarios: (perfiles ?? []).map((p) => p.nombre).filter(Boolean) as string[],
+    opciones,
+    semanal: informe.tipo === "semanal",
+    indicaciones: [ajuste("indicaciones_ia"), ajuste("indicaciones_guia"), ajuste("indicaciones_glosario"), obraInfo?.indicaciones_ia].filter(Boolean).join("\n\n"),
+  };
+  return { pedido, perfiles, obraNombre, encargadoAutor, nombreAutor };
+}
+
+/** Transcribe audios, arma el informe y las tareas con IA. Usa el cliente admin: verificar permisos antes. */
+export async function procesarInforme(id: string): Promise<{ ok: true; tareas: number } | { ok: false; error: string }> {
+  const admin = createAdminClient();
+  const informe = await leerInforme(id);
   if (!informe) return { ok: false, error: "Informe no encontrado" };
   await admin.from("informes").update({ estado: "procesando", error: null }).eq("id", id);
 
   try {
-    const { data: archivos } = await admin
-      .from("archivos")
-      .select("*")
-      .eq("informe_id", id)
-      .order("created_at");
-
-    const transcripciones: string[] = [];
-    const fotos: { media_type: MimeImagen; data: string }[] = [];
-
-    // Las fotos de una misma nota y su audio comparten el prefijo "pNN-" en el nombre.
-    // Así la IA sabe qué audio explica qué fotos.
-    const par = (path: string) => path.split("/").pop()?.match(/^p(\d+)-/)?.[1];
-    const fotosDelPar = new Map<string, number[]>();
-    (archivos ?? []).filter((a) => a.tipo === "foto").forEach((a, i) => {
-      const p = par(a.storage_path);
-      if (p) fotosDelPar.set(p, [...(fotosDelPar.get(p) ?? []), i + 1]);
-    });
-    const etiqueta = (path: string) => {
-      const p = par(path);
-      const n = p ? fotosDelPar.get(p) : undefined;
-      return n ? `[Este audio explica: ${nombreFotos(n)}]\n` : "";
-    };
-
-    for (const a of archivos ?? []) {
-      if (a.tipo === "audio") {
-        if (a.transcripcion) {
-          transcripciones.push(etiqueta(a.storage_path) + a.transcripcion);
-          continue;
-        }
-        const { data: blob, error } = await admin.storage.from("evidencias").download(a.storage_path);
-        if (error || !blob) throw new Error(`No se pudo leer el audio ${a.storage_path}`);
-        const nombre = a.storage_path.split("/").pop() ?? "audio.webm";
-        const texto = await transcribirAudio(await blob.arrayBuffer(), nombre, a.mime ?? blob.type, id);
-        await admin.from("archivos").update({ transcripcion: texto }).eq("id", a.id);
-        transcripciones.push(etiqueta(a.storage_path) + texto);
-      } else {
-        const { data: blob, error } = await admin.storage.from("evidencias").download(a.storage_path);
-        if (error || !blob) throw new Error(`No se pudo leer la foto ${a.storage_path}`);
-        const mime = (IMAGEN_OK as readonly string[]).includes(a.mime ?? "") ? (a.mime as MimeImagen) : "image/jpeg";
-        fotos.push({ media_type: mime, data: Buffer.from(await blob.arrayBuffer()).toString("base64") });
-      }
-    }
-
-    // Con muchas fotos el pedido a la IA puede superar su límite de 32 MB: ahí van más chicas
-    if (fotos.reduce((n, f) => n + f.data.length, 0) > MAX_FOTOS_IA) {
-      const { default: sharp } = await import("sharp");
-      for (const f of fotos) {
-        const chica = await sharp(Buffer.from(f.data, "base64")).rotate().resize({ width: 1000, height: 1000, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 70 }).toBuffer();
-        f.data = chica.toString("base64");
-        f.media_type = "image/jpeg";
-      }
-    }
-
-    const { data: perfiles } = await admin.from("profiles").select("id, nombre, email");
-    const { data: ajustes } = await admin
-      .from("ajustes")
-      .select("clave, valor")
-      .in("clave", ["indicaciones_ia", "indicaciones_guia", "indicaciones_glosario", "opciones_guia", "mapa_obras"]);
-    const ajuste = (k: string) => ajustes?.find((a) => a.clave === k)?.valor;
-    const obraInfo = informe.obras as unknown as {
-      nombre: string;
-      clickup_list_id: string | null;
-      indicaciones_ia: string | null;
-    } | null;
-    const obraNombre = obraInfo?.nombre ?? "";
-
-    // Opciones reales de los campos de ClickUp de esta obra (rubros, proveedores, encargados)
-    const deClickUp =
-      obraInfo?.clickup_list_id && process.env.CLICKUP_API_TOKEN
-        ? await opcionesParaIA(obraInfo.clickup_list_id).catch(() => null)
-        : null;
-    // Sin lista propia se usan los desplegables de otra obra; si ClickUp no responde, los de la guía Excel
-    const guia = parsearOpciones(ajuste("opciones_guia"));
-    let obraClickUp = obraNombre;
-    try {
-      obraClickUp = (JSON.parse(ajuste("mapa_obras") ?? "{}") as Record<string, string>)[obraNombre] ?? obraNombre;
-    } catch {}
-    const vigentes = deClickUp ? guia : await opcionesVigentes(guia, obraInfo?.clickup_list_id);
-    const deGuia: OpcionesIA = {
-      subobras: vigentes.subobras.filter((s) => !s.obra || s.obra === obraClickUp || s.obra === obraNombre).map((s) => s.nombre),
-      rubros: vigentes.rubros,
-      unidades: vigentes.unidades,
-      encargados: vigentes.encargados.map((e) => e.nombre),
-      proveedores: [],
-    };
-    const opciones: OpcionesIA = deClickUp
-      ? {
-          subobras: deClickUp.subobras.length ? deClickUp.subobras : deGuia.subobras,
-          rubros: deClickUp.rubros.length ? deClickUp.rubros : deGuia.rubros,
-          unidades: deClickUp.unidades.length ? deClickUp.unidades : deGuia.unidades,
-          encargados: deClickUp.encargados.length ? deClickUp.encargados : deGuia.encargados,
-          proveedores: deClickUp.proveedores,
-        }
-      : deGuia;
-
-    // Encargado de quien cargó el informe (por su mail, según la guía)
-    const perfilAutor = perfiles?.find((p) => p.id === informe.autor_id);
-    const mailAutor = perfilAutor?.email?.toLowerCase();
-    const encargadoAutor = mailAutor ? guia.encargados.find((e) => e.mail === mailAutor)?.nombre ?? null : null;
-    const nombreAutor = encargadoAutor || perfilAutor?.nombre || mailAutor?.split("@")[0] || "Sin encargado";
-
-    const resultado = await generarInforme({
-      obra: obraNombre,
-      transcripciones,
-      notas: informe.notas,
-      fotos,
-      usuarios: (perfiles ?? []).map((p) => p.nombre).filter(Boolean) as string[],
-      opciones,
-      semanal: informe.tipo === "semanal",
-      informeId: id,
-      indicaciones: [ajuste("indicaciones_ia"), ajuste("indicaciones_guia"), ajuste("indicaciones_glosario"), obraInfo?.indicaciones_ia].filter(Boolean).join("\n\n"),
-    });
+    const { pedido, perfiles, obraNombre, encargadoAutor, nombreAutor } = await prepararInforme(informe);
+    const { fotos, transcripciones } = pedido;
+    const { resultado } = await generarInforme(pedido, { informeId: id });
 
     // Reemplaza las tareas que todavía no se enviaron a ClickUp
     await admin.from("tareas").delete().eq("informe_id", id).is("clickup_task_id", null);

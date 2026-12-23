@@ -113,7 +113,11 @@ function listaOpciones(o: OpcionesIA | null | undefined) {
     : "";
 }
 
-export async function generarInforme(params: {
+/** Cuánto piensa la IA cada informe. */
+export type Esfuerzo = "low" | "medium" | "high";
+export const ESFUERZO_INFORME: Esfuerzo = "high";
+
+export interface PedidoInforme {
   obra: string;
   transcripciones: string[];
   notas: string | null;
@@ -122,8 +126,13 @@ export async function generarInforme(params: {
   opciones?: OpcionesIA | null;
   indicaciones?: string | null;
   semanal?: boolean;
-  informeId?: string;
-}): Promise<Resultado> {
+}
+
+/** Arma el informe y las tareas. Con `modelo` y `esfuerzo` se prueba otra forma sin cambiar la de siempre. */
+export async function generarInforme(
+  params: PedidoInforme,
+  { informeId, modelo = MODELO_CLAUDE, esfuerzo = ESFUERZO_INFORME }: { informeId?: string; modelo?: string; esfuerzo?: Esfuerzo } = {},
+) {
   const client = new Anthropic({ maxRetries: 8 }); // usa ANTHROPIC_API_KEY; reintenta si hay muchos informes a la vez
   const hoy = new Date().toISOString().slice(0, 10);
 
@@ -152,26 +161,25 @@ export async function generarInforme(params: {
   });
 
   const stream = client.beta.messages.stream({
-    model: MODELO_CLAUDE,
+    model: modelo,
     max_tokens: 32000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    output_config: { effort: "high", format: betaZodOutputFormat(ResultadoSchema) },
+    output_config: { effort: esfuerzo, format: betaZodOutputFormat(ResultadoSchema) },
     system: SISTEMA.replace("{HOY}", hoy),
     messages: [{ role: "user", content: contenido }],
   });
   const msg = await stream.finalMessage();
-  await registrarConsumo({
-    proveedor: "claude",
+  const consumo = {
     modelo: msg.model,
-    informe_id: params.informeId,
     tokens_entrada: msg.usage.input_tokens + (msg.usage.cache_creation_input_tokens ?? 0) + (msg.usage.cache_read_input_tokens ?? 0),
     tokens_salida: msg.usage.output_tokens,
     costo_usd: costoClaude(msg.model, msg.usage),
-  });
+  };
+  await registrarConsumo({ proveedor: "claude", informe_id: informeId, ...consumo });
 
   if (msg.stop_reason === "refusal") throw new Error("La IA no pudo procesar este contenido.");
   if (msg.stop_reason === "max_tokens") throw new Error("La respuesta de la IA quedó cortada.");
   const texto = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-  return ResultadoSchema.parse(JSON.parse(texto));
+  return { resultado: ResultadoSchema.parse(JSON.parse(texto)), consumo };
 }

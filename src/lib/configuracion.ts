@@ -73,6 +73,7 @@ const GRUPOS: { nombre: string; icono: string; secciones: Seccion[] }[] = [
     secciones: [
       { href: "/configuracion/ia", texto: "Indicaciones para la IA", detalle: "Cómo querés que cargue las tareas", admin: true },
       { href: "/configuracion/consumo", texto: "Consumo y espacio", detalle: "Uso de la IA y espacio ocupado", admin: true },
+      { href: "/configuracion/prueba-informes", texto: "Comparar costo de informes", detalle: "El mismo informe con opciones más económicas de la IA", admin: true },
     ],
   },
 ];
