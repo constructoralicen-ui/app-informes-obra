@@ -264,7 +264,7 @@ async function subirADrive({ c, db, obra }: Lugar, token: string, x: Listo, anot
   return true;
 }
 
-async function subirAFotos({ albumes, obra }: Lugar, token: string, lista: Listo[], anotar: Anotar, paso: Paso): Promise<Listo[]> {
+async function subirAFotos({ albumes }: Lugar, token: string, lista: Listo[], anotar: Anotar, paso: Paso): Promise<Listo[]> {
   if (!lista.length) return [];
   const album = albumes.get(lista[0].p.obra_id);
   if (!album) return [];
@@ -274,7 +274,7 @@ async function subirAFotos({ albumes, obra }: Lugar, token: string, lista: Listo
     // Todas en un solo pedido: Google no acepta varios a la vez para la misma cuenta
     let creadas: Awaited<ReturnType<typeof agregarAlAlbum>>;
     try {
-      creadas = await agregarAlAlbum(token, album.album_id, subidas.map(({ x, clave }) => ({ clave, nombre: x.nombre, descripcion: `${obra.nombre} · ${x.nombre.replace(/\.\w+$/, "")}` })));
+      creadas = await agregarAlAlbum(token, album.album_id, subidas.map(({ x, clave }) => ({ clave, nombre: x.nombre })));
     } catch (e) {
       creadas = subidas.map(() => ({ error: errorDe(e) }));
     }

@@ -2,10 +2,10 @@ import Link from "next/link";
 import { requerirAdmin } from "@/lib/auth";
 import { porCliente } from "@/lib/clientes";
 import { leerConexion } from "@/lib/drive/conexion";
-import { permiteFotos } from "@/lib/drive/fotos";
+import { permiteFotos, permiteRenombrar } from "@/lib/drive/fotos";
 import { createAdminClient } from "@/lib/supabase/server";
 import { Aviso } from "@/components/admin/Aviso";
-import { AlbumObra, CrearFaltantes, type ObraAlbum } from "@/components/drive/Albumes";
+import { AlbumObra, CrearFaltantes, RenombrarAlbumes, type ObraAlbum } from "@/components/drive/Albumes";
 
 export const maxDuration = 120;
 
@@ -47,6 +47,8 @@ export default async function GoogleFotosPage() {
     const a = albumes?.find((x) => x.obra_id === o.id);
     return { ...o, album: a ? { titulo: a.titulo, enlace: a.enlace } : null };
   });
+  // Los primeros se crearon con una aclaración en el nombre; también cuenta una obra que cambió de nombre
+  const distintos = lista.filter((o) => o.album && o.album.titulo !== o.nombre);
   const faltan = lista.filter((o) => o.activa && !o.album);
 
   return (
@@ -62,6 +64,14 @@ export default async function GoogleFotosPage() {
         </ol>
       </div>
       <CrearFaltantes obras={faltan} />
+      {distintos.length > 0 && !permiteRenombrar(c.permisos) ? (
+        <div className="card text-sm text-slate-600">
+          {distintos.length === 1 ? "1 álbum tiene" : `${distintos.length} álbumes tienen`} un nombre distinto al de su obra. Para cambiarlo desde acá Google pide un permiso más:{" "}
+          <a href="/api/drive/conectar" className="font-semibold text-celeste hover:underline">volvé a conectar la cuenta</a>, aceptalo y volvé a esta pantalla.
+        </div>
+      ) : (
+        <RenombrarAlbumes obras={distintos} />
+      )}
       {!lista.length && <p className="card text-sm text-slate-500">Todavía no hay obras.</p>}
       {porCliente(lista).map(({ cliente, lista: suyas }) => (
         <details key={cliente} open className="group/cli space-y-2">
