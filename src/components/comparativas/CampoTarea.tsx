@@ -5,8 +5,8 @@ import { createPortal } from "react-dom";
 import type { SugerenciaPrecio } from "@/lib/comparativas/sugerencias";
 import { pesos } from "@/lib/presupuestos/formato";
 
-/** Opciones agrupadas por fuente, cada una con su precio y de dónde sale. */
-export function OpcionesPrecio({ opciones, marcada, onElegir }: { opciones: SugerenciaPrecio[]; marcada?: number; onElegir: (s: SugerenciaPrecio) => void }) {
+/** Opciones agrupadas por fuente, cada una con su precio y de dónde sale. Con `soloPrecio`, las que no tienen no se eligen. */
+export function OpcionesPrecio({ opciones, marcada, soloPrecio, onElegir }: { opciones: SugerenciaPrecio[]; marcada?: number; soloPrecio?: boolean; onElegir: (s: SugerenciaPrecio) => void }) {
   return opciones.map((s, i) => (
     <div key={s.clave}>
       {s.fuente !== opciones[i - 1]?.fuente && <p className="px-3 pb-1 pt-2 text-[0.65rem] font-bold uppercase tracking-wide text-celeste">{s.fuente}</p>}
@@ -14,16 +14,17 @@ export function OpcionesPrecio({ opciones, marcada, onElegir }: { opciones: Suge
         type="button"
         role="option"
         aria-selected={i === marcada}
+        disabled={soloPrecio && s.precio == null}
         // Antes que el campo pierda el foco: si no, el listado se cierra y no se llega a elegir
         onMouseDown={(e) => { e.preventDefault(); onElegir(s); }}
         onClick={(e) => { if (e.detail === 0) onElegir(s); }}
-        className={`flex w-full items-start gap-3 px-3 py-1.5 text-left text-sm hover:bg-slate-200 ${i === marcada ? "bg-slate-200" : ""}`}
+        className={`flex w-full items-start gap-3 px-3 py-1.5 text-left text-sm enabled:hover:bg-slate-200 disabled:opacity-60 ${i === marcada ? "bg-slate-200" : ""}`}
       >
         <span className="min-w-0 flex-1">
           {s.nombre}
-          {s.fuente === "Comparativas anteriores" && <span className="block text-xs text-slate-500">{s.origen}</span>}
+          {s.fuente !== "Preciario de materiales" && <span className={`block text-xs ${s.precio == null ? "text-amber-700" : "text-slate-500"}`}>{s.origen}</span>}
         </span>
-        <span className="shrink-0 whitespace-nowrap font-semibold">{pesos(s.precio)}<span className="text-xs font-normal text-slate-500"> / {s.unidad || "—"}</span></span>
+        <span className="shrink-0 whitespace-nowrap font-semibold">{s.precio == null ? "Sin precio" : pesos(s.precio)}<span className="text-xs font-normal text-slate-500"> / {s.unidad || "—"}</span></span>
       </button>
     </div>
   ));

@@ -166,7 +166,8 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   // ---------- Precios Licen ----------
   const buscar = useMemo(() => buscadorPrecios(madre, materiales, memoria, c.obra_id), [madre, materiales, memoria, c.obra_id]);
   const conPrecioLicen = (t: TareaComparada, s: Pick<SugerenciaPrecio, "precio" | "origen">) =>
-    licen ? { precios: { ...t.precios, [licen.id]: s.precio }, origen_licen: s.origen } : {};
+    // Si a la tarea le falta el precio, se respeta el que se haya escrito a mano
+    licen && !(s.precio == null && t.precios[licen.id] && !t.origen_licen) ? { precios: { ...t.precios, [licen.id]: s.precio }, origen_licen: s.origen } : {};
   /** Al elegir mientras se escribe, la sugerencia completa toda la tarea. */
   const usarSugerencia = (t: TareaComparada, s: SugerenciaPrecio) => {
     cambiar(t.id, {
@@ -341,7 +342,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                     const total = precio ? pesos(precioTotal(t, p.id)) : "—";
                     const referencia = p.licen && t.nombre.trim() && (
                       <span className="mt-1 block text-right text-[0.65rem] leading-tight text-slate-500">
-                        {t.origen_licen && <span className="block">{t.origen_licen}</span>}
+                        {t.origen_licen && <span className={`block ${precio ? "" : "text-amber-700"}`}>{t.origen_licen}</span>}
                         {!bloqueada && <button type="button" onClick={() => setBuscandoPrecio(t.id)} title="Buscar un precio de referencia" className="block w-full py-0.5 text-right hover:text-celeste">💡 Buscar precio</button>}
                         {t.tarea_id ? <BotonSugerir tipo="tarea" id={t.tarea_id}>Sugerir precio</BotonSugerir> : t.material_id ? <BotonSugerir tipo="material" id={t.material_id}>Sugerir precio</BotonSugerir> : <BotonSugerir texto={t.nombre}>Sugerir precio</BotonSugerir>}
                       </span>
@@ -486,7 +487,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
               xs.map((t) => {
                 const m = elegidas[t.id];
                 if (!m) return t;
-                return { ...t, tarea_id: m.id, unidad: t.unidad || m.unidad, ...(misma(t, m.unidad) && m.precio ? conPrecioLicen(t, { precio: m.precio, origen: "Lista madre" }) : {}) };
+                return { ...t, tarea_id: m.id, unidad: t.unidad || m.unidad, ...(misma(t, m.unidad) ? conPrecioLicen(t, m) : {}) };
               }),
             );
             completarRubro(Object.values(elegidas).find((m) => m)?.rubro);
@@ -522,11 +523,12 @@ function BuscarPrecio({ tarea, buscar, otraUnidad, onElegir, onCerrar }: {
   const opciones = buscar(texto);
   return (
     <Ventana titulo="Precio de referencia" onCerrar={onCerrar}>
+      <p className="text-xs text-slate-500">Todos los precios están sin IVA. De la lista madre se toma solo la mano de obra, o el material si la tarea es solo una provisión.</p>
       <p className="text-sm text-slate-600">{tarea.nombre} {tarea.unidad && `(${tarea.unidad})`}</p>
       <input value={texto} onChange={(e) => setTexto(e.target.value)} className="input" placeholder="Buscar tarea o material" aria-label="Buscar tarea o material" />
       {!opciones.length && <p className="text-sm text-slate-500">No encontré precios parecidos. Probá con otras palabras.</p>}
       {opciones.some(otraUnidad) && <p className="text-xs text-amber-700">Ojo: hay precios en otra unidad que la de la tarea ({tarea.unidad}).</p>}
-      <div role="listbox" className="-mx-3"><OpcionesPrecio opciones={opciones} onElegir={onElegir} /></div>
+      <div role="listbox" className="-mx-3"><OpcionesPrecio opciones={opciones} soloPrecio onElegir={onElegir} /></div>
     </Ventana>
   );
 }
