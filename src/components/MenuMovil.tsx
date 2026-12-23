@@ -33,6 +33,7 @@ export function MenuMovil({ esAdmin, obras, presupuestos, backPresupuestos }: { 
             <Link href="/" className={item} onClick={cerrar}>🏠 Inicio</Link>
             {obras && <Link href="/obras" className={item} onClick={cerrar}>🏗️ Obras</Link>}
             {presupuestos && <Link href="/presupuestos" className={item} onClick={cerrar}>🧾 Presupuestos</Link>}
+            {presupuestos && <Link href="/comparativas" className={item} onClick={cerrar}>⚖️ Comparativas</Link>}
             <Link href="/seguridad" className={item} onClick={cerrar}>🔒 Ingreso con huella o PIN</Link>
             {esAdmin && <Link href="/admin" className={item} onClick={cerrar}>🛠️ Administración</Link>}
             {backPresupuestos && <Link href="/presupuestos/admin" className={item} onClick={cerrar}>🧮 Back de presupuestos</Link>}

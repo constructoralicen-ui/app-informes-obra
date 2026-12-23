@@ -1,4 +1,5 @@
 import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
+import { AltasClickUp } from "@/components/comparativas/AltasClickUp";
 import { pesos } from "@/lib/presupuestos/formato";
 import { sectorDeOrigen, type TareaNueva } from "@/lib/presupuestos/tareasNuevas";
 import { BotonReabrir } from "@/components/presupuestos/BotonReabrir";
@@ -71,6 +72,8 @@ export default async function TareasNuevasPage() {
           </div>
         </section>
       )}
+
+      <AltasClickUp />
     </div>
   );
 }

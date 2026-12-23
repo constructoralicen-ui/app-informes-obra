@@ -1,0 +1,201 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  campoContratista,
+  completarTareaClickUp,
+  contextoLista,
+  crearTareaClickUp,
+  crearTareaInforme,
+  idPresupuesto,
+  nombresDeTareas,
+  normalizar,
+  obtenerCampos,
+  opcionExacta,
+  opcionesDe,
+  renombrarTareaClickUp,
+} from "@/lib/clickup";
+import { pesos } from "@/lib/presupuestos/formato";
+import { opcionUnica } from "@/lib/presupuestos/parecidas";
+import type { Tarea } from "@/lib/tipos";
+import { nombreEnClickUp, precioTotal, totalesDe } from "./calculo";
+import type { ComparativaDB, TareaDB } from "./datos";
+
+/** Clave de `ajustes` con el ID de la lista de ClickUp que es el directorio de proveedores. */
+export const CLAVE_DIRECTORIO = "clickup_lista_proveedores";
+
+export type TipoAlta = "contratista" | "proveedor";
+
+const errorDe = (e: unknown) => (e instanceof Error ? e.message : "error");
+
+export async function listaDirectorio(supabase: SupabaseClient): Promise<string | null> {
+  const { data } = await supabase.from("ajustes").select("valor").eq("clave", CLAVE_DIRECTORIO).maybeSingle();
+  return data?.valor || null;
+}
+
+/** Nombres contra los que se compara cada tipo de alta. Tira error si no se puede leer ClickUp o falta configurarlo. */
+export async function nombresEnClickUp(admin: SupabaseClient, tipo: TipoAlta, listaObra: string | null): Promise<string[]> {
+  if (tipo === "proveedor") {
+    const lista = await listaDirectorio(admin);
+    if (!lista) throw new Error("falta vincular el directorio de proveedores en Administración > ClickUp");
+    return nombresDeTareas(lista);
+  }
+  if (!listaObra) throw new Error("la obra no tiene lista de ClickUp (se carga en Administración > Obras)");
+  const campo = campoContratista(await obtenerCampos(listaObra));
+  if (!campo) throw new Error("la lista de la obra no tiene un desplegable de contratistas");
+  return opcionesDe(campo);
+}
+
+export const estaEn = (nombre: string, nombres: string[]) => nombres.some((n) => normalizar(n) === normalizar(nombre));
+
+/**
+ * Compara el ganador con los contratistas de ClickUp y todos los proveedores con el directorio. Los que faltan
+ * (o los que no se pudieron comparar) quedan en Tareas Nuevas. Usa el cliente admin: verificar permisos antes.
+ */
+export async function registrarAltas(admin: SupabaseClient, c: ComparativaDB, autorId: string): Promise<string[]> {
+  const nombres = c.proveedores.filter((p) => !p.licen && p.nombre.trim()).map((p) => p.nombre.trim());
+  const ganador = c.proveedores.find((p) => p.id === c.ganador_id)?.nombre.trim();
+  const avisos: string[] = [];
+
+  const registrar = async (tipo: TipoAlta, buscados: string[]) => {
+    let existentes: string[] | null = null;
+    try {
+      existentes = await nombresEnClickUp(admin, tipo, c.obras?.clickup_list_id ?? null);
+    } catch (e) {
+      avisos.push(`No se pudo comparar con los ${tipo === "contratista" ? "contratistas" : "proveedores"} de ClickUp: ${errorDe(e)}.`);
+    }
+    const faltan = [...new Map(buscados.filter((n) => !existentes || !estaEn(n, existentes)).map((n) => [normalizar(n), n])).entries()].filter(([clave]) => clave);
+    if (!faltan.length) return;
+    // Ni los que ya esperan ni los que el administrador descartó
+    const { data: vistos, error: e1 } = await admin.from("comp_altas_clickup").select("clave").eq("tipo", tipo).in("estado", ["pendiente", "descartado"]).in("clave", faltan.map(([k]) => k));
+    if (e1) throw new Error(e1.message);
+    const nuevos = faltan.filter(([clave]) => !vistos?.some((v) => v.clave === clave));
+    if (!nuevos.length) return;
+    const { error } = await admin.from("comp_altas_clickup").insert(
+      nuevos.map(([clave, nombre]) => ({
+        tipo, nombre, clave,
+        parecido: existentes ? opcionUnica(nombre, existentes) : null,
+        comparado: !!existentes,
+        comparativa_id: c.id, obra_id: c.obra_id, autor_id: autorId,
+      })),
+    );
+    if (error) throw new Error(error.message);
+    if (existentes) avisos.push(`${tipo === "contratista" ? "Contratista nuevo" : nuevos.length > 1 ? "Proveedores nuevos" : "Proveedor nuevo"}, en Tareas Nuevas para agregar a ClickUp: ${nuevos.map(([, n]) => n).join(", ")}.`);
+  };
+
+  const fallo = (e: unknown) => avisos.push(`No se pudo anotar qué falta agregar a ClickUp: ${errorDe(e)}`);
+  if (ganador) await registrar("contratista", [ganador]).catch(fallo);
+  if (nombres.length) await registrar("proveedor", nombres).catch(fallo);
+  return avisos;
+}
+
+export type ResultadoEnvio = { ok: boolean; mensaje: string; avisos: string[] };
+
+/**
+ * Sube la comparativa a ClickUp: una tarea "PRESUPUESTO …" con todas las tareas como subtareas, de tipo Presupuesto.
+ * Las que ya estaban se actualizan. Usa el cliente admin: verificar permisos antes.
+ */
+export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB, tareas: TareaDB[], origen: string): Promise<ResultadoEnvio> {
+  const falla = (mensaje: string): ResultadoEnvio => ({ ok: false, mensaje, avisos: [] });
+  const lista = c.obras?.clickup_list_id;
+  const ganador = c.proveedores.find((p) => p.id === c.ganador_id);
+  if (c.estado !== "finalizada" || !ganador) return falla("Primero finalizá la comparativa con su proveedor ganador.");
+  if (!lista) return falla("Esta obra no tiene lista de ClickUp configurada. Cargala en Administración > Obras.");
+
+  // Reserva el envío: dos a la vez duplicarían las tareas. Si uno quedó cortado, se libera a los 5 minutos.
+  const reservar = () => admin.from("comp_comparativas").update({ clickup_enviando_at: new Date().toISOString() }).eq("id", c.id);
+  let { data: reservada, error: eReserva } = await reservar().is("clickup_enviando_at", null).select("clickup_task_id");
+  if (!eReserva && !reservada?.length)
+    ({ data: reservada, error: eReserva } = await reservar().lt("clickup_enviando_at", new Date(Date.now() - 5 * 60_000).toISOString()).select("clickup_task_id"));
+  if (eReserva) return falla(`No se pudo enviar: ${eReserva.message}`);
+  if (!reservada?.length) return falla("Esta comparativa ya se está enviando a ClickUp. Esperá un momento.");
+
+  try {
+    const avisos: string[] = [];
+    const [contexto, tipoId, { data: mapa }] = await Promise.all([
+      contextoLista(lista),
+      idPresupuesto(),
+      admin.from("ajustes").select("valor").eq("clave", "mapa_obras").maybeSingle(),
+    ]);
+    if (tipoId == null) avisos.push('En ClickUp no existe el tipo de tarea "Presupuesto": quedaron como tareas comunes.');
+    let obra = c.obras!.nombre;
+    try {
+      obra = (JSON.parse(mapa?.valor ?? "{}") as Record<string, string>)[obra] ?? obra;
+    } catch {}
+
+    const nombre = nombreEnClickUp(c.nombre);
+    const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+    let padre = reservada[0].clickup_task_id as string | null;
+    if (padre) {
+      await renombrarTareaClickUp(padre, nombre);
+    } else {
+      const subobras = [...new Set(tareas.map((t) => t.subobra).filter(Boolean))];
+      const tot = totalesDe(tareas, ganador);
+      const t = await crearTareaInforme(
+        lista,
+        {
+          titulo: nombre, obra, subobra: subobras.length === 1 ? subobras[0] : null, fecha: hoy, tipoId,
+          descripcion: [
+            `Proveedor ganador: ${ganador.nombre}`,
+            `Total sin impuestos: ${pesos(tot.neto)}`,
+            `Total IVA incluido: ${pesos(tot.total)}`,
+            c.observaciones ? `\nObservaciones: ${c.observaciones}` : "",
+            `\nComparativa completa: ${origen}/comparativas/${c.id}`,
+          ].filter(Boolean).join("\n"),
+        },
+        contexto,
+      );
+      padre = t.id;
+      const { error } = await admin.from("comp_comparativas").update({ clickup_task_id: t.id, clickup_url: t.url }).eq("id", c.id);
+      if (error) throw new Error(error.message);
+    }
+
+    const campo = campoContratista(contexto.campos);
+    const contratista = campo ? opcionExacta(campo, ganador.nombre) : null;
+    const errores: string[] = [];
+    const repetidos = new Set<string>();
+    let creadas = 0;
+    let actualizadas = 0;
+    for (const t of tareas) {
+      const precio = t.precios[ganador.id];
+      const tarea: Tarea = {
+        id: t.id, informe_id: "", obra_id: c.obra_id ?? "", titulo: t.nombre,
+        descripcion: [
+          `Proveedor: ${ganador.nombre}`,
+          precio ? `Precio unitario sin IVA: ${pesos(precio)}` : "Sin precio de este proveedor",
+          precio && t.cantidad ? `Precio total sin IVA: ${pesos(precioTotal(t, ganador.id))}` : "",
+        ].filter(Boolean).join("\n"),
+        rubro: t.rubro || null, proveedor: null, encargado: null, encargado_id: null, prioridad: "normal",
+        fecha_creacion: hoy, fecha_limite: null, ubicacion: null, unidad: t.unidad || null, cantidad: t.cantidad,
+        subobra: t.subobra || null, fotos: [], incluir: true, clickup_task_id: t.clickup_task_id, clickup_url: null,
+      };
+      try {
+        const datos = { obra, contexto, camposExtra: contratista ? [contratista] : [] };
+        let suyos: string[];
+        if (t.clickup_task_id) {
+          suyos = (await completarTareaClickUp(t.clickup_task_id, tarea, datos)).avisos;
+          actualizadas++;
+        } else {
+          const r = await crearTareaClickUp(lista, tarea, { ...datos, encargadoClickUpId: null, parent: padre, tipoId });
+          suyos = r.avisos;
+          const { error } = await admin.from("comp_tareas").update({ clickup_task_id: r.id, clickup_url: r.url }).eq("id", t.id);
+          if (error) throw new Error(`se creó en ClickUp pero no quedó anotada en la app (${error.message})`);
+          creadas++;
+        }
+        // El mismo aviso (por ejemplo, la obra que no está en el desplegable) se repite en todas: va una sola vez
+        for (const a of suyos) {
+          if (!repetidos.has(a)) avisos.push(`${t.nombre}: ${a}`);
+          repetidos.add(a);
+        }
+      } catch (e) {
+        errores.push(`${t.nombre}: ${errorDe(e)}`);
+      }
+    }
+    const partes = [creadas && `${creadas} ${creadas === 1 ? "tarea enviada" : "tareas enviadas"}`, actualizadas && `${actualizadas} ${actualizadas === 1 ? "actualizada" : "actualizadas"}`].filter(Boolean);
+    return errores.length
+      ? { ok: false, mensaje: `${partes.join(" y ") || "No se envió ninguna tarea"}. Fallaron ${errores.length}; volvé a enviar para completarlas.`, avisos: [...errores, ...avisos] }
+      : { ok: true, mensaje: `${partes.join(" y ")} en ClickUp dentro de "${nombre}".`, avisos };
+  } catch (e) {
+    return falla(`No se pudo enviar a ClickUp: ${errorDe(e)}`);
+  } finally {
+    await admin.from("comp_comparativas").update({ clickup_enviando_at: null }).eq("id", c.id);
+  }
+}

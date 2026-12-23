@@ -44,8 +44,8 @@ const CLAVES = {
   obra: ["obra"],
   subobra: ["subobra", "sub obra"],
   ubicacion: ["ubicacion"],
-  unidad: ["unidad"],
-  cantidad: ["cantidad"],
+  unidad: ["unidad", "unidades"],
+  cantidad: ["cantidad", "cantidades"],
   encargado: ["encargado", "responsable"],
   rubro: ["rubro"],
   descripcion: ["descripcion", "detalle"],
@@ -150,9 +150,20 @@ function valorPara(
       const n = Number(texto);
       return Number.isFinite(n) ? { value: n } : null;
     }
+    case "phone": {
+      const t = telefono(texto);
+      return t ? { value: t } : null;
+    }
     default:
       return null;
   }
+}
+
+/** ClickUp pide el teléfono con código de país: "11 5555-1234" → "+541155551234". */
+function telefono(texto: string) {
+  const n = texto.replace(/\D/g, "").replace(/^00/, "").replace(/^0/, "");
+  if (n.length < 8) return null;
+  return texto.trim().startsWith("+") || (n.startsWith("54") && n.length > 10) ? `+${n}` : `+54${n}`;
 }
 
 // ---------------- Crear tarea ----------------
@@ -211,7 +222,7 @@ function valoresCampos(
   return r;
 }
 
-const TIPOS_SOPORTADOS = ["text", "short_text", "text_area", "drop_down", "labels", "users", "date", "number", "url", "email"];
+const TIPOS_SOPORTADOS = ["text", "short_text", "text_area", "drop_down", "labels", "users", "date", "number", "url", "email", "phone"];
 
 /**
  * Crea una tarea en la lista de ClickUp de la obra, completa los campos personalizados
@@ -221,9 +232,19 @@ const TIPOS_SOPORTADOS = ["text", "short_text", "text_area", "drop_down", "label
 export async function crearTareaClickUp(
   listId: string,
   tarea: Tarea,
-  extra: { obra: string; encargadoClickUpId: string | null; contexto: ContextoLista; parent?: string | null },
+  extra: {
+    obra: string;
+    encargadoClickUpId: string | null;
+    contexto: ContextoLista;
+    parent?: string | null;
+    /** Tipo de tarea del Workspace (custom_item_id); sin esto es una tarea común. */
+    tipoId?: number | null;
+    /** Campos que no salen de los datos de la tarea. */
+    camposExtra?: { id: string; value: unknown }[];
+  },
 ) {
   const { custom_fields, usuarios, avisos } = valoresCampos(tarea, extra);
+  custom_fields.push(...(extra.camposExtra ?? []));
 
   const body: Record<string, unknown> = {
     name: tarea.titulo,
@@ -236,6 +257,7 @@ export async function crearTareaClickUp(
   if (tarea.fecha_limite) body.due_date = fechaMs(tarea.fecha_limite);
   if (extra.encargadoClickUpId) body.assignees = [Number(extra.encargadoClickUpId)];
   if (extra.parent) body.parent = extra.parent; // subtarea de la tarea del informe
+  if (extra.tipoId != null) body.custom_item_id = extra.tipoId;
 
   const data = await llamar<{ id: string; url: string }>(`/list/${listId}/task`, {
     method: "POST",
@@ -281,6 +303,22 @@ export async function actualizarTareaClickUp(
   for (const id of vacios) {
     await llamar(`/task/${taskId}/field/${id}`, { method: "DELETE" }).catch(() => {});
   }
+  return { avisos };
+}
+
+/**
+ * Actualiza una tarea ya enviada sin tocar lo que se haya cargado en ClickUp: solo nombre, descripción y los
+ * campos que tienen valor en la app. No borra campos ni cambia encargado, prioridad o fechas.
+ */
+export async function completarTareaClickUp(taskId: string, tarea: Tarea, extra: { obra: string; contexto: ContextoLista; camposExtra?: { id: string; value: unknown }[] }) {
+  const { campos } = extra.contexto;
+  const propios = (["obra", "subobra", "rubro", "unidad", "cantidad"] as Clave[]).map((k) => buscarCampo(campos, k)).filter((c): c is CampoClickUp => !!c);
+  const { custom_fields, avisos } = valoresCampos(tarea, { obra: extra.obra, encargadoClickUpId: null, contexto: { campos: propios, miembros: [] } });
+  await llamar(`/task/${taskId}`, { method: "PUT", body: JSON.stringify({ name: tarea.titulo, description: tarea.descripcion ?? "" }) });
+  for (const c of [...custom_fields, ...(extra.camposExtra ?? [])])
+    await llamar(`/task/${taskId}/field/${c.id}`, { method: "POST", body: JSON.stringify({ value: c.value }) }).catch((e) =>
+      avisos.push(`Campo: ${e instanceof Error ? e.message : "error"}`),
+    );
   return { avisos };
 }
 
@@ -397,7 +435,7 @@ export async function registrarWebhooks(endpoint: string, anteriores: WebhookGua
  */
 export async function crearTareaInforme(
   listId: string,
-  datos: { titulo: string; descripcion: string; obra: string; subobra: string | null; fecha: string; parent?: string | null; prioridad?: Prioridad | null },
+  datos: { titulo: string; descripcion: string; obra: string; subobra: string | null; fecha: string; parent?: string | null; prioridad?: Prioridad | null; tipoId?: number | null },
   contexto: ContextoLista,
 ) {
   const custom_fields: { id: string; value: unknown; value_options?: unknown }[] = [];
@@ -419,6 +457,7 @@ export async function crearTareaInforme(
       custom_fields,
       ...(datos.parent ? { parent: datos.parent } : {}),
       ...(datos.prioridad ? { priority: PRIORIDAD_CLICKUP[datos.prioridad] } : {}),
+      ...(datos.tipoId != null ? { custom_item_id: datos.tipoId } : {}),
     }),
   });
 }
@@ -430,26 +469,34 @@ export async function adjuntarArchivo(taskId: string, archivo: Blob, nombre: str
   await llamar(`/task/${taskId}/attachment`, { method: "POST", body: form });
 }
 
-// ---------------- Tipo de tarea (Nota de reunión) ----------------
+// ---------------- Tipo de tarea (Nota de reunión, Presupuesto) ----------------
 
-let tipoNotaReunion: Promise<number | null> | null = null;
+const TIPOS_TAREA = { nota: /nota de reunion|meeting note/, presupuesto: /^presupuestos?\b/ } as const;
+const tiposBuscados = new Map<keyof typeof TIPOS_TAREA, Promise<number | null>>();
 
-/** ID del tipo de tarea "Nota de reunión" (Meeting Note) del Workspace, o null si no existe. */
-export function idNotaDeReunion(): Promise<number | null> {
-  tipoNotaReunion ??= (async () => {
+/** ID de un tipo de tarea del Workspace, o null si no existe. */
+function idTipoDeTarea(tipo: keyof typeof TIPOS_TAREA): Promise<number | null> {
+  const guardado = tiposBuscados.get(tipo);
+  if (guardado) return guardado;
+  const buscado = (async () => {
     const { teams } = await llamar<{ teams: { id: string }[] }>(`/team`);
     for (const t of teams) {
       const { custom_items } = await llamar<{ custom_items: { id: number; name: string }[] }>(`/team/${t.id}/custom_item`);
-      const tipo = custom_items.find((c) => /nota de reunion|meeting note/.test(normalizar(c.name)));
-      if (tipo) return tipo.id;
+      const encontrado = custom_items.find((c) => TIPOS_TAREA[tipo].test(normalizar(c.name)));
+      if (encontrado) return encontrado.id;
     }
     return null;
-  })().catch((e) => {
-    tipoNotaReunion = null; // se vuelve a intentar la próxima vez
-    throw e;
-  });
-  return tipoNotaReunion;
+  })();
+  tiposBuscados.set(tipo, buscado);
+  // Si falló o no existe, se vuelve a buscar la próxima vez (el tipo se puede crear en cualquier momento)
+  buscado.then((id) => id == null && tiposBuscados.delete(tipo), () => tiposBuscados.delete(tipo));
+  return buscado;
 }
+
+/** ID del tipo de tarea "Nota de reunión" (Meeting Note) del Workspace, o null si no existe. */
+export const idNotaDeReunion = () => idTipoDeTarea("nota");
+/** ID del tipo de tarea "Presupuesto" del Workspace, o null si no existe. */
+export const idPresupuesto = () => idTipoDeTarea("presupuesto");
 
 /** Cambia el tipo de una tarea a "Nota de reunión". Devuelve false si el Workspace no tiene ese tipo. */
 export async function marcarNotaDeReunion(taskId: string) {
@@ -475,4 +522,50 @@ export async function nombreLista(listId: string): Promise<string | null> {
   if ([400, 401, 403, 404].includes(res.status)) return null;
   if (!res.ok) throw new Error(`ClickUp respondió ${res.status}`);
   return ((await res.json()) as { name: string }).name;
+}
+
+// ---------------- Contratistas y directorio de proveedores ----------------
+
+/** Desplegable de contratistas de la lista de una obra: el campo CONTRATISTA o, si no hay, el de PROVEEDOR. */
+export function campoContratista(campos: CampoClickUp[]) {
+  const desplegables = campos.filter((c) => c.type === "drop_down" || c.type === "labels");
+  return desplegables.find((c) => /^contratistas?\b/.test(normalizar(c.name))) ?? buscarCampo(desplegables, "proveedor");
+}
+
+/** Valor del desplegable para una opción con ese nombre exacto, o null si no está entre las opciones. */
+export function opcionExacta(campo: CampoClickUp, nombre: string): { id: string; value: unknown } | null {
+  const o = campo.type_config?.options?.find((x) => normalizar(nombreOpcion(x)) === normalizar(nombre));
+  return o ? { id: campo.id, value: campo.type === "labels" ? [o.id] : o.id } : null;
+}
+
+/** Nombres de todas las tareas de una lista (también las cerradas). */
+export async function nombresDeTareas(listId: string): Promise<string[]> {
+  const nombres: string[] = [];
+  for (let pagina = 0; pagina < 50; pagina++) {
+    const r = await llamar<{ tasks: { name: string }[]; last_page?: boolean }>(
+      `/list/${listId}/task?page=${pagina}&include_closed=true&subtasks=true`,
+    );
+    nombres.push(...r.tasks.map((t) => t.name));
+    if (r.last_page || r.tasks.length < 100) break;
+  }
+  return nombres;
+}
+
+/** Campos de una lista que se pueden completar desde un formulario de la app. */
+export const camposEditables = (campos: CampoClickUp[]) =>
+  campos.filter((c) => TIPOS_SOPORTADOS.includes(c.type) && c.type !== "users");
+
+/** Crea una tarea en una lista con los valores escritos para cada campo (por id). Devuelve los que no se pudieron cargar. */
+export async function crearFicha(listId: string, nombre: string, valores: Record<string, string>) {
+  const campos = camposEditables(await obtenerCampos(listId));
+  const sinCargar: string[] = [];
+  const custom_fields = campos.flatMap((c) => {
+    const texto = valores[c.id]?.trim();
+    if (!texto) return [];
+    const v = valorPara(c, texto, [], null);
+    if (!v) sinCargar.push(c.name);
+    return v ? [{ id: c.id, ...v }] : [];
+  });
+  const t = await llamar<{ id: string; url: string }>(`/list/${listId}/task`, { method: "POST", body: JSON.stringify({ name: nombre, custom_fields }) });
+  return { ...t, sinCargar };
 }

@@ -45,6 +45,7 @@ async function Encabezado() {
             <Link href="/" className={link}>Inicio</Link>
             {obras && <Link href="/obras" className={link}>Obras</Link>}
             {presupuestos && <Link href="/presupuestos" className={link}>Presupuestos</Link>}
+            {presupuestos && <Link href="/comparativas" className={link}>Comparativas</Link>}
             <MenuAjustes esAdmin={esAdmin} backPresupuestos={backPresupuestos} />
           </div>
           <InstalarApp />

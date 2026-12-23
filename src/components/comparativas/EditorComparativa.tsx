@@ -1,0 +1,439 @@
+"use client";
+
+import { useEffect, useMemo, useState, useTransition } from "react";
+import {
+  enviarComparativaAClickUp,
+  finalizarComparativa,
+  guardarComparativa,
+  nombresProveedores,
+  reabrirComparativa,
+  type DatosComparativa,
+} from "@/app/comparativas/acciones";
+import {
+  FILAS_CONDICIONES,
+  masBaratos,
+  nombreEnClickUp,
+  nombreProveedor,
+  precioTotal,
+  proveedorNuevo,
+  textoTotalConIva,
+  totalesDe,
+  type Proveedor,
+  type TareaComparada,
+} from "@/lib/comparativas/calculo";
+import type { ComparativaDB } from "@/lib/comparativas/datos";
+import { buscadorPrecios, type MaterialConPrecio, type PrecioMemoria, type SugerenciaPrecio, type TareaConPrecio } from "@/lib/comparativas/sugerencias";
+import { leerNumero } from "@/lib/presupuestos/busqueda";
+import { pesos, UNIDADES } from "@/lib/presupuestos/formato";
+import { claveUnidad, opcionParecida } from "@/lib/presupuestos/parecidas";
+import { CampoNumero } from "@/components/presupuestos/Campos";
+import { BotonSugerir } from "@/components/presupuestos/SugerirPrecio";
+import { Ventana } from "@/components/presupuestos/Ventana";
+import { AccionesArchivo } from "./AccionesArchivo";
+import { CampoTarea, OpcionesPrecio } from "./CampoTarea";
+import { Resultado } from "./Resultado";
+import { RevisarTareas } from "./RevisarTareas";
+
+interface Props {
+  comparativa: ComparativaDB;
+  tareasIniciales: TareaComparada[];
+  madre: TareaConPrecio[];
+  materiales: MaterialConPrecio[];
+  memoria: PrecioMemoria[];
+  rubros: string[];
+  subobras: string[];
+}
+
+type Mensaje = { ok: boolean; mensaje: string; avisos: string[] };
+
+const tareaVacia = (anterior?: TareaComparada): TareaComparada => ({
+  id: crypto.randomUUID(), nombre: "", nombre_original: null, unidad: "", cantidad: null,
+  // Las tareas de una comparativa suelen ser del mismo rubro y sector
+  rubro: anterior?.rubro ?? "", subobra: anterior?.subobra ?? "",
+  precios: {}, origen_licen: null, tarea_id: null, material_id: null,
+});
+
+const CELDA = "input px-2 py-1.5";
+const BORDE = "border-l border-slate-300";
+
+export function EditorComparativa({ comparativa: c, tareasIniciales, madre, materiales, memoria, rubros, subobras }: Props) {
+  const [nombre, setNombre] = useState(c.nombre);
+  const [fecha, setFecha] = useState(c.fecha);
+  const [proveedores, setProveedores] = useState<Proveedor[]>(c.proveedores);
+  const [ganador, setGanador] = useState(c.ganador_id);
+  const [observaciones, setObservaciones] = useState(c.observaciones ?? "");
+  const [tareas, setTareas] = useState<TareaComparada[]>(tareasIniciales);
+  const [mensaje, setMensaje] = useState<Mensaje | null>(null);
+  const [revisando, setRevisando] = useState(false);
+  const [buscandoPrecio, setBuscandoPrecio] = useState<string | null>(null);
+  const [directorio, setDirectorio] = useState<string[]>([]);
+  const [guardando, iniciarGuardado] = useTransition();
+  const [ocupado, iniciarAccion] = useTransition();
+  const cerrada = c.estado === "finalizada";
+  const bloqueada = cerrada || ocupado;
+
+  useEffect(() => {
+    if (!cerrada) nombresProveedores().then(setDirectorio, () => {});
+  }, [cerrada]);
+
+  // ---------- Guardado automático ----------
+  const datos = useMemo<DatosComparativa>(
+    () => ({ nombre, fecha, proveedores, ganador_id: ganador, observaciones, tareas }),
+    [nombre, fecha, proveedores, ganador, observaciones, tareas],
+  );
+  const foto = useMemo(() => JSON.stringify(datos), [datos]);
+  const [guardado, setGuardado] = useState<{ foto: string; hora: string | null; error: string | null }>(() => ({ foto, hora: null, error: null }));
+  const pendiente = !cerrada && foto !== guardado.foto;
+
+  const guardar = async () => {
+    const r = await guardarComparativa(c.id, datos).catch(() => ({ ok: false, mensaje: "sin conexión", guardado: undefined }));
+    setGuardado((g) =>
+      r.ok
+        ? { foto, hora: new Date(r.guardado!).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }), error: null }
+        : { ...g, error: `No se pudo guardar: ${r.mensaje}` },
+    );
+    return r.ok;
+  };
+  useEffect(() => {
+    if (!pendiente || ocupado) return;
+    const t = setTimeout(() => iniciarGuardado(async () => void (await guardar())), 1000);
+    return () => clearTimeout(t);
+    // guardar usa los datos de esta misma foto
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendiente, foto, ocupado]);
+  useEffect(() => {
+    if (!pendiente) return;
+    const aviso = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", aviso);
+    return () => window.removeEventListener("beforeunload", aviso);
+  }, [pendiente]);
+
+  // ---------- Tareas ----------
+  const licen = proveedores.find((p) => p.licen);
+  const cambiar = (id: string, cambio: Partial<TareaComparada>) => setTareas((xs) => xs.map((t) => (t.id === id ? { ...t, ...cambio } : t)));
+  const cambiarPrecio = (id: string, proveedor: string, precio: number | null) =>
+    setTareas((xs) =>
+      xs.map((t) => (t.id === id ? { ...t, precios: { ...t.precios, [proveedor]: precio }, ...(proveedor === licen?.id ? { origen_licen: null } : {}) } : t)),
+    );
+  const pegar = (id: string, filas: string[][]) =>
+    setTareas((xs) => {
+      const i = xs.findIndex((t) => t.id === id);
+      const nuevas = filas.map(([texto, unidad, cantidad], n): TareaComparada => {
+        const num = cantidad ? leerNumero(cantidad) : null;
+        return { ...(n === 0 ? xs[i] : tareaVacia(xs[i])), nombre: texto, unidad: (unidad || (n === 0 ? xs[i].unidad : "")).toUpperCase(), cantidad: num != null && Number.isFinite(num) ? num : n === 0 ? xs[i].cantidad : null };
+      });
+      return [...xs.slice(0, i), ...nuevas, ...xs.slice(i + 1)];
+    });
+  const agregar = () => {
+    const nueva = tareaVacia(tareas.at(-1));
+    setTareas((xs) => [...xs, nueva]);
+    requestAnimationFrame(() => document.getElementById(`tarea-${nueva.id}`)?.focus());
+  };
+
+  // ---------- Precios Licen ----------
+  const buscar = useMemo(() => buscadorPrecios(madre, materiales, memoria, c.obra_id), [madre, materiales, memoria, c.obra_id]);
+  const conPrecioLicen = (t: TareaComparada, s: Pick<SugerenciaPrecio, "precio" | "origen">) =>
+    licen ? { precios: { ...t.precios, [licen.id]: s.precio }, origen_licen: s.origen } : {};
+  /** Al elegir mientras se escribe, la sugerencia completa toda la tarea. */
+  const usarSugerencia = (t: TareaComparada, s: SugerenciaPrecio) =>
+    cambiar(t.id, {
+      nombre: s.nombre, nombre_original: null, unidad: s.unidad || t.unidad,
+      rubro: (s.rubro && opcionParecida(s.rubro, rubros)) || t.rubro,
+      tarea_id: s.tarea_id, material_id: s.material_id, ...conPrecioLicen(t, s),
+    });
+  const enBusqueda = tareas.find((t) => t.id === buscandoPrecio);
+  const misma = (t: TareaComparada, unidad: string) => !t.unidad || !unidad || claveUnidad(t.unidad) === claveUnidad(unidad);
+
+  // ---------- Proveedores ----------
+  const cambiarProveedor = (id: string, cambio: Partial<Proveedor>) => setProveedores((ps) => ps.map((p) => (p.id === id ? { ...p, ...cambio } : p)));
+  const agregarProveedor = () => setProveedores((ps) => [...ps.filter((p) => !p.licen), proveedorNuevo(crypto.randomUUID()), ...ps.filter((p) => p.licen)]);
+  const quitarProveedor = (p: Proveedor, i: number) => {
+    if (tareas.some((t) => t.precios[p.id]) && !confirm(`¿Quitar a ${nombreProveedor(p, i)} con todos sus precios?`)) return;
+    setProveedores((ps) => ps.filter((x) => x.id !== p.id));
+    if (ganador === p.id) setGanador(null);
+  };
+  const conocidos = useMemo(() => {
+    const nombres = new Map<string, string>();
+    for (const n of [...directorio, ...memoria.map((m) => m.proveedor ?? "")]) if (n.trim() && !nombres.has(n.trim().toLowerCase())) nombres.set(n.trim().toLowerCase(), n.trim());
+    return [...nombres.values()].sort((a, b) => a.localeCompare(b, "es"));
+  }, [directorio, memoria]);
+
+  // ---------- Cálculos ----------
+  const totales = useMemo(() => new Map(proveedores.map((p) => [p.id, totalesDe(tareas, p)])), [proveedores, tareas]);
+  // El total más bajo solo se marca entre quienes cotizaron todo
+  const totalBarato = masBaratos(proveedores, (p) => (totales.get(p.id)!.faltan ? null : totales.get(p.id)!.total));
+  const escritas = tareas.filter((t) => t.nombre.trim());
+  const pGanador = proveedores.find((p) => p.id === ganador);
+  const nombreGanador = pGanador && nombreProveedor(pGanador, proveedores.indexOf(pGanador));
+
+  // ---------- Acciones ----------
+  const accion = (f: () => Promise<Mensaje>) => {
+    setMensaje(null);
+    iniciarAccion(async () => {
+      const r = await f().catch(() => ({ ok: false, mensaje: "No hubo respuesta. Recargá la página para ver cómo quedó.", avisos: [] }));
+      setMensaje(r);
+    });
+  };
+  const finalizar = () => {
+    if (!confirm(`¿Finalizar la comparativa con ${nombreGanador} como ganador?`)) return;
+    accion(async () => ((await guardar()) ? finalizarComparativa(c.id) : { ok: false, mensaje: "No se pudo guardar la comparativa, así que no se finalizó.", avisos: [] }));
+  };
+  const enviar = () => {
+    if (!confirm(`Se van a ${c.clickup_task_id ? "actualizar" : "crear"} ${escritas.length} tareas en ClickUp, dentro de "${nombreEnClickUp(nombre)}". ¿Seguimos?`)) return;
+    accion(() => enviarComparativaAClickUp(c.id));
+  };
+
+  const estado = cerrada
+    ? "Finalizada"
+    : guardando
+      ? "Guardando…"
+      : guardado.error && pendiente
+        ? guardado.error
+        : pendiente
+          ? "Cambios sin guardar…"
+          : guardado.hora ? `Guardado ${guardado.hora}` : "Guardado";
+  const opciones = (lista: string[], valor: string) => (!valor || lista.includes(valor) ? lista : [valor, ...lista]);
+  const FIJA = "sticky left-0 z-10 bg-panel";
+
+  return (
+    <div className="space-y-4">
+      <div className="card grid gap-3 md:grid-cols-[2fr_1fr_10rem]">
+        <div>
+          <label className="label" htmlFor="c-nombre">Comparativa</label>
+          <input id="c-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} disabled={bloqueada} className="input" />
+        </div>
+        <div>
+          <span className="label">Obra</span>
+          <p className="py-2 text-sm">{c.obras?.nombre ?? "Sin obra"}</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="c-fecha">Fecha</label>
+          <input id="c-fecha" type="date" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} disabled={bloqueada} className="input" />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <span className={`text-sm ${guardado.error && pendiente ? "text-red-600" : cerrada ? "text-emerald-700" : "text-slate-500"}`}>{estado}</span>
+        {!cerrada && <button type="button" onClick={() => setRevisando(true)} disabled={bloqueada || !escritas.length} className="btn-secondary">✨ Mejorar redacción y buscar coincidencias</button>}
+        {!cerrada && <button type="button" onClick={agregarProveedor} disabled={bloqueada} className="btn-secondary">+ Agregar proveedor</button>}
+        <div className="ml-auto"><AccionesArchivo id={c.id} bloqueado={pendiente || guardando || ocupado} /></div>
+      </div>
+
+      <div className="card overflow-x-auto p-0">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-slate-100 align-top">
+              <th className={`${FIJA} bg-slate-100`} />
+              <th colSpan={5} />
+              {proveedores.map((p, i) => (
+                <th key={p.id} colSpan={2} className={`${BORDE} min-w-52 p-2 ${p.id === ganador ? "bg-emerald-100" : ""}`}>
+                  {p.licen ? (
+                    <span className="block py-1.5 text-celeste">{p.nombre}</span>
+                  ) : (
+                    <span className="flex items-center gap-1">
+                      <input value={p.nombre} onChange={(e) => cambiarProveedor(p.id, { nombre: e.target.value })} list="proveedores-conocidos" disabled={bloqueada} className={`${CELDA} font-semibold`} placeholder={`Proveedor ${i + 1}`} aria-label={`Nombre del proveedor ${i + 1}`} />
+                      {!bloqueada && <button type="button" onClick={() => quitarProveedor(p, i)} title="Quitar proveedor" aria-label={`Quitar proveedor ${i + 1}`} className="px-1 text-slate-500 hover:text-red-600">✕</button>}
+                    </span>
+                  )}
+                </th>
+              ))}
+            </tr>
+            <tr className="text-left text-[0.65rem] uppercase tracking-wide text-slate-500">
+              <th className={`${FIJA} px-3 py-1.5`}>Tareas</th>
+              <th className="px-1">U</th>
+              <th className="px-1 text-right">Cantidad</th>
+              <th className="px-1">Rubro</th>
+              <th className="px-1">SubObra</th>
+              <th />
+              {proveedores.map((p) => [
+                <th key={`${p.id}u`} className={`${BORDE} px-3 text-right`}>Precio unitario</th>,
+                <th key={`${p.id}t`} className="px-3 text-right">Precio total</th>,
+              ])}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200">
+            {tareas.map((t) => {
+              const baratos = masBaratos(proveedores, (p) => t.precios[p.id]);
+              return (
+                <tr key={t.id} className="align-top">
+                  <td className={`${FIJA} min-w-72 px-2 py-1`}>
+                    <CampoTarea
+                      id={`tarea-${t.id}`}
+                      valor={t.nombre}
+                      disabled={bloqueada}
+                      buscar={(texto) => buscar(texto, t.rubro || null)}
+                      // Otro texto es otra tarea: deja de estar vinculada con la lista madre o el preciario
+                      onCambio={(texto) => cambiar(t.id, { nombre: texto, nombre_original: null, tarea_id: null, material_id: null })}
+                      onElegir={(s) => usarSugerencia(t, s)}
+                      onPegar={(filas) => pegar(t.id, filas)}
+                    />
+                  </td>
+                  <td className="px-1 py-1"><input value={t.unidad} onChange={(e) => cambiar(t.id, { unidad: e.target.value.toUpperCase() })} list="unidades-comp" disabled={bloqueada} className={`${CELDA} w-14`} aria-label="Unidad" /></td>
+                  <td className="px-1 py-1"><CampoNumero valor={t.cantidad} onCambio={(cantidad) => cambiar(t.id, { cantidad })} disabled={bloqueada} className={`${CELDA} w-18 text-right`} aria-label="Cantidad" /></td>
+                  {([["rubro", rubros, "Rubro"], ["subobra", subobras, "SubObra"]] as const).map(([campo, lista, texto]) => (
+                    <td key={campo} className="px-1 py-1">
+                      <select value={t[campo]} onChange={(e) => cambiar(t.id, { [campo]: e.target.value })} disabled={bloqueada} className={`${CELDA} w-28`} aria-label={texto}>
+                        <option value="">—</option>
+                        {opciones(lista, t[campo]).map((o) => <option key={o} value={o}>{o}</option>)}
+                      </select>
+                    </td>
+                  ))}
+                  <td className="px-1 py-2">{!bloqueada && <button type="button" onClick={() => setTareas((xs) => xs.filter((x) => x.id !== t.id))} title="Quitar tarea" aria-label="Quitar tarea" className="text-slate-500 hover:text-red-600">✕</button>}</td>
+                  {proveedores.map((p) => [
+                    <td key={`${p.id}u`} className={`${BORDE} px-2 py-1`}>
+                      <span className="flex items-center justify-end gap-1">
+                        {p.licen && !bloqueada && <button type="button" onClick={() => setBuscandoPrecio(t.id)} disabled={!t.nombre.trim()} title="Buscar un precio de referencia" aria-label="Buscar un precio de referencia" className="disabled:opacity-30">💡</button>}
+                        <CampoNumero valor={t.precios[p.id] ?? null} onCambio={(n) => cambiarPrecio(t.id, p.id, n)} disabled={bloqueada} placeholder="—" aria-label={`Precio unitario de ${nombreProveedor(p, proveedores.indexOf(p))}`} className={`${CELDA} w-24 text-right ${baratos.has(p.id) ? "text-emerald-700" : ""}`} />
+                      </span>
+                      {p.licen && (t.origen_licen || t.tarea_id || t.material_id || t.nombre.trim()) && (
+                        <span className="mt-0.5 flex items-center justify-end gap-2 text-right text-[0.65rem] leading-tight text-slate-500">
+                          {t.origen_licen}
+                          {t.tarea_id ? <BotonSugerir tipo="tarea" id={t.tarea_id}>Sugerir precio</BotonSugerir> : t.material_id ? <BotonSugerir tipo="material" id={t.material_id}>Sugerir precio</BotonSugerir> : t.nombre.trim() ? <BotonSugerir texto={t.nombre}>Sugerir precio</BotonSugerir> : null}
+                        </span>
+                      )}
+                    </td>,
+                    <td key={`${p.id}t`} className="whitespace-nowrap px-2 py-2.5 text-right">{t.precios[p.id] ? pesos(precioTotal(t, p.id)) : "—"}</td>,
+                  ])}
+                </tr>
+              );
+            })}
+            {!bloqueada && (
+              <tr>
+                <td className={`${FIJA} p-2`}><button type="button" onClick={agregar} className="btn-secondary px-3 py-1.5">+ Agregar tarea</button></td>
+                <td colSpan={5} />
+                {proveedores.map((p) => <td key={p.id} colSpan={2} className={BORDE} />)}
+              </tr>
+            )}
+          </tbody>
+          <tbody className="divide-y divide-slate-200 border-t-2 border-slate-300">
+            <tr>
+              <td className={`${FIJA} px-3`}>IVA (%)</td>
+              <td colSpan={5} />
+              {proveedores.map((p) => (
+                <td key={p.id} colSpan={2} className={`${BORDE} px-2 py-1`}>
+                  <CampoNumero valor={Math.round(p.iva * 10000) / 100} onCambio={(n) => cambiarProveedor(p.id, { iva: (n ?? 0) / 100 })} disabled={bloqueada} className={`${CELDA} text-right`} aria-label="IVA (%)" />
+                </td>
+              ))}
+            </tr>
+            {FILAS_CONDICIONES.map((f) => (
+              <tr key={f.clave}>
+                <td className={`${FIJA} px-3`}>{f.texto}</td>
+                <td colSpan={5} />
+                {proveedores.map((p) => (
+                  <td key={p.id} colSpan={2} className={`${BORDE} px-2 py-1`}>
+                    <input value={p[f.clave]} onChange={(e) => cambiarProveedor(p.id, { [f.clave]: e.target.value })} disabled={bloqueada} className={`${CELDA} text-right`} aria-label={f.texto} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {([["TOTAL SIN IMPUESTOS", "neto"], [textoTotalConIva(proveedores), "total"]] as const).map(([texto, clave]) => (
+              <tr key={clave} className="bg-slate-100 font-semibold">
+                <td className={`${FIJA} bg-slate-100 px-3 py-2`}>{texto}</td>
+                <td colSpan={5} />
+                {proveedores.map((p) => {
+                  const tot = totales.get(p.id)!;
+                  return (
+                    <td key={p.id} colSpan={2} className={`${BORDE} whitespace-nowrap px-3 text-right ${p.id === ganador ? "bg-emerald-100 text-emerald-800" : totalBarato.has(p.id) ? "text-emerald-700" : ""}`}>
+                      {pesos(tot[clave])}
+                      {clave === "total" && tot.neto > 0 && tot.faltan > 0 && <span className="block text-xs font-normal text-amber-700">Falta el precio de {tot.faltan} {tot.faltan === 1 ? "tarea" : "tareas"}</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+            <tr>
+              <td className={`${FIJA} px-3 py-2 font-semibold`}>PROVEEDOR GANADOR</td>
+              <td colSpan={5} />
+              {proveedores.map((p, i) => (
+                <td key={p.id} colSpan={2} className={`${BORDE} px-3 py-2 text-center`}>
+                  {!p.licen && (
+                    <label className="inline-flex cursor-pointer items-center gap-2">
+                      <input type="radio" name="ganador" checked={p.id === ganador} onChange={() => setGanador(p.id)} disabled={bloqueada} className="accent-[#1ab6ce]" />
+                      {p.id === ganador ? "🏆 Ganador" : <span className="text-slate-500">Elegir<span className="sr-only"> a {nombreProveedor(p, i)}</span></span>}
+                    </label>
+                  )}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <datalist id="proveedores-conocidos">{conocidos.map((n) => <option key={n} value={n} />)}</datalist>
+      <datalist id="unidades-comp">{UNIDADES.map((u) => <option key={u} value={u} />)}</datalist>
+
+      <div className="card space-y-3">
+        <div>
+          <label className="label" htmlFor="c-obs">Observaciones</label>
+          <textarea id="c-obs" rows={3} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} disabled={bloqueada} className="input" placeholder="Descuentos, o por qué se eligió a este proveedor" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!cerrada ? (
+            <>
+              <button type="button" onClick={finalizar} disabled={bloqueada || !ganador || !escritas.length} className="btn-primary">{ocupado ? "Finalizando…" : "✓ Finalizar comparativa"}</button>
+              <span className="text-sm text-slate-500">{!ganador ? "Elegí el proveedor ganador para finalizar." : `Ganador: ${nombreGanador}. Después se puede enviar a ClickUp.`}</span>
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={enviar} disabled={ocupado} className="btn-primary">{ocupado ? "Un momento…" : c.clickup_task_id ? "Actualizar en ClickUp" : "Enviar a ClickUp"}</button>
+              <button type="button" onClick={() => accion(() => reabrirComparativa(c.id))} disabled={ocupado} className="btn-secondary">Volver a editar</button>
+              {c.clickup_url && <a href={c.clickup_url} target="_blank" rel="noreferrer" className="text-sm text-celeste hover:underline">Ver en ClickUp ↗</a>}
+            </>
+          )}
+        </div>
+        {mensaje && <Resultado {...mensaje} />}
+      </div>
+
+      {revisando && (
+        <RevisarTareas
+          tareas={escritas}
+          madre={madre}
+          onCerrar={() => setRevisando(false)}
+          onRedaccion={(textos) => setTareas((xs) => xs.map((t) => (textos[t.id] ? { ...t, nombre: textos[t.id], nombre_original: t.nombre_original ?? t.nombre } : t)))}
+          onCoincidencias={(elegidas) =>
+            setTareas((xs) =>
+              xs.map((t) => {
+                const m = elegidas[t.id];
+                if (!m) return t;
+                return { ...t, tarea_id: m.id, unidad: t.unidad || m.unidad, rubro: t.rubro || opcionParecida(m.rubro, rubros) || "", ...(misma(t, m.unidad) && m.precio ? conPrecioLicen(t, { precio: m.precio, origen: "Lista madre" }) : {}) };
+              }),
+            )
+          }
+        />
+      )}
+      {enBusqueda && (
+        <BuscarPrecio
+          tarea={enBusqueda}
+          buscar={(texto) => buscar(texto, enBusqueda.rubro || null)}
+          onCerrar={() => setBuscandoPrecio(null)}
+          onElegir={(s) => {
+            // Acá solo se toma el precio: el texto de la tarea queda como lo escribió el usuario
+            cambiar(enBusqueda.id, { ...conPrecioLicen(enBusqueda, s), unidad: enBusqueda.unidad || s.unidad, tarea_id: s.tarea_id ?? enBusqueda.tarea_id, material_id: s.material_id ?? enBusqueda.material_id });
+            setBuscandoPrecio(null);
+          }}
+          otraUnidad={(s) => !misma(enBusqueda, s.unidad)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Precios de referencia para una tarea ya escrita. */
+function BuscarPrecio({ tarea, buscar, otraUnidad, onElegir, onCerrar }: {
+  tarea: TareaComparada;
+  buscar: (texto: string) => SugerenciaPrecio[];
+  otraUnidad: (s: SugerenciaPrecio) => boolean;
+  onElegir: (s: SugerenciaPrecio) => void;
+  onCerrar: () => void;
+}) {
+  const [texto, setTexto] = useState(tarea.nombre);
+  const opciones = buscar(texto);
+  return (
+    <Ventana titulo="Precio de referencia" onCerrar={onCerrar}>
+      <p className="text-sm text-slate-600">{tarea.nombre} {tarea.unidad && `(${tarea.unidad})`}</p>
+      <input value={texto} onChange={(e) => setTexto(e.target.value)} className="input" placeholder="Buscar tarea o material" aria-label="Buscar tarea o material" />
+      {!opciones.length && <p className="text-sm text-slate-500">No encontré precios parecidos. Probá con otras palabras.</p>}
+      {opciones.some(otraUnidad) && <p className="text-xs text-amber-700">Ojo: hay precios en otra unidad que la de la tarea ({tarea.unidad}).</p>}
+      <div role="listbox" className="-mx-3"><OpcionesPrecio opciones={opciones} onElegir={onElegir} /></div>
+    </Ventana>
+  );
+}

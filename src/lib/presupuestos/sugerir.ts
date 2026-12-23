@@ -29,7 +29,7 @@ const REGLAS = `Sos presupuestista de obra en Argentina. Te paso las tareas de u
 
 /** Pide a la IA las tareas de la lista madre que corresponden a cada tarea del informe (id de tarea → sugerencia). */
 export async function sugerirConIA(
-  informeId: string,
+  informeId: string | null,
   tareas: { id: string; titulo: string; rubro: string | null; unidad: string | null }[],
   madre: { id: string; nombre: string; unidad: string; rubro: string; subtitulo: string | null }[],
 ): Promise<Record<string, Sugerencia>> {
