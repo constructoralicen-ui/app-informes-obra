@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { nombresDeTareas } from "@/lib/clickup";
-import { PRECIOS_LICEN, proveedorNuevo, type Proveedor, type TareaComparada } from "@/lib/comparativas/calculo";
+import { origenComparativa, PRECIOS_LICEN, proveedorNuevo, type Proveedor, type TareaComparada } from "@/lib/comparativas/calculo";
 import { cargarComparativa, faltaMigracion, type ComparativaDB } from "@/lib/comparativas/datos";
 import { enviarComparativa, listaDirectorio, registrarAltas, type ResultadoEnvio } from "@/lib/comparativas/clickup";
 import { cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
@@ -167,7 +167,7 @@ export async function finalizarComparativa(id: string): Promise<ResultadoFinaliz
       const filas = nuevas.map((t) => ({
         id: ids.get(t.id),
         autor_id: user.id,
-        origen: `Comparativa: ${c.nombre}${c.obras ? ` (${c.obras.nombre})` : ""}${t.precios[ganador.id] ? ` · ${ganador.nombre}: ${pesos(t.precios[ganador.id])} sin IVA` : ""}`,
+        origen: `${origenComparativa(c.nombre)}${c.obras ? ` (${c.obras.nombre})` : ""}${t.precios[ganador.id] ? ` · ${ganador.nombre}: ${pesos(t.precios[ganador.id])} sin IVA` : ""}`,
         rubro_id: rubroDe(t.rubro),
         nombre: t.nombre,
         unidad: t.unidad || null,

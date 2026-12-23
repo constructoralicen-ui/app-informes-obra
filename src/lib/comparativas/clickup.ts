@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  actualizarTareaClickUp,
   campoContratista,
+  completarTareaClickUp,
   contextoLista,
   crearTareaClickUp,
   crearTareaInforme,
@@ -101,12 +101,11 @@ export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB,
   if (!lista) return falla("Esta obra no tiene lista de ClickUp configurada. Cargala en Administración > Obras.");
 
   // Reserva el envío: dos a la vez duplicarían las tareas. Si uno quedó cortado, se libera a los 5 minutos.
-  const { data: reservada } = await admin
-    .from("comp_comparativas")
-    .update({ clickup_enviando_at: new Date().toISOString() })
-    .eq("id", c.id)
-    .or(`clickup_enviando_at.is.null,clickup_enviando_at.lt.${new Date(Date.now() - 5 * 60_000).toISOString()}`)
-    .select("clickup_task_id");
+  const reservar = () => admin.from("comp_comparativas").update({ clickup_enviando_at: new Date().toISOString() }).eq("id", c.id);
+  let { data: reservada, error: eReserva } = await reservar().is("clickup_enviando_at", null).select("clickup_task_id");
+  if (!eReserva && !reservada?.length)
+    ({ data: reservada, error: eReserva } = await reservar().lt("clickup_enviando_at", new Date(Date.now() - 5 * 60_000).toISOString()).select("clickup_task_id"));
+  if (eReserva) return falla(`No se pudo enviar: ${eReserva.message}`);
   if (!reservada?.length) return falla("Esta comparativa ya se está enviando a ClickUp. Esperá un momento.");
 
   try {
@@ -169,13 +168,13 @@ export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB,
         subobra: t.subobra || null, fotos: [], incluir: true, clickup_task_id: t.clickup_task_id, clickup_url: null,
       };
       try {
-        const datos = { obra, encargadoClickUpId: null, contexto };
+        const datos = { obra, contexto, camposExtra: contratista ? [contratista] : [] };
         let suyos: string[];
         if (t.clickup_task_id) {
-          suyos = (await actualizarTareaClickUp(t.clickup_task_id, tarea, datos)).avisos;
+          suyos = (await completarTareaClickUp(t.clickup_task_id, tarea, datos)).avisos;
           actualizadas++;
         } else {
-          const r = await crearTareaClickUp(lista, tarea, { ...datos, parent: padre, tipoId, camposExtra: contratista ? [contratista] : [] });
+          const r = await crearTareaClickUp(lista, tarea, { ...datos, encargadoClickUpId: null, parent: padre, tipoId });
           suyos = r.avisos;
           const { error } = await admin.from("comp_tareas").update({ clickup_task_id: r.id, clickup_url: r.url }).eq("id", t.id);
           if (error) throw new Error(`se creó en ClickUp pero no quedó anotada en la app (${error.message})`);

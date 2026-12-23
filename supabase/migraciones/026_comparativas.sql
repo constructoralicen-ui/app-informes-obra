@@ -144,7 +144,9 @@ begin
   on conflict (id) do update set
     orden = excluded.orden, nombre = excluded.nombre, nombre_original = excluded.nombre_original, unidad = excluded.unidad,
     cantidad = excluded.cantidad, rubro = excluded.rubro, subobra = excluded.subobra, precios = excluded.precios,
-    origen_licen = excluded.origen_licen, tarea_id = excluded.tarea_id, material_id = excluded.material_id
+    origen_licen = excluded.origen_licen, tarea_id = excluded.tarea_id, material_id = excluded.material_id,
+    -- Si la reescribieron es otra tarea, y se vuelve a proponer; si solo se mejoró la redacción, sigue siendo la misma
+    tarea_nueva_id = case when excluded.nombre = t.nombre or excluded.nombre_original is not null then t.tarea_nueva_id end
   where t.comparativa_id = p_id;
 end;
 $$;

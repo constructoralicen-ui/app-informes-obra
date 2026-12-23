@@ -111,7 +111,7 @@ export async function comparativaPdf(d: DatosExportacion) {
           {filaPie("IVA", (p) => `${(p.iva * 100).toLocaleString("es-AR")} %`)}
           {FILAS_CONDICIONES.filter((c) => d.proveedores.some((p) => p[c.clave])).map((c) => filaPie(c.texto, (p) => p[c.clave] || "—"))}
           {filaPie("TOTAL SIN IMPUESTOS", (p) => pesos(p.totales.neto), true)}
-          {filaPie(d.textoTotal, (p) => pesos(p.totales.total), true)}
+          {filaPie(d.textoTotal, (p) => pesos(p.totales.total) + (p.totales.faltan ? `\nFalta el precio de ${p.totales.faltan} ${p.totales.faltan === 1 ? "tarea" : "tareas"}` : ""), true)}
         </View>
 
         {(ganador || d.observaciones) && (

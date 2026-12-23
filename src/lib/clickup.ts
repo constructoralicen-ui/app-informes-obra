@@ -44,8 +44,8 @@ const CLAVES = {
   obra: ["obra"],
   subobra: ["subobra", "sub obra"],
   ubicacion: ["ubicacion"],
-  unidad: ["unidad"],
-  cantidad: ["cantidad"],
+  unidad: ["unidad", "unidades"],
+  cantidad: ["cantidad", "cantidades"],
   encargado: ["encargado", "responsable"],
   rubro: ["rubro"],
   descripcion: ["descripcion", "detalle"],
@@ -303,6 +303,22 @@ export async function actualizarTareaClickUp(
   for (const id of vacios) {
     await llamar(`/task/${taskId}/field/${id}`, { method: "DELETE" }).catch(() => {});
   }
+  return { avisos };
+}
+
+/**
+ * Actualiza una tarea ya enviada sin tocar lo que se haya cargado en ClickUp: solo nombre, descripción y los
+ * campos que tienen valor en la app. No borra campos ni cambia encargado, prioridad o fechas.
+ */
+export async function completarTareaClickUp(taskId: string, tarea: Tarea, extra: { obra: string; contexto: ContextoLista; camposExtra?: { id: string; value: unknown }[] }) {
+  const { campos } = extra.contexto;
+  const propios = (["obra", "subobra", "rubro", "unidad", "cantidad"] as Clave[]).map((k) => buscarCampo(campos, k)).filter((c): c is CampoClickUp => !!c);
+  const { custom_fields, avisos } = valoresCampos(tarea, { obra: extra.obra, encargadoClickUpId: null, contexto: { campos: propios, miembros: [] } });
+  await llamar(`/task/${taskId}`, { method: "PUT", body: JSON.stringify({ name: tarea.titulo, description: tarea.descripcion ?? "" }) });
+  for (const c of [...custom_fields, ...(extra.camposExtra ?? [])])
+    await llamar(`/task/${taskId}/field/${c.id}`, { method: "POST", body: JSON.stringify({ value: c.value }) }).catch((e) =>
+      avisos.push(`Campo: ${e instanceof Error ? e.message : "error"}`),
+    );
   return { avisos };
 }
 

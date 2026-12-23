@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { SugerenciaPrecio } from "@/lib/comparativas/sugerencias";
 import { pesos } from "@/lib/presupuestos/formato";
 
@@ -47,7 +48,7 @@ export function CampoTarea({ id, valor, disabled, buscar, onCambio, onElegir, on
   const opciones = lugar ? buscar(valor) : [];
   const cerrar = () => { setLugar(null); setMarcada(-1); };
 
-  // El listado va fijo sobre la pantalla (la tabla se desplaza y lo cortaría): si se mueve la página, se cierra
+  // El listado va suelto sobre la página (la tabla se desplaza y lo cortaría): si se mueve la página, se cierra
   const abierto = !!lugar;
   useEffect(() => {
     if (!abierto) return;
@@ -94,10 +95,11 @@ export function CampoTarea({ id, valor, disabled, buscar, onCambio, onElegir, on
           }
         }}
       />
-      {lugar && opciones.length > 0 && (
+      {lugar && opciones.length > 0 && createPortal(
         <div data-sugerencias role="listbox" style={lugar} className="fixed z-40 max-h-64 overflow-y-auto rounded-xl border border-slate-300 bg-slate-100 pb-2 shadow-2xl">
           <OpcionesPrecio opciones={opciones} marcada={marcada} onElegir={(s) => { onElegir(s); cerrar(); }} />
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

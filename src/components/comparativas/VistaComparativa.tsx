@@ -17,6 +17,11 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
   const proveedores = proveedoresCargados(c.proveedores, tareas);
   const totales = new Map(proveedores.map((p) => [p.id, totalesDe(tareas, p)]));
   const nombre = (id: string) => nombreProveedor(c.proveedores.find((p) => p.id === id)!, c.proveedores.findIndex((p) => p.id === id));
+  /** Un total con tareas sin cotizar no se puede comparar con los demás. */
+  const faltan = (id: string) => {
+    const n = totales.get(id)!.faltan;
+    return n > 0 && <span className="block text-xs font-normal text-amber-700">Falta el precio de {n} {n === 1 ? "tarea" : "tareas"}</span>;
+  };
   const ganador = c.proveedores.find((p) => p.id === c.ganador_id);
   const condiciones = FILAS_CONDICIONES.filter((f) => proveedores.some((p) => p[f.clave]));
   const totalConIva = textoTotalConIva(proveedores);
@@ -33,7 +38,7 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
             <details key={p.id} className={`card p-0 ${p.id === c.ganador_id ? "border-emerald-700/40" : ""}`}>
               <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0 flex-1 break-words font-semibold">{p.id === c.ganador_id && "🏆 "}{nombre(p.id)}</span>
-                <span className="text-right"><span className="block font-semibold">{pesos(tot.total)}</span><span className="text-xs text-slate-500">con IVA</span></span>
+                <span className="text-right"><span className="block font-semibold">{pesos(tot.total)}</span><span className="text-xs text-slate-500">con IVA</span>{faltan(p.id)}</span>
               </summary>
               <div className="divide-y divide-slate-200 border-t border-slate-200 px-4 text-sm">
                 {tareas.map((t) => (
@@ -102,7 +107,7 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
               <tr key={clave} className="bg-slate-100 font-semibold text-slate-900">
                 <td colSpan={3} className="px-3 py-2">{texto}</td>
                 {proveedores.map((p) => (
-                  <td key={p.id} colSpan={2} className={`whitespace-nowrap border-l border-slate-300 px-3 text-right ${p.id === c.ganador_id ? "bg-emerald-100 text-emerald-800" : ""}`}>{pesos(totales.get(p.id)![clave])}</td>
+                  <td key={p.id} colSpan={2} className={`whitespace-nowrap border-l border-slate-300 px-3 text-right ${p.id === c.ganador_id ? "bg-emerald-100 text-emerald-800" : ""}`}>{pesos(totales.get(p.id)![clave])}{clave === "total" && faltan(p.id)}</td>
                 ))}
               </tr>
             ))}

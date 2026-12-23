@@ -136,7 +136,7 @@ async function comparativaExcel(d: DatosExportacion) {
     ws.getCell(fIva, t).numFmt = "0.0%";
     FILAS_CONDICIONES.forEach((c, n) => {
       ws.mergeCells(fCond + n, u, fCond + n, t);
-      ws.getCell(fCond + n, u).value = p[c.clave];
+      ws.getCell(fCond + n, u).value = p[c.clave] || null;
       ws.getCell(fCond + n, u).alignment = { horizontal: "right", wrapText: true };
     });
     ws.getCell(fNeto, t).value = { formula: `SUM(${letra(t)}${primera}:${letra(t)}${ultima})`, result: p.totales.neto };

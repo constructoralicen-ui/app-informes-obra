@@ -215,6 +215,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
       <div className="flex flex-wrap items-center gap-3">
         <span className={`text-sm ${guardado.error && pendiente ? "text-red-600" : cerrada ? "text-emerald-700" : "text-slate-500"}`}>{estado}</span>
         {!cerrada && <button type="button" onClick={() => setRevisando(true)} disabled={bloqueada || !escritas.length} className="btn-secondary">✨ Mejorar redacción y buscar coincidencias</button>}
+        {!cerrada && <button type="button" onClick={agregarProveedor} disabled={bloqueada} className="btn-secondary">+ Agregar proveedor</button>}
         <div className="ml-auto"><AccionesArchivo id={c.id} bloqueado={pendiente || guardando || ocupado} /></div>
       </div>
 
@@ -225,7 +226,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
               <th className={`${FIJA} bg-slate-100`} />
               <th colSpan={5} />
               {proveedores.map((p, i) => (
-                <th key={p.id} colSpan={2} className={`${BORDE} min-w-64 p-2 ${p.id === ganador ? "bg-emerald-100" : ""}`}>
+                <th key={p.id} colSpan={2} className={`${BORDE} min-w-52 p-2 ${p.id === ganador ? "bg-emerald-100" : ""}`}>
                   {p.licen ? (
                     <span className="block py-1.5 text-celeste">{p.nombre}</span>
                   ) : (
@@ -236,7 +237,6 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                   )}
                 </th>
               ))}
-              {!bloqueada && <th className={`${BORDE} p-2`}><button type="button" onClick={agregarProveedor} className="btn-secondary whitespace-nowrap px-3 py-1.5 text-xs">+ Proveedor</button></th>}
             </tr>
             <tr className="text-left text-[0.65rem] uppercase tracking-wide text-slate-500">
               <th className={`${FIJA} px-3 py-1.5`}>Tareas</th>
@@ -256,7 +256,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
               const baratos = masBaratos(proveedores, (p) => t.precios[p.id]);
               return (
                 <tr key={t.id} className="align-top">
-                  <td className={`${FIJA} min-w-80 px-2 py-1`}>
+                  <td className={`${FIJA} min-w-72 px-2 py-1`}>
                     <CampoTarea
                       id={`tarea-${t.id}`}
                       valor={t.nombre}
@@ -268,11 +268,11 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                       onPegar={(filas) => pegar(t.id, filas)}
                     />
                   </td>
-                  <td className="px-1 py-1"><input value={t.unidad} onChange={(e) => cambiar(t.id, { unidad: e.target.value.toUpperCase() })} list="unidades-comp" disabled={bloqueada} className={`${CELDA} w-16`} aria-label="Unidad" /></td>
-                  <td className="px-1 py-1"><CampoNumero valor={t.cantidad} onCambio={(cantidad) => cambiar(t.id, { cantidad })} disabled={bloqueada} className={`${CELDA} w-20 text-right`} aria-label="Cantidad" /></td>
+                  <td className="px-1 py-1"><input value={t.unidad} onChange={(e) => cambiar(t.id, { unidad: e.target.value.toUpperCase() })} list="unidades-comp" disabled={bloqueada} className={`${CELDA} w-14`} aria-label="Unidad" /></td>
+                  <td className="px-1 py-1"><CampoNumero valor={t.cantidad} onCambio={(cantidad) => cambiar(t.id, { cantidad })} disabled={bloqueada} className={`${CELDA} w-18 text-right`} aria-label="Cantidad" /></td>
                   {([["rubro", rubros, "Rubro"], ["subobra", subobras, "SubObra"]] as const).map(([campo, lista, texto]) => (
                     <td key={campo} className="px-1 py-1">
-                      <select value={t[campo]} onChange={(e) => cambiar(t.id, { [campo]: e.target.value })} disabled={bloqueada} className={`${CELDA} w-32`} aria-label={texto}>
+                      <select value={t[campo]} onChange={(e) => cambiar(t.id, { [campo]: e.target.value })} disabled={bloqueada} className={`${CELDA} w-28`} aria-label={texto}>
                         <option value="">—</option>
                         {opciones(lista, t[campo]).map((o) => <option key={o} value={o}>{o}</option>)}
                       </select>
@@ -283,7 +283,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                     <td key={`${p.id}u`} className={`${BORDE} px-2 py-1`}>
                       <span className="flex items-center justify-end gap-1">
                         {p.licen && !bloqueada && <button type="button" onClick={() => setBuscandoPrecio(t.id)} disabled={!t.nombre.trim()} title="Buscar un precio de referencia" aria-label="Buscar un precio de referencia" className="disabled:opacity-30">💡</button>}
-                        <CampoNumero valor={t.precios[p.id] ?? null} onCambio={(n) => cambiarPrecio(t.id, p.id, n)} disabled={bloqueada} placeholder="—" aria-label={`Precio unitario de ${nombreProveedor(p, proveedores.indexOf(p))}`} className={`${CELDA} w-28 text-right ${baratos.has(p.id) ? "text-emerald-700" : ""}`} />
+                        <CampoNumero valor={t.precios[p.id] ?? null} onCambio={(n) => cambiarPrecio(t.id, p.id, n)} disabled={bloqueada} placeholder="—" aria-label={`Precio unitario de ${nombreProveedor(p, proveedores.indexOf(p))}`} className={`${CELDA} w-24 text-right ${baratos.has(p.id) ? "text-emerald-700" : ""}`} />
                       </span>
                       {p.licen && (t.origen_licen || t.tarea_id || t.material_id || t.nombre.trim()) && (
                         <span className="mt-0.5 flex items-center justify-end gap-2 text-right text-[0.65rem] leading-tight text-slate-500">
@@ -292,7 +292,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                         </span>
                       )}
                     </td>,
-                    <td key={`${p.id}t`} className="whitespace-nowrap px-3 py-2.5 text-right">{t.precios[p.id] ? pesos(precioTotal(t, p.id)) : "—"}</td>,
+                    <td key={`${p.id}t`} className="whitespace-nowrap px-2 py-2.5 text-right">{t.precios[p.id] ? pesos(precioTotal(t, p.id)) : "—"}</td>,
                   ])}
                 </tr>
               );

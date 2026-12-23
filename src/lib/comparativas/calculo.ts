@@ -90,6 +90,9 @@ export function masBaratos(proveedores: Proveedor[], valor: (p: Proveedor) => nu
   return new Set(con.filter((x) => x.v === min).map((x) => x.id));
 }
 
+/** De dónde vino algo creado en una comparativa: "Comparativa: Pintura Frente". */
+export const origenComparativa = (nombre: string) => `Comparativa: ${nombre.replace(/^comparativa\s*:?\s*/i, "") || nombre}`;
+
 /** "Comparativa Pintura Frente" → "PRESUPUESTO pintura frente": así se llama la tarea que agrupa en ClickUp. */
 export function nombreEnClickUp(nombre: string) {
   const resto = nombre.toLowerCase().replace(/comparativas?\s*:?/g, "\u0000").replace(/\s+/g, " ").trim();

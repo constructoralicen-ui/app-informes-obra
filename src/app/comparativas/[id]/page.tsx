@@ -4,6 +4,7 @@ import { requerirSector, requerirSesion } from "@/lib/auth";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { parsearOpciones } from "@/lib/guia";
+import { origenComparativa } from "@/lib/comparativas/calculo";
 import { cargarComparativa, cargarMaterialesConPrecio, cargarMemoria } from "@/lib/comparativas/datos";
 import { cargarMadre } from "@/lib/presupuestos/datos";
 import { ajustesGuia } from "@/lib/presupuestos/datosPedido";
@@ -58,7 +59,7 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
           )}
         </div>
       </div>
-      <SugerirPrecios sector="comparativa" origen={`Comparativa: ${c.nombre}`}>
+      <SugerirPrecios sector="comparativa" origen={origenComparativa(c.nombre)}>
         <EditorComparativa
           comparativa={c}
           tareasIniciales={tareas}
