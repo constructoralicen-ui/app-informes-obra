@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { asociarTareas, sugerirTareasIA } from "@/app/presupuestos/admin/acciones-materiales";
+import { asociarTareas, sugerirTareasIA } from "@/app/configuracion/precios/acciones-materiales";
 import { coincide, leerNumero, mencion } from "@/lib/presupuestos/busqueda";
 import { numeroCampo } from "@/lib/presupuestos/formato";
 import { Ventana } from "./Ventana";

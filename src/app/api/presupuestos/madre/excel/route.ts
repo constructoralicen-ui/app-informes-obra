@@ -9,7 +9,7 @@ import { agregarHojaPreciario } from "@/lib/presupuestos/hojaPreciario";
  */
 export async function GET() {
   const { supabase, perfil } = await sesionActual();
-  if (!puedeBackPresupuestos(perfil)) return Response.json({ error: "No tenés permiso para el back de presupuestos" }, { status: 403 });
+  if (!puedeBackPresupuestos(perfil)) return Response.json({ error: "No tenés permiso para modificar los precios" }, { status: 403 });
 
   const todas = async <T,>(tabla: string, columnas: string, orden: string) => {
     const out: T[] = [];

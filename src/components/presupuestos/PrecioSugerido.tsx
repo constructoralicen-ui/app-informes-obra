@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { resolverSugerencia } from "@/app/presupuestos/admin/acciones";
+import { resolverSugerencia } from "@/app/configuracion/precios/acciones";
 import { numeroCampo, pesos } from "@/lib/presupuestos/formato";
 
 export interface FilaSugerencia {

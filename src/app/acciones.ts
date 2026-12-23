@@ -56,7 +56,7 @@ export async function guardarObra(formData: FormData): Promise<Resultado> {
     ? await supabase.from("obras").update(datos).eq("id", id)
     : await supabase.from("obras").insert(datos);
   if (error) return { ok: false, mensaje: `No se pudo guardar: ${error.message}` };
-  revalidatePath("/admin", "layout");
+  revalidatePath("/configuracion", "layout");
   revalidatePath("/obras");
   return resultado;
 }
@@ -67,7 +67,7 @@ export async function guardarIndicacionesGenerales(formData: FormData) {
     .from("ajustes")
     .upsert({ clave: "indicaciones_ia", valor: String(formData.get("valor") ?? "").trim() || null });
   if (error) throw new Error(error.message);
-  revalidatePath("/admin", "layout");
+  revalidatePath("/configuracion", "layout");
 }
 
 export type ResultadoGuia = { ok: boolean; mensaje: string; corresponde?: TipoArchivo } | null;
@@ -137,8 +137,7 @@ export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Pr
       }
     }
 
-    revalidatePath("/admin", "layout");
-    revalidatePath("/importar/guia");
+    revalidatePath("/configuracion", "layout");
     return {
       ok: !fallidos.length,
       mensaje:
@@ -175,7 +174,7 @@ export async function crearUsuario(formData: FormData) {
     user_metadata: { nombre },
   });
   if (error) throw new Error(error.message);
-  revalidatePath("/admin", "layout");
+  revalidatePath("/configuracion", "layout");
 }
 
 export interface DatosUsuario {
@@ -219,7 +218,7 @@ export async function guardarUsuario(id: string, d: DatosUsuario): Promise<Resul
   ]);
   const falla = r1.error ?? r2.error;
   if (falla) return { ok: false, mensaje: `No se pudieron guardar todas las obras: ${falla.message}` };
-  revalidatePath("/admin", "layout");
+  revalidatePath("/configuracion", "layout");
   return { ok: true, mensaje: "Permisos guardados." };
 }
 
@@ -313,7 +312,7 @@ export async function activarSincronizacion(): Promise<{ ok: boolean; mensaje: s
       { clave: "clickup_webhooks_activado", valor: new Date().toISOString() },
     ]);
     if (error) throw new Error(error.message);
-    revalidatePath("/admin", "layout");
+    revalidatePath("/configuracion", "layout");
     return { ok: true, mensaje: `Listo: los cambios que hagas en ClickUp se van a ver en la app (${nuevos.length} espacio/s de trabajo).` };
   } catch (e) {
     return { ok: false, mensaje: `No se pudo activar: ${e instanceof Error ? e.message : "error"}` };
@@ -362,5 +361,5 @@ export async function guardarCredito(formData: FormData) {
     .from("ajustes")
     .upsert({ clave: `credito_${proveedor}`, valor: JSON.stringify({ saldo, desde: new Date().toISOString() }) });
   if (error) throw new Error(error.message);
-  revalidatePath("/admin", "layout");
+  revalidatePath("/configuracion", "layout");
 }

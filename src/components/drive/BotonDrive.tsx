@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { enlacesDrive } from "@/app/drive/acciones";
+import { enlacesDrive } from "@/app/documentos/acciones";
 import { Ventana } from "@/components/presupuestos/Ventana";
 import type { ResultadoEnlaces, TipoDocumento } from "@/lib/drive/tipos";
 import { fechaHora } from "@/lib/titulos";

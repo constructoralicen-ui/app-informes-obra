@@ -61,7 +61,7 @@ export async function puedeEditarInforme(informe: { obra_id: string; tipo: unkno
   return !!data;
 }
 
-/** El back de presupuestos lo usan el administrador y quienes tienen el sector Precios en edición. */
+/** Configuración (precios, importaciones y lo que hay por aprobar) la usan el administrador y quienes tienen el sector Precios en edición. */
 export const puedeBackPresupuestos = (perfil: Perfil | null) => puedeEditar(perfil, "precios");
 
 export async function requerirBackPresupuestos() {

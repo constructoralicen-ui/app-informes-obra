@@ -8,7 +8,7 @@ const cantidad = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigit
 /** Listado de materiales de solo lectura, cómodo también en el celular. */
 export function ListaMateriales({ lineas }: { lineas: LineaMaterial[] }) {
   if (!lineas.length)
-    return <p className="text-sm text-slate-500">Ninguna tarea con cantidad tiene materiales cargados. Se cargan en el back, en &quot;Materiales por tarea&quot;.</p>;
+    return <p className="text-sm text-slate-500">Ninguna tarea con cantidad tiene materiales cargados. Se cargan en Configuración &gt; Materiales por tarea.</p>;
   const costo = costoMateriales(lineas);
   return (
     <table className="w-full text-sm">

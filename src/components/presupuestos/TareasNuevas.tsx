@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { resolverTareaNueva, sugerirRedacciones } from "@/app/presupuestos/admin/acciones";
+import { resolverTareaNueva, sugerirRedacciones } from "@/app/configuracion/precios/acciones";
 import { numeroCampo, UNIDADES } from "@/lib/presupuestos/formato";
 import { UNIDADES_MATERIAL } from "@/lib/presupuestos/rubrosMateriales";
 import { comoMaterial, sectorDeOrigen, type TareaNueva } from "@/lib/presupuestos/tareasNuevas";
@@ -113,7 +113,7 @@ function Pendiente({ t, sugerida, rubros, rubrosMateriales }: { t: TareaNueva; s
         <input name="nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} className="input" />
       </label>
 
-      <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-4 xl:grid-cols-[12rem_minmax(10rem,1fr)_5rem_8rem_8rem_minmax(8rem,1fr)_auto]">
+      <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-4 min-[1400px]:grid-cols-[12rem_minmax(10rem,1fr)_5rem_8rem_8rem_minmax(8rem,1fr)_auto]">
         <label className="col-span-2 sm:col-span-1">
           <span className="label">Se agrega en</span>
           <select name="destino" value={destino} onChange={(e) => setDestino(e.target.value as typeof destino)} className="input px-2">
@@ -142,11 +142,11 @@ function Pendiente({ t, sugerida, rubros, rubrosMateriales }: { t: TareaNueva; s
             <input name="precio_mano_obra" defaultValue={numeroCampo(t.precio_mano_obra)} inputMode="decimal" className="input px-2 text-right" />
           </label>
         )}
-        <label className={material ? "xl:col-span-2" : ""}>
+        <label className={material ? "min-[1400px]:col-span-2" : ""}>
           <span className="label">Observaciones</span>
           <input name="observaciones" defaultValue={t.observaciones ?? ""} className="input px-2" />
         </label>
-        <div className="col-span-2 flex justify-end gap-2 sm:col-span-4 xl:col-span-1">
+        <div className="col-span-2 flex justify-end gap-2 sm:col-span-4 min-[1400px]:col-span-1">
           <button name="accion" value="aprobar" disabled={guardando} className="btn-primary px-3">{guardando ? "Guardando…" : "✓ Aprobar"}</button>
           <button name="accion" value="rechazar" disabled={guardando} className="btn-secondary px-3 text-red-600">✕ Rechazar</button>
         </div>

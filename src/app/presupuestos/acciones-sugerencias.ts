@@ -49,7 +49,7 @@ export async function datosParaSugerir(tipo: TipoSugerencia, id: string): Promis
   return item ? { ok: true, item, pendiente } : { ok: false, mensaje: "No encontré esa tarea o material." };
 }
 
-/** Manda la sugerencia al back. No cambia ningún precio hasta que se aprueba. Los precios van sin IVA. */
+/** Manda la sugerencia a Configuración > Precios sugeridos. No cambia ningún precio hasta que se aprueba. Los precios van sin IVA. */
 export async function sugerirPrecio(d: {
   tipo: TipoSugerencia;
   id: string;
@@ -71,6 +71,6 @@ export async function sugerirPrecio(d: {
     p_origen: d.origen,
   });
   if (error) return { ok: false, mensaje: errorMigracion024(error) };
-  revalidatePath("/presupuestos/admin", "layout");
+  revalidatePath("/configuracion", "layout");
   return { ok: true };
 }

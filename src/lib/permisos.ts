@@ -8,7 +8,7 @@ export const SECTORES: { clave: Sector; nombre: string; lectura: string; edicion
   { clave: "informes", nombre: "Informes de visita", lectura: "Ver y descargar informes", edicion: "Cargar, editar y enviar a ClickUp" },
   { clave: "partes", nombre: "Partes semanales", lectura: "Ver y descargar partes", edicion: "Cargar y editar partes" },
   { clave: "presupuestos", nombre: "Presupuestos y comparativas", lectura: "Ver y descargar presupuestos y comparativas", edicion: "Armar y modificar presupuestos y comparativas" },
-  { clave: "precios", nombre: "Precios", lectura: "Consultar precios", edicion: "Además, usar el back de presupuestos (planilla madre, materiales y ajustes)" },
+  { clave: "precios", nombre: "Precios", lectura: "Consultar precios", edicion: "Además, modificar precios y aprobar lo nuevo desde Configuración" },
 ];
 
 export const sectorDe = (tipo: TipoInforme): Sector => (tipo === "semanal" ? "partes" : "informes");

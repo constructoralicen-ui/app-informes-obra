@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   const { user } = await requerirAdmin();
   const origen = await origenApp();
   const volver = (aviso: string) => {
-    const res = NextResponse.redirect(`${origen}/admin/drive?aviso=${aviso}`);
+    const res = NextResponse.redirect(`${origen}/configuracion/google-drive?aviso=${aviso}`);
     res.cookies.delete({ name: "drive_estado", path: "/api/drive" });
     return res;
   };

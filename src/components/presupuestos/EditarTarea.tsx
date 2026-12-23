@@ -7,7 +7,7 @@ import { CampoNumero } from "./Campos";
 
 export type DatosTarea = Pick<Item, "rubro_id" | "nombre" | "unidad" | "precio_material" | "precio_mano_obra">;
 
-/** Ventana para modificar una tarea ya elegida. Lo modificado pasa a ser una tarea nueva a verificar en el back. */
+/** Ventana para modificar una tarea ya elegida. Lo modificado pasa a ser una tarea nueva a verificar en Configuración. */
 export function EditarTarea({
   item,
   rubros,
@@ -62,7 +62,7 @@ export function EditarTarea({
         <h2 id="titulo-editar-tarea" className="text-lg font-semibold">Modificar tarea</h2>
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
           Esto es una modificación: al guardar, la tarea pasa a ser una <strong>tarea nueva</strong> en este presupuesto y
-          queda pendiente de verificación en el back para sumarla a la lista madre. La tarea original no cambia.
+          queda pendiente de verificación en Configuración para sumarla a la lista madre. La tarea original no cambia.
           {enOtrasUbicaciones && " Se modifica solo esta fila; las otras ubicaciones de la misma tarea quedan como están."}
         </p>
         <div>

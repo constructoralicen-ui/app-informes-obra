@@ -9,7 +9,7 @@ export interface Perfil {
   nombre: string | null;
   rol: Rol;
   clickup_user_id: string | null;
-  /** Hasta la migración 020 habilitaba el back de presupuestos; ahora es acceso_precios = "edicion". */
+  /** Hasta la migración 020 habilitaba modificar los precios; ahora es acceso_precios = "edicion". */
   pres_admin?: boolean;
   /** Accesos por sector (migración 020). Se leen con accesoA, en src/lib/permisos.ts. */
   acceso_informes?: Nivel;

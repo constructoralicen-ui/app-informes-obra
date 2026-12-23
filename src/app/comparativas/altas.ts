@@ -10,7 +10,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 export type Resultado = { ok: boolean; mensaje: string };
 
 const errorDe = (e: unknown) => (e instanceof Error ? e.message : "error");
-const refrescar = () => revalidatePath("/presupuestos/admin", "layout");
+const refrescar = () => revalidatePath("/configuracion", "layout");
 
 /** Vincula la lista de ClickUp que es el directorio de proveedores (enlace o número). Vacío la desvincula. */
 export async function guardarDirectorio(_prev: Resultado | null, formData: FormData): Promise<Resultado> {
@@ -30,7 +30,7 @@ export async function guardarDirectorio(_prev: Resultado | null, formData: FormD
   }
   const { error } = await supabase.from("ajustes").upsert({ clave: CLAVE_DIRECTORIO, valor: lista });
   if (error) return { ok: false, mensaje: error.message };
-  revalidatePath("/admin/clickup");
+  revalidatePath("/configuracion/clickup");
   refrescar();
   return { ok: true, mensaje };
 }
@@ -94,7 +94,7 @@ export async function subirProveedor(id: string, nombre: string, valores: Record
   const limpio = nombre.trim();
   if (!normalizar(limpio)) return { ok: false, mensaje: "El proveedor necesita un nombre." };
   const lista = await listaDirectorio(supabase);
-  if (!lista) return { ok: false, mensaje: "Falta vincular el directorio de proveedores en Administración > ClickUp." };
+  if (!lista) return { ok: false, mensaje: "Falta vincular el directorio de proveedores en Configuración > ClickUp." };
   // Se marca antes de crear: dos clics (o dos personas) no lo suben dos veces
   const { data: tomada, error } = await supabase
     .from("comp_altas_clickup")

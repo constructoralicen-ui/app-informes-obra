@@ -337,7 +337,7 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
                 {nueva && (
                   <div className="grid gap-3 rounded-xl bg-amber-50 p-3 sm:grid-cols-3">
                     <p className="text-sm text-amber-800 sm:col-span-3">
-                      {m ? "Cambiaste la tarea de la lista madre: queda como tarea nueva" : "No está en la lista madre: queda como tarea nueva"} para aprobar en el back de presupuestos.
+                      {m ? "Cambiaste la tarea de la lista madre: queda como tarea nueva" : "No está en la lista madre: queda como tarea nueva"} para aprobar en Configuración.
                     </p>
                     {opciones.length > 0 && (
                       <div className="flex flex-wrap items-center gap-2 text-sm sm:col-span-3" role="group" aria-label="Usar los valores de una tarea de la lista madre">
