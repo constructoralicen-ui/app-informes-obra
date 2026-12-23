@@ -8,6 +8,9 @@ export const PERMISOS_FOTOS = [
   "https://www.googleapis.com/auth/photoslibrary.appendonly",
   "https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata",
 ];
+/** Cambiar el nombre de los álbumes. No es imprescindible: quien conectó la cuenta antes de sumarlo puede no tenerlo. */
+export const PERMISO_RENOMBRAR = "https://www.googleapis.com/auth/photoslibrary.edit.appcreateddata";
+export const permiteRenombrar = (permisos: string | null | undefined) => !!permisos?.split(" ").includes(PERMISO_RENOMBRAR);
 export const permiteFotos = (permisos: string | null | undefined) => PERMISOS_FOTOS.every((p) => permisos?.split(" ").includes(p));
 
 const API = "https://photoslibrary.googleapis.com/v1";
@@ -60,6 +63,9 @@ const json = (datos: unknown): RequestInit => ({ method: "POST", headers: { "Con
 export const crearAlbum = async (token: string, titulo: string): Promise<AlbumGoogle> =>
   (await pedir(token, "albums", json({ album: { title: titulo.slice(0, 500) } }))).json();
 
+export const renombrarAlbum = (token: string, id: string, titulo: string) =>
+  pedir(token, `albums/${encodeURIComponent(id)}?updateMask=title`, { ...json({ title: titulo.slice(0, 500) }), method: "PATCH" });
+
 /** Sube el contenido de una foto. Devuelve la clave con la que después se agrega al álbum. */
 export const subirFoto = async (token: string, datos: Buffer, mime: string) =>
   (
@@ -77,7 +83,7 @@ export const subirFoto = async (token: string, datos: Buffer, mime: string) =>
 export async function agregarAlAlbum(
   token: string,
   albumId: string,
-  fotos: { clave: string; nombre: string; descripcion: string }[],
+  fotos: { clave: string; nombre: string }[],
 ): Promise<(FotoGoogle | { error: string })[]> {
   const j = (await (
     await pedir(
@@ -85,7 +91,7 @@ export async function agregarAlAlbum(
       "mediaItems:batchCreate",
       json({
         albumId,
-        newMediaItems: fotos.map((f) => ({ description: f.descripcion.slice(0, 900), simpleMediaItem: { uploadToken: f.clave, fileName: f.nombre } })),
+        newMediaItems: fotos.map((f) => ({ simpleMediaItem: { uploadToken: f.clave, fileName: f.nombre } })),
       }),
     )
   ).json()) as { newMediaItemResults?: { uploadToken: string; status?: { code?: number; message?: string }; mediaItem?: FotoGoogle }[] };
