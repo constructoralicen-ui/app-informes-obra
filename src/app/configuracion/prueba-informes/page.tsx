@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requerirAdmin } from "@/lib/auth";
 import { BotonPrueba } from "@/components/admin/BotonPrueba";
-import { CLAVES, leerPrueba, VARIANTES, type Prueba, type TareaComparada } from "@/lib/pruebaInformes";
+import { ABIERTAS, CLAVES, leerPrueba, VARIANTES, type Prueba, type TareaComparada } from "@/lib/pruebaInformes";
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
 
 export const maxDuration = 300; // repetir los informes con la IA tarda
@@ -67,7 +67,7 @@ export default async function PruebaInformesPage({ searchParams }: PageProps<"/c
   const medio = completas(CLAVES.indexOf("opus-medio"));
   const actualParejo =
     medio && costoActual !== null ? suma(medio, (p) => p.consumo.costo_usd - p.consumo.tokens_salida * 20e-6) + suma(original, (c) => c!.tokens_salida * 20e-6) : null;
-  const faltan = pruebas.some((p) => p.some((x) => !x));
+  const faltan = pruebas.some((p) => ABIERTAS.some((v) => !p[CLAVES.indexOf(v)]));
   const fotos = suma(elegida.lista, (i) => i.archivos.filter((a) => a.tipo === "foto").length);
   const audios = suma(elegida.lista, (i) => i.archivos.filter((a) => a.tipo === "audio").length);
   const fecha = (i: Informe) => new Date(i.created_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -77,7 +77,7 @@ export default async function PruebaInformesPage({ searchParams }: PageProps<"/c
     <div className="space-y-4">
       <section className="card space-y-3">
         <p className="text-sm text-slate-600">
-          Repite un informe tuyo con las mismas fotos y audios, con dos opciones más económicas de la IA. El informe original, sus tareas y ClickUp no cambian.
+          Repite un informe tuyo con las mismas fotos y audios, con una opción más económica de la IA. El informe original, sus tareas y ClickUp no cambian.
         </p>
         <div className="flex flex-col gap-1 text-sm">
           {cargas.map((c) => (
@@ -94,20 +94,20 @@ export default async function PruebaInformesPage({ searchParams }: PageProps<"/c
           <BotonPrueba
             key={elegida.clave}
             informes={ids}
-            texto={costoActual !== null ? `Hacer la prueba (gasta hasta ${dolares(costoActual * 1.5)} de tu saldo)` : "Hacer la prueba (gasta saldo de Claude)"}
+            texto={costoActual !== null ? `Hacer la prueba (gasta hasta ${dolares(costoActual * 0.75)} de tu saldo)` : "Hacer la prueba (gasta saldo de Claude)"}
           />
         )}
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Total nombre="Como está hoy" detalle="Opus 5.5, nivel alto" costo={costoActual} />
-        {CLAVES.map((v, n) => (
+        {CLAVES.map((v, n) => (totales[n] !== null || ABIERTAS.includes(v)) && (
           <Total
             key={v}
             nombre={VARIANTES[v].nombre}
             detalle={VARIANTES[v].detalle}
             costo={totales[n]}
-            ahorro={totales[n] !== null && actualParejo ? 1 - totales[n] / actualParejo : null}
+            ahorro={totales[n] !== null && (actualParejo ?? costoActual) ? 1 - totales[n] / (actualParejo ?? costoActual)! : null}
           />
         ))}
       </section>
@@ -142,7 +142,7 @@ export default async function PruebaInformesPage({ searchParams }: PageProps<"/c
             <h2 className="font-semibold">
               <Link href={`/informes/${i.id}`} className="hover:underline">{i.titulo ?? "Informe"}</Link>
             </h2>
-            <div className="grid gap-3 lg:grid-cols-3">
+            <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-4">
               {columnas.map((c) => <Resultado key={c.nombre} c={c} />)}
             </div>
           </section>
