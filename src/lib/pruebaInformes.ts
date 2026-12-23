@@ -10,7 +10,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 
 /** Las que tienen `cerrada` ya se probaron: se siguen mostrando donde hay resultado, pero no se vuelven a pagar. */
 export const VARIANTES = {
-  "sonnet-ajustado": { nombre: "Económico ajustado", detalle: "Sonnet 5.6, nivel medio, instrucciones corregidas", modelo: "claude-sonnet-5-6", esfuerzo: "medium", precisiones: PRECISIONES_SONNET },
+  "sonnet-ajustado": { nombre: "Económico ajustado", detalle: "Sonnet 5.6, nivel medio, instrucciones corregidas", modelo: "claude-sonnet-5-6", esfuerzo: "medium", precisiones: PRECISIONES_SONNET, cerrada: true },
   "opus-medio": { nombre: "Mismo modelo, pensando menos", detalle: "Opus 5.5, nivel medio", modelo: "claude-opus-5-5", esfuerzo: "medium", cerrada: true },
   sonnet: { nombre: "Modelo más económico", detalle: "Sonnet 5.6, nivel medio", modelo: "claude-sonnet-5-6", esfuerzo: "medium", cerrada: true },
 } as const satisfies Record<string, { nombre: string; detalle: string; modelo: string; esfuerzo: Esfuerzo; precisiones?: string; cerrada?: boolean }>;
@@ -43,7 +43,7 @@ export async function probarInforme(id: string): Promise<string[]> {
     faltan.map(async (v) => {
       const { modelo, esfuerzo, precisiones } = VARIANTES[v] as { modelo: string; esfuerzo: Esfuerzo; precisiones?: string };
       // Sin informeId: el gasto se descuenta del saldo, pero no se suma al costo del informe original
-      const prueba = await generarInforme(pedido, { modelo, esfuerzo, precisiones });
+      const prueba = await generarInforme(pedido, { forma: { modelo, esfuerzo, precisiones } });
       // Igual que en un informe real: si nadie nombró a un encargado, es quien lo cargó
       for (const t of prueba.resultado.tareas) t.encargado ||= encargadoAutor ?? "";
       const { error } = await createAdminClient()
