@@ -25,8 +25,8 @@ export default async function NuevoInforme({ params, searchParams }: PageProps<"
         </h1>
         <p className="text-slate-500">
           {tipo === "semanal"
-            ? "Sacá fotos de los trabajos hechos en la semana y contá en cada una qué se hizo (texto o audio). La IA arma el parte semanal en PDF."
-            : "Sacá fotos y en cada una contá qué hay que hacer (texto o audio). La IA arma el informe y las tareas para ClickUp."}
+            ? "Sacá fotos de los trabajos hechos en la semana y contá en cada una qué se hizo (texto o audio). Podés sumar varias fotos a la misma nota. La IA arma el parte semanal en PDF."
+            : "Sacá fotos y en cada una contá qué hay que hacer (texto o audio). Podés sumar varias fotos a la misma nota. La IA arma el informe y las tareas para ClickUp."}
         </p>
       </div>
       <CargaInforme obraId={obra.id} tipo={tipo} />

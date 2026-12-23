@@ -11,3 +11,7 @@ export const urlFoto = (ruta: string, ancho: AnchoFoto = 900) =>
 
 /** Pasa la dirección de una foto a su miniatura. */
 export const miniatura = (url: string) => url.replace(/\?w=\d+$/, `?w=${ANCHOS_FOTO[0]}`);
+
+/** "Foto 2", "Fotos 2 y 3" o "Fotos 2, 3 y 4". */
+export const nombreFotos = (numeros: number[]) =>
+  numeros.length === 1 ? `Foto ${numeros[0]}` : `Fotos ${numeros.slice(0, -1).join(", ")} y ${numeros.at(-1)}`;

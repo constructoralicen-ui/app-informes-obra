@@ -24,7 +24,8 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
     supabase.from("obras").select("*").eq("id", id).single(),
     supabase
       .from("informes")
-      .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, tipo, tanda_id, tanda_orden, tandas(titulo), profiles(nombre, email), tareas(count)")
+      .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, tipo, tanda_id, tanda_orden, tandas(titulo), profiles(nombre, email), tareas(count), fotos:archivos(count)")
+      .eq("fotos.tipo", "foto")
       .eq("obra_id", id)
       .order("created_at", { ascending: false }),
     // El detalle solo hace falta en su pestaña; en las otras alcanza con la cantidad
@@ -56,6 +57,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
       autorNombre: autor?.nombre ?? autor?.email ?? "Sin autor",
       tandaTitulo: (i.tandas as unknown as { titulo: string | null } | null)?.titulo ?? null,
       nTareas: (i.tareas as unknown as { count: number }[])[0]?.count ?? 0,
+      nFotos: (i.fotos as unknown as { count: number }[])[0]?.count ?? 0,
       dia: d.toLocaleDateString("en-CA", { timeZone: ZONA }), // 2026-12-17
       mes: d.toLocaleDateString("en-CA", { timeZone: ZONA }).slice(0, 7), // 2026-12
     };
@@ -209,7 +211,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
                           <div className="flex-1">
                             <p className="font-semibold">{g.items[0].tandaTitulo ?? `Informe de visita (${g.items[0].autorNombre})`}</p>
                             <p className="text-xs text-slate-500">
-                              {plural(g.items.length, "foto", "fotos")} · {plural(g.items.reduce((n, f) => n + f.nTareas, 0), "tarea", "tareas")}
+                              {plural(g.items.reduce((n, f) => n + f.nFotos, 0), "foto", "fotos")} · {plural(g.items.reduce((n, f) => n + f.nTareas, 0), "tarea", "tareas")}
                               {g.items.some((f) => f.estado === "procesando") && <span className="text-amber-700"> · procesando…</span>}
                             </p>
                           </div>

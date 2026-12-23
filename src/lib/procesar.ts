@@ -4,10 +4,13 @@ import { adjuntarArchivo, contextoLista, marcarNotaDeReunion, crearTareaClickUp,
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
 import { parsearOpciones } from "@/lib/guia";
 import type { OpcionesIA } from "@/lib/ia";
+import { nombreFotos } from "@/lib/fotos";
 import { prioridadMaxima, tituloFoto, tituloParte, tituloVisita } from "@/lib/titulos";
 
 const IMAGEN_OK = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 type MimeImagen = (typeof IMAGEN_OK)[number];
+/** Tamaño total (en base64) de las fotos que se mandan a la IA sin achicar. */
+const MAX_FOTOS_IA = 24 * 1024 * 1024;
 
 /**
  * Procesa el informe con IA y, si salió bien y la obra tiene lista de ClickUp, lo envía automáticamente.
@@ -54,18 +57,18 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
     const transcripciones: string[] = [];
     const fotos: { media_type: MimeImagen; data: string }[] = [];
 
-    // Cada foto y su audio comparten el prefijo "pNN-" en el nombre.
-    // Así la IA sabe qué audio explica qué foto.
+    // Las fotos de una misma nota y su audio comparten el prefijo "pNN-" en el nombre.
+    // Así la IA sabe qué audio explica qué fotos.
     const par = (path: string) => path.split("/").pop()?.match(/^p(\d+)-/)?.[1];
-    const fotoDelPar = new Map<string, number>();
+    const fotosDelPar = new Map<string, number[]>();
     (archivos ?? []).filter((a) => a.tipo === "foto").forEach((a, i) => {
       const p = par(a.storage_path);
-      if (p) fotoDelPar.set(p, i + 1);
+      if (p) fotosDelPar.set(p, [...(fotosDelPar.get(p) ?? []), i + 1]);
     });
     const etiqueta = (path: string) => {
       const p = par(path);
-      const n = p ? fotoDelPar.get(p) : undefined;
-      return n ? `[Este audio explica la Foto ${n}]\n` : "";
+      const n = p ? fotosDelPar.get(p) : undefined;
+      return n ? `[Este audio explica: ${nombreFotos(n)}]\n` : "";
     };
 
     for (const a of archivos ?? []) {
@@ -85,6 +88,16 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
         if (error || !blob) throw new Error(`No se pudo leer la foto ${a.storage_path}`);
         const mime = (IMAGEN_OK as readonly string[]).includes(a.mime ?? "") ? (a.mime as MimeImagen) : "image/jpeg";
         fotos.push({ media_type: mime, data: Buffer.from(await blob.arrayBuffer()).toString("base64") });
+      }
+    }
+
+    // Con muchas fotos el pedido a la IA puede superar su límite de 32 MB: ahí van más chicas
+    if (fotos.reduce((n, f) => n + f.data.length, 0) > MAX_FOTOS_IA) {
+      const { default: sharp } = await import("sharp");
+      for (const f of fotos) {
+        const chica = await sharp(Buffer.from(f.data, "base64")).rotate().resize({ width: 1000, height: 1000, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 70 }).toBuffer();
+        f.data = chica.toString("base64");
+        f.media_type = "image/jpeg";
       }
     }
 
@@ -339,9 +352,9 @@ export async function enviarAClickUp(id: string, origen: string): Promise<Result
       parentId = p.id;
       parentUrl = p.url;
       await admin.from("informes").update({ clickup_task_id: p.id, clickup_url: p.url }).eq("id", id);
-      // La foto de la tanda también va en su tarea "Foto N"
-      const primera = fotos.find((f) => f != null);
-      if (informe.tanda_id && primera) await adjuntarArchivo(p.id, primera.blob, primera.nombre).catch(() => {});
+      // Las fotos de la nota también van en su tarea "Foto N"
+      if (informe.tanda_id)
+        for (const f of fotos) if (f) await adjuntarArchivo(p.id, f.blob, f.nombre).catch(() => {});
     } catch (e) {
       return { status: 502, error: `No se pudo crear la tarea del informe en ClickUp: ${e instanceof Error ? e.message : "error"}` };
     }

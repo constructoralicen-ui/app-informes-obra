@@ -112,7 +112,7 @@ export default async function VerNivelPage({ params, searchParams }: PageProps<"
             </div>
             <div className={fotos.length ? "grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : ""}>
               {fotos.length > 0 && (
-                <div className="space-y-2">
+                <div className={fotos.length > 1 ? "grid grid-cols-2 content-start gap-2" : ""}>
                   {fotos.map((f, i) => (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img key={i} src={f} alt="" loading="lazy" decoding="async" className="min-h-40 w-full rounded-xl bg-slate-100 object-cover" />

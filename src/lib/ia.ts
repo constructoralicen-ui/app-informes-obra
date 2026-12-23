@@ -82,7 +82,7 @@ Reglas para las tareas:
 - "ubicacion": dónde se hace la tarea dentro de la obra (piso, unidad funcional, ambiente, sector), tal como se dice en el audio.
 - "subobra": el sector, torre, edificio o etapa de la obra al que pertenece, si se menciona o se ve.
 - "cantidad" y "unidad": solo si se dice o se puede medir claramente (ej. "12" y "m2"). No estimes cantidades que nadie dijo.
-- "fotos": los números de las fotos que muestran lo que hay que hacer en esa tarea. Normalmente una; puede haber varias o ninguna.
+- "fotos": los números de las fotos que muestran lo que hay que hacer en esa tarea. Puede ser una, varias o ninguna. Si un mismo audio o nota explica varias fotos, son distintas vistas de lo mismo: asigná a cada tarea todas las que la muestran, y no repitas la tarea por cada foto.
 - "fecha_limite": solo si se menciona o se deduce de una fecha concreta (hoy es {HOY}). Formato YYYY-MM-DD.
 - Si te paso opciones válidas de ClickUp para un campo, usá exactamente una de esas opciones (o vacío si no corresponde ninguna).
 - No inventes datos que no estén en los audios, las notas o las fotos.
