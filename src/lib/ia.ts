@@ -3,6 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import OpenAI, { toFile } from "openai";
 import { z } from "zod/v4";
 import { costoClaude, costoTranscripcion, registrarConsumo } from "@/lib/consumo";
+import { TIPOS_DUDA } from "@/lib/tiposSugerencias";
 
 export const MODELO_CLAUDE = process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
 const MODELO_TRANSCRIPCION = process.env.TRANSCRIPTION_MODEL ?? "gpt-4o-transcribe";
@@ -62,6 +63,16 @@ export const ResultadoSchema = z.object({
       fotos: z.array(z.number()).describe("Números de las fotos que muestran esta tarea (empezando en 1); vacío si ninguna"),
     }),
   ),
+  dudas: z.array(
+    z.object({
+      tipo: z.enum(TIPOS_DUDA),
+      expresion: z.string().describe("La marca, palabra o descripción, lo más corta posible, ej. 'Klaukol fluido'"),
+      frase: z.string().describe("La parte textual del audio o la nota donde aparece"),
+      motivo: z.string().describe("Qué no se pudo resolver, en una oración corta"),
+      propuesta: z.string().describe("Qué creés que es, en pocas palabras; vacío si no tenés idea"),
+      rubro: z.string().describe("El rubro más probable; vacío si no se sabe"),
+    }),
+  ),
 });
 export type Resultado = z.infer<typeof ResultadoSchema>;
 
@@ -88,7 +99,12 @@ Reglas para las tareas:
 - "fecha_limite": solo si se menciona o se deduce de una fecha concreta (hoy es {HOY}). Formato YYYY-MM-DD.
 - Si te paso opciones válidas de ClickUp para un campo, usá exactamente una de esas opciones (o vacío si no corresponde ninguna).
 - No inventes datos que no estén en los audios, las notas o las fotos.
-- En "observaciones_fotos" referenciá cada foto por su número (empezando en 1).`;
+- En "observaciones_fotos" referenciá cada foto por su número (empezando en 1).
+
+Reglas para las dudas:
+- En "dudas" anotá lo que se dijo en un audio o una nota y no supiste resolver, para que el equipo lo aclare o lo incorpore: una marca o un material que no reconocés (marca, material), un término o apodo de obra que no entendés o que pudo quedar mal transcripto (palabra), un trabajo que no sabés en qué rubro va (tarea), o algo que no sabés cómo cargar (situacion).
+- Es para aprender palabras y criterios que van a volver a aparecer. No anotes datos que faltan (cantidad, fecha, encargado o ubicación), ni lo que ya aclaran las indicaciones del equipo, ni lo que entendés bien.
+- Lo normal es que haya pocas o ninguna: como mucho 5, las más útiles. Las dudas no reemplazan nada: armá igual el informe y las tareas con tu mejor interpretación.`;
 
 const PARTE_SEMANAL = `ESTO ES UN PARTE SEMANAL: un registro de trabajos YA REALIZADOS en la semana, no de tareas pendientes.
 - El informe resume lo que se hizo en la semana (avance, trabajos terminados, observaciones).

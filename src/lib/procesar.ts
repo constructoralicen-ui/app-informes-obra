@@ -6,6 +6,7 @@ import { opcionesVigentes } from "@/lib/desplegables";
 import { parsearOpciones } from "@/lib/guia";
 import type { OpcionesIA, PedidoInforme } from "@/lib/ia";
 import { nombreFotos } from "@/lib/fotos";
+import { guardarSugerenciasIA } from "@/lib/sugerenciasIA";
 import { prioridadMaxima, tituloFoto, tituloParte, tituloVisita } from "@/lib/titulos";
 
 const IMAGEN_OK = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
@@ -258,6 +259,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
         updated_at: new Date().toISOString(),
       })
       .eq("id", id);
+    await guardarSugerenciasIA(id, resultado);
 
     return { ok: true as const, tareas: filas.length };
   } catch (e) {
