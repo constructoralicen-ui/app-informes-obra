@@ -1,10 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { generalesDe } from "@/lib/comparativas/calculo";
 import { cargarComparativa } from "@/lib/comparativas/datos";
 import { archivoComparativa } from "@/lib/comparativas/exportar";
 import { datosPdf, ETIQUETA_NIVEL } from "@/lib/niveles";
 import { generarDocumento } from "@/lib/pdf-documento";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
-import { datosExportacion, presupuestoExcel } from "@/lib/presupuestos/exportar";
+import { datosExportacion } from "@/lib/presupuestos/exportar";
 import { presupuestoPdf } from "@/lib/presupuestos/pdf";
 import { tituloVisita } from "@/lib/titulos";
 import type { Formato, TipoDocumento } from "./tipos";
@@ -29,12 +30,14 @@ interface Fuente {
   listar: (db: SupabaseClient) => Promise<string[]>;
   /** Arma los archivos de hoy; null si el documento ya no existe o no corresponde guardarlo. */
   generar: (db: SupabaseClient, id: string) => Promise<DocumentoDrive | null>;
+  /** Cómo se llama hoy el PDF: los guardados con un nombre anterior quedan pendientes y se renombran al guardarlos. */
+  nombreVigente?: RegExp;
 }
 
 const ids = (filas: { id: string }[]) => filas.map((f) => f.id);
 
 /**
- * Documentos que se guardan en Drive. Para sumar uno alcanza con agregarlo acá y llamar a programarEnDrive
+ * Documentos que se guardan en Drive, siempre en PDF (el Excel se descarga desde la app). Para sumar uno alcanza con agregarlo acá y llamar a programarEnDrive
  * cada vez que cambia.
  */
 export const FUENTES: Partial<Record<TipoDocumento, Fuente>> = {
@@ -47,36 +50,30 @@ export const FUENTES: Partial<Record<TipoDocumento, Fuente>> = {
       if (!p) return null;
       const d = await datosExportacion(db, id, "ambos", p.tipo === "materiales");
       if (!d) return null;
-      const nombre = `${d.soloMateriales ? "Materiales" : "Presupuesto"} - ${d.titulo}`;
-      const [pdf, xlsx] = await Promise.all([presupuestoPdf(d), presupuestoExcel(d)]);
+      const creado = new Date(p.created_at).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+      const nombre = `${d.soloMateriales ? "MATERIALES" : "PRESUPUESTO"} - ${d.titulo} - ${creado}`;
       return {
         obra: d.obra ? { id: p.obra_id, nombre: d.obra } : null,
-        archivos: [
-          { formato: "pdf", nombre, datos: Buffer.from(pdf) },
-          { formato: "xlsx", nombre, datos: Buffer.from(new Uint8Array(xlsx)) },
-        ],
+        archivos: [{ formato: "pdf", nombre, datos: Buffer.from(await presupuestoPdf(d)) }],
       };
     },
+    nombreVigente: /^(PRESUPUESTO|MATERIALES) - .+ - \d{4}-\d\d-\d\d\.pdf$/,
   },
   comparativa: {
     tabla: "comp_comparativas",
     listar: async (db) => ids(await todasLasFilas<{ id: string }>((a, b) => db.from("comp_comparativas").select("id").order("id").range(a, b))),
     generar: async (db, id) => {
-      const [r, pdf, xlsx] = await Promise.all([
-        cargarComparativa(db, id),
-        archivoComparativa(db, id, "pdf"),
-        archivoComparativa(db, id, "excel"),
-      ]);
-      if (!r || !pdf || !xlsx) return null;
-      const nombre = r.comparativa.nombre;
+      const [r, pdf] = await Promise.all([cargarComparativa(db, id), archivoComparativa(db, id, "pdf")]);
+      if (!r || !pdf) return null;
+      const { nombre, fecha } = r.comparativa;
+      const rubros = generalesDe(r.tareas.filter((t) => t.nombre.trim()), "rubro");
+      const rubro = !rubros.length ? "SIN RUBRO" : rubros.length > 2 ? "VARIOS RUBROS" : rubros.join(" y ").toUpperCase();
       return {
         obra: pdf.obra ? { id: pdf.obra_id, nombre: pdf.obra } : null,
-        archivos: [
-          { formato: "pdf", nombre, datos: pdf.contenido },
-          { formato: "xlsx", nombre, datos: xlsx.contenido },
-        ],
+        archivos: [{ formato: "pdf", nombre: `COMPARATIVA - ${rubro} - ${nombre.trim() || "Sin nombre"} - ${fecha}`, datos: pdf.contenido }],
       };
     },
+    nombreVigente: /^COMPARATIVA - .+ - \d{4}-\d\d-\d\d\.pdf$/,
   },
   // Un PDF por visita, con todas sus fotos. El id es el de la tanda, o el del informe si es suelto (los más viejos)
   informe: {

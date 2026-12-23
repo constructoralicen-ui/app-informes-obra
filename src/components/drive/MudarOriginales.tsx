@@ -6,11 +6,10 @@ import { mudarOriginales } from "@/app/configuracion/google-drive/acciones";
 const peso = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1).replace(".", ",")} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`);
 
 /** Muda a Google los originales que siguen en Supabase, después de confirmar cuántos son. */
-export function MudarOriginales({ fotos, audios, bytes }: { fotos: number; audios: number; bytes: number }) {
+export function MudarOriginales({ fotos, bytes }: { fotos: number; bytes: number }) {
   const [avance, setAvance] = useState<{ hechos: number; quedan: number; errores: string[]; fin: boolean } | null>(null);
-  const total = fotos + audios;
   const andando = !!avance && !avance.fin;
-  const detalle = [fotos && `${fotos} ${fotos === 1 ? "foto" : "fotos"}`, audios && `${audios} ${audios === 1 ? "audio" : "audios"}`].filter(Boolean).join(" y ");
+  const detalle = `${fotos} ${fotos === 1 ? "foto" : "fotos"}`;
 
   async function mudar() {
     if (
@@ -22,7 +21,7 @@ export function MudarOriginales({ fotos, audios, bytes }: { fotos: number; audio
     const desde = new Date().toISOString();
     let hechos = 0;
     let errores: string[] = [];
-    setAvance({ hechos, quedan: total, errores, fin: false });
+    setAvance({ hechos, quedan: fotos, errores, fin: false });
     try {
       for (;;) {
         const r = await mudarOriginales(desde);
@@ -40,12 +39,12 @@ export function MudarOriginales({ fotos, audios, bytes }: { fotos: number; audio
 
   return (
     <div className="space-y-2">
-      <button type="button" className="btn-primary" disabled={andando || !total} onClick={mudar}>
-        {andando ? "Mudando…" : total ? `Mudar a Google ${detalle} (${peso(bytes)})` : "No queda nada para mudar"}
+      <button type="button" className="btn-primary" disabled={andando || !fotos} onClick={mudar}>
+        {andando ? "Mudando…" : fotos ? `Mudar a Google ${detalle} (${peso(bytes)})` : "No queda nada para mudar"}
       </button>
       {avance && (
         <p className="text-sm text-slate-600" role="status">
-          {avance.hechos === 1 ? "1 mudado" : `${avance.hechos} mudados`}
+          {avance.hechos === 1 ? "1 mudada" : `${avance.hechos} mudadas`}
           {avance.quedan ? `, ${avance.quedan === 1 ? "falta 1" : `faltan ${avance.quedan}`}` : ""}
           {avance.errores.length ? `, ${avance.errores.length} con error (siguen en Supabase)` : ""}.
           {andando && " Podés cerrar esta página: después seguís con el mismo botón."}

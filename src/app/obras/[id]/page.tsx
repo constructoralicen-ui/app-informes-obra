@@ -8,6 +8,7 @@ import { CompartirPdf } from "@/components/CompartirPdf";
 import { PresupuestosObra, type PresupuestoDeObra } from "@/components/presupuestos/PresupuestosObra";
 import { COLUMNAS_LISTA, ListaComparativas, type FilaComparativa } from "@/components/comparativas/ListaComparativas";
 import { NuevaComparativa } from "@/components/comparativas/NuevaComparativa";
+import { driveActivo } from "@/lib/drive/conexion";
 import { esCelular } from "@/lib/dispositivo";
 import { faltaMigracion } from "@/lib/comparativas/datos";
 import { puedeEditar, puedeVer, puedeVerObras, sectorDe } from "@/lib/permisos";
@@ -27,7 +28,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   const { supabase, user } = await requerirSesion();
   const presupuestosDeObra = supabase.from("pres_presupuestos");
   const comparativasDeObra = supabase.from("comp_comparativas");
-  const [{ perfil }, { data: obra }, { data: informes }, { data: presupuestos, count: nPresupuestos }, { data: permiso }, { data: comparativas, count: nComparativas, error: eComparativas }, celular] = await Promise.all([
+  const [{ perfil }, { data: obra }, { data: informes }, { data: presupuestos, count: nPresupuestos }, { data: permiso }, { data: comparativas, count: nComparativas, error: eComparativas }, celular, drive] = await Promise.all([
     requerirUsuario(),
     supabase.from("obras").select("*").eq("id", id).single(),
     supabase
@@ -54,6 +55,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           .returns<FilaComparativa[]>()
       : comparativasDeObra.select("id", { count: "exact", head: true }).eq("obra_id", id).returns<FilaComparativa[]>(),
     esCelular(),
+    enComparativas && driveActivo("comparativa"),
   ]);
   if (!obra) notFound();
   const vePresupuestos = puedeVer(perfil, "presupuestos");
@@ -187,7 +189,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           {armaComparativas && editaObra && !eComparativas && <NuevaComparativa obraId={id} />}
           {eComparativas && <p className="card text-sm text-amber-800">{faltaMigracion(eComparativas) ? "Falta ejecutar la migración 026 en Supabase." : eComparativas.message}</p>}
           {!eComparativas && !comparativas?.length && <div className="card text-slate-600">Todavía no hay comparativas en esta obra.</div>}
-          <ListaComparativas lista={comparativas ?? []} editable={(c) => armaComparativas && (editaObra || c.autor_id === user.id)} />
+          <ListaComparativas drive={drive} lista={comparativas ?? []} editable={(c) => armaComparativas && (editaObra || c.autor_id === user.id)} />
         </div>
       )}
 

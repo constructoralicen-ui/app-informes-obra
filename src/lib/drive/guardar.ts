@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { todasLasFilas } from "@/lib/presupuestos/datos";
 import { createAdminClient } from "@/lib/supabase/server";
 import { leerConexion, tokenDe, type Conexion } from "./conexion";
 import { FUENTES, MIME, TIPOS_ACTIVOS, type DocumentoDrive } from "./documentos";
@@ -32,6 +33,8 @@ interface FilaArchivo {
 
 const alDia = (f: Pick<FilaDocumento, "pedido_at" | "guardado_at"> | null | undefined) =>
   !!f?.guardado_at && (!f.pedido_at || Date.parse(f.pedido_at) <= Date.parse(f.guardado_at));
+
+const nombreViejo = (tipo: TipoDocumento, nombre: string) => !!FUENTES[tipo]?.nombreVigente && !FUENTES[tipo].nombreVigente.test(nombre);
 
 /**
  * Avisa que un documento cambió: se guarda en Drive unos segundos después de responder. Si mientras tanto
@@ -191,10 +194,11 @@ export async function enlacesDe(tipo: TipoDocumento, id: string): Promise<{ enla
   const leer = () =>
     Promise.all([
       db.from("drive_documentos").select("pedido_at, guardado_at").eq("tipo", tipo).eq("documento_id", id).maybeSingle<Pick<FilaDocumento, "pedido_at" | "guardado_at">>(),
-      db.from("drive_archivos").select("*").eq("tipo", tipo).eq("documento_id", id).order("formato").returns<FilaArchivo[]>(),
+      db.from("drive_archivos").select("*").eq("tipo", tipo).eq("documento_id", id).eq("formato", "pdf").returns<FilaArchivo[]>(),
     ]);
+  // Los Excel que se guardaban antes siguen en Drive, pero ya no se actualizan: no se ofrecen
   let [{ data: doc }, { data: archivos }] = await leer();
-  if (!alDia(doc) || !archivos?.length) {
+  if (!alDia(doc) || !archivos?.length || nombreViejo(tipo, archivos[0].nombre)) {
     const r = await guardarEnDrive(tipo, id);
     if (!r.ok) throw new Error(r.mensaje);
     [{ data: doc }, { data: archivos }] = await leer();
@@ -209,16 +213,20 @@ export async function enlacesDe(tipo: TipoDocumento, id: string): Promise<{ enla
 export async function pendientesDeDrive(c: Conexion) {
   const db = createAdminClient();
   const tipos = TIPOS_ACTIVOS.filter((t) => c.carpetas[t]);
-  const [{ data: filas, error }, listas] = await Promise.all([
+  const [{ data: filas, error }, archivos, listas] = await Promise.all([
     leerDocumentos(db),
+    todasLasFilas<{ tipo: TipoDocumento; documento_id: string; nombre: string }>((a, b) =>
+      db.from("drive_archivos").select("tipo, documento_id, nombre").eq("formato", "pdf").order("tipo").order("documento_id").range(a, b),
+    ),
     Promise.all(tipos.map(async (tipo) => ({ tipo, ids: await FUENTES[tipo]!.listar(db) }))),
   ]);
   if (error) throw new Error(error);
   const estado = new Map(filas.map((f) => [`${f.tipo}:${f.documento_id}`, f]));
+  const viejos = new Set(archivos.filter((a) => nombreViejo(a.tipo, a.nombre)).map((a) => `${a.tipo}:${a.documento_id}`));
   return listas.flatMap(({ tipo, ids }) =>
     ids.flatMap((id) => {
       const f = estado.get(`${tipo}:${id}`);
-      return alDia(f) ? [] : [{ tipo, id, intentado: f?.intentado_at ?? null, error: f?.error ?? null }];
+      return alDia(f) && !viejos.has(`${tipo}:${id}`) ? [] : [{ tipo, id, intentado: f?.intentado_at ?? null, error: f?.error ?? null }];
     }),
   );
 }

@@ -28,8 +28,8 @@ export default async function AdminDrivePage({ searchParams }: PageProps<"/confi
   const [{ aviso }, c, origen] = await Promise.all([searchParams, leerConexion(), origenApp()]);
   const intro = (
     <p className="text-sm text-slate-500">
-      La app guarda cada documento en la carpeta que elijas, dentro de una subcarpeta por obra, y lo actualiza cuando cambia. Las fotos y los audios de los
-      informes van con ellos; las fotos de los partes van a <Link href="/configuracion/google-fotos" className="font-semibold text-celeste hover:underline">Google Fotos</Link>.
+      La app guarda cada documento en la carpeta que elijas, dentro de una subcarpeta por obra, y lo actualiza cuando cambia. Las fotos de los informes
+      van con ellos; las fotos de los partes van a <Link href="/configuracion/google-fotos" className="font-semibold text-celeste hover:underline">Google Fotos</Link>.
     </p>
   );
   if (!c)
@@ -109,7 +109,7 @@ export default async function AdminDrivePage({ searchParams }: PageProps<"/confi
         </div>
       )}
 
-      {!c.medios_desde && <Aviso ok={false} mensaje="Para llevar fotos y audios a Google falta ejecutar la migración 031_google_fotos.sql en Supabase." />}
+      {!c.medios_desde && <Aviso ok={false} mensaje="Para llevar las fotos a Google falta ejecutar la migración 031_google_fotos.sql en Supabase." />}
       {conectado && c.medios_desde && !permiteFotos(c.permisos) && (
         <Aviso ok={false} mensaje="Falta el permiso de Google Fotos. Habilitá la API de Google Fotos (paso 3), tocá Volver a conectar y aceptá los permisos." />
       )}
@@ -118,7 +118,7 @@ export default async function AdminDrivePage({ searchParams }: PageProps<"/confi
         <div className="card space-y-3">
           <h3 className="font-semibold">Guardado</h3>
           <p className="text-sm text-slate-600">
-            Los cambios se guardan solos, unos segundos después de hacerlos. Con este botón se sube lo que ya estaba en la app o lo que haya quedado sin subir.
+            Se guarda el PDF de cada documento; el Excel se descarga desde la app. Los cambios se guardan solos, unos segundos después de hacerlos. Con este botón se sube lo que ya estaba en la app o lo que haya quedado sin subir.
           </p>
           {fallas.length > 0 && <Aviso ok={false} mensaje={`Lo último que falló: ${fallas.slice(0, 3).join(" · ")}`} />}
           <GuardarPendientes pendientes={pendientes.length} />
@@ -128,20 +128,19 @@ export default async function AdminDrivePage({ searchParams }: PageProps<"/confi
 
       {medios && (
         <div className="card space-y-3">
-          <h3 className="font-semibold">Fotos y audios</h3>
+          <h3 className="font-semibold">Fotos</h3>
           <p className="text-sm text-slate-600">
-            Los de cada informe o parte nuevo se mudan solos después de procesarlo. El original sale de Supabase recién cuando se comprobó que llegó bien a
-            Google, y de cada foto queda una copia chica en la app. Este botón muda lo que ya estaba cargado. Ocupan el espacio de tu cuenta de Google.
+            Las de cada informe o parte nuevo se mudan solas después de procesarlo. El original sale de Supabase recién cuando se comprobó que llegó bien a
+            Google, y de cada foto queda una copia chica en la app. Los audios quedan en la app. Este botón muda lo que ya estaba cargado. Las fotos ocupan el espacio de tu cuenta de Google.
           </p>
           {fallasMedios.length > 0 && <Aviso ok={false} mensaje={`Lo último que falló: ${fallasMedios.slice(0, 3).join(" · ")}`} />}
           <MudarOriginales
-            fotos={medios.listos.filter((p) => p.tipo === "foto").length}
-            audios={medios.listos.filter((p) => p.tipo === "audio").length}
+            fotos={medios.listos.length}
             bytes={medios.listos.reduce((n, p) => n + p.bytes, 0)}
           />
           {sinCarpeta > 0 && (
             <p className="text-sm text-amber-600">
-              {sinCarpeta === 1 ? "1 archivo espera" : `${sinCarpeta} archivos esperan`} que elijas arriba la carpeta de Informes de visita o de Partes semanales.
+              {sinCarpeta === 1 ? "1 foto de un informe espera" : `${sinCarpeta} fotos de informes esperan`} que elijas arriba la carpeta de Informes de visita.
             </p>
           )}
           {sinAlbum > 0 && (
