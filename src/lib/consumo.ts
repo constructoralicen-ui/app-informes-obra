@@ -2,9 +2,11 @@ import { createAdminClient } from "@/lib/supabase/server";
 
 /** Precios en dólares por millón de tokens (precios públicos, dic. 2026). */
 const PRECIOS_CLAUDE: Record<string, { entrada: number; salida: number }> = {
+  "claude-opus-5-6": { entrada: 4, salida: 20 },
   "claude-opus-5-5": { entrada: 4, salida: 20 },
   "claude-opus-5": { entrada: 5, salida: 25 },
   "claude-opus-4-8": { entrada: 5, salida: 25 },
+  "claude-sonnet-5-6": { entrada: 2, salida: 10 },
   "claude-sonnet-5-5": { entrada: 2, salida: 10 },
   "claude-sonnet-5": { entrada: 2, salida: 10 },
 };
