@@ -9,7 +9,8 @@ function token() {
   return t;
 }
 
-async function llamar<T>(ruta: string, init: RequestInit = {}): Promise<T> {
+/** Llamada a la API de ClickUp. Tira error si no responde bien. */
+export async function llamar<T>(ruta: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API}${ruta}`, {
     ...init,
     headers: { Authorization: token(), ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...init.headers },
@@ -30,12 +31,12 @@ export function normalizar(s: string) {
 
 // ---------------- Campos personalizados ----------------
 
-type Opcion = { id: string; name?: string; label?: string; orderindex?: number | string };
+export type OpcionClickUp = { id: string; name?: string; label?: string; orderindex?: number | string };
 export type CampoClickUp = {
   id: string;
   name: string;
   type: string;
-  type_config?: { options?: Opcion[] };
+  type_config?: { options?: OpcionClickUp[] };
 };
 export type Miembro = { id: number; username: string | null; email: string | null };
 
@@ -68,7 +69,7 @@ export function buscarCampo(campos: CampoClickUp[], clave: Clave) {
   );
 }
 
-const nombreOpcion = (o: Opcion) => o.name ?? o.label ?? "";
+export const nombreOpcion = (o: OpcionClickUp) => o.name ?? o.label ?? "";
 
 export function opcionesDe(campo: CampoClickUp | undefined) {
   return (campo?.type_config?.options ?? []).map(nombreOpcion).filter(Boolean);
@@ -118,7 +119,7 @@ function buscarMiembro(miembros: Miembro[], texto: string) {
 }
 
 /** Convierte un valor de la app al formato que espera ClickUp según el tipo del campo. */
-function valorPara(
+export function valorPara(
   campo: CampoClickUp,
   texto: string,
   miembros: Miembro[],
@@ -352,7 +353,7 @@ function fechaDesdeMs(ms: string | number | null | undefined) {
 }
 
 /** Valor legible de un campo personalizado tal como viene de ClickUp. */
-function textoCampo(c: CampoClickUp & { value?: unknown }): string | null {
+export function textoCampo(c: CampoClickUp & { value?: unknown }): string | null {
   const v = c.value;
   if (v == null || v === "") return null;
   const ops = c.type_config?.options ?? [];
@@ -538,34 +539,17 @@ export function opcionExacta(campo: CampoClickUp, nombre: string): { id: string;
   return o ? { id: campo.id, value: campo.type === "labels" ? [o.id] : o.id } : null;
 }
 
-/** Nombres de todas las tareas de una lista (también las cerradas). */
-export async function nombresDeTareas(listId: string): Promise<string[]> {
-  const nombres: string[] = [];
+/** Todas las tareas de una lista (también las cerradas), tal como las devuelve ClickUp. */
+export async function tareasDeLista<T extends { name: string }>(listId: string): Promise<T[]> {
+  const tareas: T[] = [];
   for (let pagina = 0; pagina < 50; pagina++) {
-    const r = await llamar<{ tasks: { name: string }[]; last_page?: boolean }>(
+    const r = await llamar<{ tasks: T[]; last_page?: boolean }>(
       `/list/${listId}/task?page=${pagina}&include_closed=true&subtasks=true`,
     );
-    nombres.push(...r.tasks.map((t) => t.name));
+    tareas.push(...r.tasks);
     if (r.last_page || r.tasks.length < 100) break;
   }
-  return nombres;
+  return tareas;
 }
 
-/** Campos de una lista que se pueden completar desde un formulario de la app. */
-export const camposEditables = (campos: CampoClickUp[]) =>
-  campos.filter((c) => TIPOS_SOPORTADOS.includes(c.type) && c.type !== "users");
-
-/** Crea una tarea en una lista con los valores escritos para cada campo (por id). Devuelve los que no se pudieron cargar. */
-export async function crearFicha(listId: string, nombre: string, valores: Record<string, string>) {
-  const campos = camposEditables(await obtenerCampos(listId));
-  const sinCargar: string[] = [];
-  const custom_fields = campos.flatMap((c) => {
-    const texto = valores[c.id]?.trim();
-    if (!texto) return [];
-    const v = valorPara(c, texto, [], null);
-    if (!v) sinCargar.push(c.name);
-    return v ? [{ id: c.id, ...v }] : [];
-  });
-  const t = await llamar<{ id: string; url: string }>(`/list/${listId}/task`, { method: "POST", body: JSON.stringify({ name: nombre, custom_fields }) });
-  return { ...t, sinCargar };
-}
+export const nombresDeTareas = async (listId: string) => (await tareasDeLista(listId)).map((t) => t.name);
