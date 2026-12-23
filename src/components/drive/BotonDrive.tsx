@@ -27,7 +27,7 @@ export function BotonDrive({ tipo, id, className = "btn-secondary" }: { tipo: Ti
 
   return (
     <>
-      <button type="button" className={className} onClick={abrir}>📁 Google Drive</button>
+      <button type="button" className={className} onClick={abrir}>🔗 Enlace de Drive</button>
       {abierto && (
         <Ventana titulo="Google Drive" onCerrar={() => setAbierto(false)}>
           {cargando && <p className="text-sm text-slate-600">Buscando el archivo. Si tiene cambios, primero se actualiza en Drive…</p>}
@@ -37,7 +37,7 @@ export function BotonDrive({ tipo, id, className = "btn-secondary" }: { tipo: Ti
               {r.enlaces.map((e) => (
                 <div key={e.formato} className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-3">
                   <span className="min-w-40 flex-1">
-                    <span className="block text-xs font-semibold text-slate-500">{e.formato === "pdf" ? "PDF" : "Excel"}</span>
+                    <span className="block text-xs font-semibold text-slate-500">PDF</span>
                     <span className="break-words">{e.nombre}</span>
                   </span>
                   <Copiar texto={e.enlace} />

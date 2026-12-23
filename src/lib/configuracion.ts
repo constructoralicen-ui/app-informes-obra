@@ -63,7 +63,7 @@ const GRUPOS: { nombre: string; icono: string; secciones: Seccion[] }[] = [
     secciones: [
       { href: "/configuracion/obras-clickup", texto: "Obras con ClickUp", detalle: "Qué lista de ClickUp usa cada obra", admin: true },
       { href: "/configuracion/clickup", texto: "ClickUp", detalle: "Sincronización y directorio de proveedores", admin: true },
-      { href: "/configuracion/google-drive", texto: "Google Drive", detalle: "Cuenta y carpetas para documentos, fotos y audios", admin: true },
+      { href: "/configuracion/google-drive", texto: "Google Drive", detalle: "Cuenta y carpetas para documentos y fotos", admin: true },
       { href: "/configuracion/google-fotos", texto: "Google Fotos", detalle: "Álbum de cada obra para las fotos de los partes", admin: true },
     ],
   },

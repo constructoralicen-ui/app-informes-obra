@@ -10,7 +10,8 @@ import { carpetaDeObra, tomarTurno, TURNO } from "./guardar";
 import { errorDe } from "./tipos";
 
 /*
- * Los originales de fotos y audios van a Google: los de los informes a Drive y las fotos de los partes a Google Fotos.
+ * Los originales de las fotos van a Google: las de los informes a Drive y las de los partes a Google Fotos. Los audios
+ * quedan en Supabase (los que se mudaron antes de ese cambio siguen en Drive, con su enlace en el informe).
  * El original se saca de Supabase solo después de comprobar que llegó bien. En el mismo lugar queda una copia chica
  * de cada foto, así que las pantallas, el PDF, la IA y ClickUp la siguen leyendo igual.
  */
@@ -27,7 +28,7 @@ type Destino = "drive" | "fotos";
 interface Pendiente {
   archivo_id: string;
   informe_id: string;
-  tipo: "foto" | "audio";
+  tipo: "foto";
   created_at: string;
   obra_id: string;
   informe_tipo: "visita" | "semanal";
@@ -51,12 +52,11 @@ interface Album {
   creado_at: string;
 }
 
-const destinoDe = (p: Pick<Pendiente, "tipo" | "informe_tipo">): Destino => (p.informe_tipo === "semanal" && p.tipo === "foto" ? "fotos" : "drive");
-const carpetaPara = (c: Conexion, p: Pick<Pendiente, "informe_tipo">) => c.carpetas[p.informe_tipo === "semanal" ? "parte" : "informe"];
+const destinoDe = (p: Pick<Pendiente, "informe_tipo">): Destino => (p.informe_tipo === "semanal" ? "fotos" : "drive");
 
 /** Tiene dónde ir: una carpeta elegida, o el permiso de Google Fotos y el álbum de la obra. */
 const tieneLugar = (c: Conexion, albumes: Map<string, Album>, p: Pendiente) =>
-  destinoDe(p) === "fotos" ? permiteFotos(c.permisos) && albumes.has(p.obra_id) : !!carpetaPara(c, p);
+  destinoDe(p) === "fotos" ? permiteFotos(c.permisos) && albumes.has(p.obra_id) : !!c.carpetas.informe;
 
 const leerAlbumes = async (db: SupabaseClient) => {
   const { data, error } = await db.from("fotos_albumes").select("obra_id, album_id, creado_at").returns<Album[]>();
@@ -67,7 +67,7 @@ const leerAlbumes = async (db: SupabaseClient) => {
 const leerPendientes = (db: SupabaseClient, informe?: string) =>
   todasLasFilas<Pendiente>((a, b) => {
     // Lo que todavía no tiene obra espera: su carpeta y su álbum dependen de ella
-    const q = db.from("google_medios_pendientes").select("*").not("obra_id", "is", null);
+    const q = db.from("google_medios_pendientes").select("*").eq("tipo", "foto").not("obra_id", "is", null);
     return (informe ? q.eq("informe_id", informe) : q).order("created_at").order("archivo_id").range(a, b);
   });
 
@@ -86,7 +86,7 @@ const esNuevo = (c: Conexion, albumes: Map<string, Album>, p: Pendiente) => {
 };
 
 /**
- * Muda los originales de un informe o parte recién procesado, después de responder. Con el tiempo que sobra
+ * Muda los originales de las fotos de un informe o parte recién procesado, después de responder. Con el tiempo que sobra
  * reintenta los nuevos que fallaron antes. No verifica permisos: hacerlo antes.
  */
 export function programarMudanza(informeId: string) {
@@ -106,7 +106,7 @@ export function programarMudanza(informeId: string) {
         await mudarInforme(id, { cuales: nuevo, hasta });
       }
     } catch (e) {
-      console.error("Google, fotos y audios", informeId, errorDe(e));
+      console.error("Google, fotos", informeId, errorDe(e));
     }
   });
 }
@@ -148,8 +148,8 @@ export async function mudarInforme(id: string, o: { cuales?: (p: Pendiente) => b
         const a = archivos?.find((x) => x.id === p.archivo_id);
         if (!a) return [];
         const numero = archivos!.filter((x) => x.tipo === a.tipo).indexOf(a) + 1; // el mismo número que muestra la app
-        const ext = a.storage_path.match(/\.(\w+)$/)?.[1] ?? (a.tipo === "foto" ? "jpg" : "webm");
-        return [{ p, ruta: a.storage_path as string, mime: (a.mime as string | null)?.split(";")[0] || (a.tipo === "foto" ? "image/jpeg" : "audio/webm"), nombre: `${fecha} ${titulo} - ${a.tipo} ${numero}.${ext}` }];
+        const ext = a.storage_path.match(/\.(\w+)$/)?.[1] ?? "jpg";
+        return [{ p, ruta: a.storage_path as string, mime: (a.mime as string | null)?.split(";")[0] || "image/jpeg", nombre: `${fecha} ${titulo} - foto ${numero}.${ext}` }];
       });
       const t = await mudarTanda(lugar, tanda);
       r.hechos += t.hechos;
@@ -222,16 +222,11 @@ async function mudarTanda(l: Lugar, tanda: EnTanda[]): Promise<Mudados> {
 
   // 3. Recién ahora se libera el lugar en Supabase
   await paso([...enDrive, ...enFotos], async (x) => {
-    if (x.p.tipo === "audio") {
-      const { error: e } = await db.storage.from(BUCKET).remove([x.ruta]);
-      if (e) throw new Error(`No se pudo borrar de Supabase ${x.nombre}: ${e.message}`);
-    } else {
-      const chica = await copiaChica(x.datos);
-      if (chica.length < x.datos.length) {
-        const { error: e } = await db.storage.from(BUCKET).upload(x.ruta, new Uint8Array(chica), { contentType: "image/jpeg", upsert: true });
-        if (e) throw new Error(`No se pudo guardar la copia chica de ${x.nombre}: ${e.message}`);
-        if (x.mime !== "image/jpeg") await db.from("archivos").update({ mime: "image/jpeg" }).eq("id", x.p.archivo_id);
-      }
+    const chica = await copiaChica(x.datos);
+    if (chica.length < x.datos.length) {
+      const { error: e } = await db.storage.from(BUCKET).upload(x.ruta, new Uint8Array(chica), { contentType: "image/jpeg", upsert: true });
+      if (e) throw new Error(`No se pudo guardar la copia chica de ${x.nombre}: ${e.message}`);
+      if (x.mime !== "image/jpeg") await db.from("archivos").update({ mime: "image/jpeg" }).eq("id", x.p.archivo_id);
     }
     await anotar(x.p.archivo_id, { liberado_at: ahora(), error: null });
     r.hechos++;
@@ -243,15 +238,21 @@ async function mudarTanda(l: Lugar, tanda: EnTanda[]): Promise<Mudados> {
 type Anotar = (archivo_id: string, cambios: Partial<Fila>) => Promise<void>;
 type Paso = <T extends { p: Pendiente }, S>(lista: T[], hacer: (x: T) => Promise<S | null>) => Promise<S[]>;
 
+/** "Fotos", salvo en las obras que ya tienen la carpeta con el nombre de cuando también iban los audios. */
+async function nombreCarpeta(db: SupabaseClient, deLaObra: string) {
+  const anterior = "Fotos y audios";
+  const { data } = await db.from("drive_carpetas").select("obra").match({ tipo: "medios", raiz_id: deLaObra, obra: `nombre:${anterior}` }).maybeSingle();
+  return data ? anterior : "Fotos";
+}
+
 async function subirADrive({ c, db, obra }: Lugar, token: string, x: Listo, anotar: Anotar) {
   const enDrive = x.fila.google_id ? await leerArchivo(token, x.fila.google_id) : null;
   let comprobado = !!enDrive && !enDrive.trashed && enDrive.md5Checksum === x.fila.md5;
   if (!comprobado) {
-    const tipo = x.p.informe_tipo === "semanal" ? "parte" : "informe";
-    const raiz = carpetaPara(c, x.p);
+    const raiz = c.carpetas.informe;
     if (!raiz) throw new Error("Falta elegir la carpeta de Google Drive.");
-    const deLaObra = await carpetaDeObra(db, token, raiz.id, tipo, obra);
-    const carpeta = await carpetaDeObra(db, token, deLaObra, "medios", { id: null, nombre: tipo === "parte" ? "Audios" : "Fotos y audios" });
+    const deLaObra = await carpetaDeObra(db, token, raiz.id, "informe", obra);
+    const carpeta = await carpetaDeObra(db, token, deLaObra, "medios", { id: null, nombre: await nombreCarpeta(db, deLaObra) });
     // El id queda anotado antes de subir, para no duplicar el archivo si algo se corta
     const id = x.fila.google_id && !enDrive && !x.fila.subido_at ? x.fila.google_id : await reservarId(token);
     await anotar(x.p.archivo_id, { google_id: id, subido_at: null });
