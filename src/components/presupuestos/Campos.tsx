@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { flushSync } from "react-dom";
 
 const leerNumero = (s: string) => {
   let t = s.replace(/\s/g, "");
@@ -18,15 +19,20 @@ const salirConEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
   e.currentTarget.blur();
 };
 
-/** Campo numérico que acepta coma decimal, avisa el valor al escribir y lo deja fijo al salir o con Enter. */
+/**
+ * Campo numérico que acepta coma decimal, avisa el valor al escribir y lo deja fijo al salir o con Enter.
+ * Con `formato` ($, %) lo muestra así mientras no se está editando.
+ */
 export function CampoNumero({
   valor,
   onCambio,
+  formato,
   className = "input px-2 py-1.5 text-right",
   ...resto
-}: { valor: number | null; onCambio: (n: number | null) => void } & Omit<React.ComponentProps<"input">, "value" | "onChange">) {
+}: { valor: number | null; onCambio: (n: number | null) => void; formato?: (n: number) => string } & Omit<React.ComponentProps<"input">, "value" | "onChange">) {
   const [texto, setTexto] = useState(mostrarNumero(valor));
   const [anterior, setAnterior] = useState(valor);
+  const [editando, setEditando] = useState(false);
   if (valor !== anterior) {
     setAnterior(valor);
     if (leerNumero(texto) !== valor) setTexto(mostrarNumero(valor));
@@ -35,14 +41,24 @@ export function CampoNumero({
     <input
       placeholder="0"
       {...resto}
-      value={texto}
+      value={formato && !editando && valor != null ? formato(valor) : texto}
       inputMode="decimal"
       onChange={(e) => {
         setTexto(e.target.value);
         onCambio(leerNumero(e.target.value));
       }}
       onKeyDown={salirConEnter}
-      onBlur={() => setTexto(mostrarNumero(leerNumero(texto)))}
+      onFocus={(e) => {
+        if (!formato) return;
+        // Al pasar de "21 %" a "21" se pierde la selección: se rehace, para que lo que se escriba reemplace al valor
+        const campo = e.currentTarget;
+        flushSync(() => setEditando(true));
+        campo.select();
+      }}
+      onBlur={() => {
+        setEditando(false);
+        setTexto(mostrarNumero(leerNumero(texto)));
+      }}
       className={className}
     />
   );

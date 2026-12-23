@@ -6,6 +6,7 @@ import { guardarCambios } from "@/app/acciones";
 import { puedeEditarInforme, requerirUsuario } from "@/lib/auth";
 import { puedeEditar } from "@/lib/permisos";
 import { programarEnDrive } from "@/lib/drive/guardar";
+import { opcionesVigentes } from "@/lib/desplegables";
 import { parsearOpciones } from "@/lib/guia";
 import { enviarAClickUp } from "@/lib/procesar";
 import { claveUnidad, opcionParecida } from "@/lib/presupuestos/parecidas";
@@ -54,7 +55,7 @@ export async function confirmarPresupuesto(
   const { supabase, user, perfil } = await requerirUsuario();
   const { data: informe } = await supabase
     .from("informes")
-    .select("id, titulo, tipo, obra_id, clickup_task_id, obras(nombre), profiles(nombre, email)")
+    .select("id, titulo, tipo, obra_id, clickup_task_id, obras(nombre, clickup_list_id), profiles(nombre, email)")
     .eq("id", informeId)
     .maybeSingle();
   if (!informe) return { ok: false, mensaje: "No encontré el informe." };
@@ -158,7 +159,7 @@ export async function confirmarPresupuesto(
   // Desde acá el presupuesto ya está guardado: lo que falle se avisa, no lo deshace
   const avisos: string[] = [];
   const { data: ajuste } = await supabase.from("ajustes").select("valor").eq("clave", "opciones_guia").maybeSingle();
-  const guia = parsearOpciones(ajuste?.valor);
+  const guia = await opcionesVigentes(parsearOpciones(ajuste?.valor), (informe.obras as unknown as { clickup_list_id: string | null } | null)?.clickup_list_id);
   const unidadInforme = (u: string) => guia.unidades.find((x) => claveUnidad(x) === claveUnidad(u)) ?? u;
 
   const cambiadas: Parameters<typeof guardarCambios>[1]["tareas"] = [];

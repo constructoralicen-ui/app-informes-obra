@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { generarInforme, transcribirAudio } from "@/lib/ia";
 import { adjuntarArchivo, contextoLista, marcarNotaDeReunion, crearTareaClickUp, crearTareaInforme, opcionesParaIA } from "@/lib/clickup";
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
+import { opcionesVigentes } from "@/lib/desplegables";
 import { parsearOpciones } from "@/lib/guia";
 import type { OpcionesIA } from "@/lib/ia";
 import { nombreFotos } from "@/lib/fotos";
@@ -119,17 +120,18 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
       obraInfo?.clickup_list_id && process.env.CLICKUP_API_TOKEN
         ? await opcionesParaIA(obraInfo.clickup_list_id).catch(() => null)
         : null;
-    // Si no hay lista de ClickUp, se usan las opciones de la guía Excel
+    // Sin lista propia se usan los desplegables de otra obra; si ClickUp no responde, los de la guía Excel
     const guia = parsearOpciones(ajuste("opciones_guia"));
     let obraClickUp = obraNombre;
     try {
       obraClickUp = (JSON.parse(ajuste("mapa_obras") ?? "{}") as Record<string, string>)[obraNombre] ?? obraNombre;
     } catch {}
+    const vigentes = deClickUp ? guia : await opcionesVigentes(guia, obraInfo?.clickup_list_id);
     const deGuia: OpcionesIA = {
-      subobras: guia.subobras.filter((s) => !s.obra || s.obra === obraClickUp || s.obra === obraNombre).map((s) => s.nombre),
-      rubros: guia.rubros,
-      unidades: guia.unidades,
-      encargados: guia.encargados.map((e) => e.nombre),
+      subobras: vigentes.subobras.filter((s) => !s.obra || s.obra === obraClickUp || s.obra === obraNombre).map((s) => s.nombre),
+      rubros: vigentes.rubros,
+      unidades: vigentes.unidades,
+      encargados: vigentes.encargados.map((e) => e.nombre),
       proveedores: [],
     };
     const opciones: OpcionesIA = deClickUp

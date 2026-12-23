@@ -38,41 +38,27 @@ export async function guardarDirectorio(_prev: Resultado | null, formData: FormD
 /** Vuelve a comparar los pendientes con ClickUp: los que ya están allá se dan por agregados. */
 export async function compararPendientes(tipo: TipoAlta): Promise<Resultado> {
   const { supabase } = await requerirBackPresupuestos();
-  const { data, error } = await supabase
-    .from("comp_altas_clickup")
-    .select("id, nombre, obras(clickup_list_id)")
-    .eq("tipo", tipo)
-    .eq("estado", "pendiente")
-    .returns<{ id: string; nombre: string; obras: { clickup_list_id: string | null } | null }[]>();
+  const { data, error } = await supabase.from("comp_altas_clickup").select("id, nombre").eq("tipo", tipo).eq("estado", "pendiente").returns<{ id: string; nombre: string }[]>();
   if (error) return { ok: false, mensaje: error.message };
 
-  // Los proveedores se comparan todos con el directorio; los contratistas, con el desplegable de su obra
-  const porLista = new Map<string | null, typeof data>();
-  for (const a of data) {
-    const lista = tipo === "contratista" ? (a.obras?.clickup_list_id ?? null) : null;
-    porLista.set(lista, [...(porLista.get(lista) ?? []), a]);
-  }
-  const admin = createAdminClient();
   const agregados: string[] = [];
-  const problemas = new Set<string>();
-  for (const [lista, altas] of porLista) {
-    try {
-      const nombres = await nombresEnClickUp(admin, tipo, lista);
-      for (const a of altas) {
-        const esta = estaEn(a.nombre, nombres);
-        const { error: e } = await supabase
-          .from("comp_altas_clickup")
-          .update(esta ? { estado: "agregado", comparado: true, resuelta_at: new Date().toISOString() } : { comparado: true, parecido: opcionUnica(a.nombre, nombres) })
-          .eq("id", a.id);
-        if (e) throw new Error(e.message);
-        if (esta) agregados.push(a.nombre);
-      }
-    } catch (e) {
-      problemas.add(errorDe(e));
+  let problema: string | null = null;
+  try {
+    const nombres = await nombresEnClickUp(createAdminClient(), tipo);
+    for (const a of data) {
+      const esta = estaEn(a.nombre, nombres);
+      const { error: e } = await supabase
+        .from("comp_altas_clickup")
+        .update(esta ? { estado: "agregado", comparado: true, resuelta_at: new Date().toISOString() } : { comparado: true, parecido: opcionUnica(a.nombre, nombres) })
+        .eq("id", a.id);
+      if (e) throw new Error(e.message);
+      if (esta) agregados.push(a.nombre);
     }
+  } catch (e) {
+    problema = errorDe(e);
   }
   refrescar();
-  if (problemas.size) return { ok: false, mensaje: `No se pudo comparar: ${[...problemas].join("; ")}.` };
+  if (problema) return { ok: false, mensaje: `No se pudo comparar: ${problema}.` };
   const quedan = data.length - agregados.length;
   return {
     ok: true,
