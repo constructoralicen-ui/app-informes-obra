@@ -172,6 +172,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
         informe_id: id,
         obra_id: informe.obra_id,
         titulo: t.titulo,
+        texto_original: t.texto_original.trim() || null,
         descripcion: null,
         rubro: t.rubro || null,
         proveedor: t.proveedor || null,
@@ -187,7 +188,13 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
         fotos: t.fotos.filter((n) => Number.isInteger(n) && n >= 1 && n <= fotos.length),
       };
     });
-    if (filas.length) await admin.from("tareas").insert(filas);
+    if (filas.length) {
+      const { error } = await admin.from("tareas").insert(filas);
+      // Sin la migración 024 falta esa columna: las tareas se guardan igual
+      if (error?.code === "PGRST204") {
+        await admin.from("tareas").insert(filas.map((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== "texto_original"))));
+      }
+    }
 
     // Títulos simples: "Parte semanal - Obra - fecha", "Informe de visita (Encargado) - fecha" o, en una tanda, "Foto N (Encargado) - Prioridad"
     let titulo: string;

@@ -8,6 +8,7 @@ import { puedeEditar } from "@/lib/permisos";
 import { parsearOpciones } from "@/lib/guia";
 import { enviarAClickUp } from "@/lib/procesar";
 import { claveUnidad, opcionParecida } from "@/lib/presupuestos/parecidas";
+import { insertarTareasNuevas } from "@/lib/presupuestos/tareasNuevas";
 import { claveTexto } from "@/lib/presupuestos/texto";
 import type { Tarea } from "@/lib/tipos";
 
@@ -52,7 +53,7 @@ export async function confirmarPresupuesto(
   const { supabase, user, perfil } = await requerirUsuario();
   const { data: informe } = await supabase
     .from("informes")
-    .select("id, titulo, tipo, obra_id, clickup_task_id, obras(nombre)")
+    .select("id, titulo, tipo, obra_id, clickup_task_id, obras(nombre), profiles(nombre, email)")
     .eq("id", informeId)
     .maybeSingle();
   if (!informe) return { ok: false, mensaje: "No encontré el informe." };
@@ -108,9 +109,15 @@ export async function confirmarPresupuesto(
   // El id se genera acá para poder vincular cada ítem con su propuesta
   const idPropuesta = new Map(propuestas.map((a) => [a, crypto.randomUUID()]));
   if (propuestas.length) {
-    const { error: e } = await supabase.from("pres_tareas_nuevas").insert(
+    const cargo = informe.profiles as unknown as { nombre: string | null; email: string } | null;
+    const { error: e } = await insertarTareasNuevas(
+      supabase,
       propuestas.map((a) => ({
         id: idPropuesta.get(a),
+        informe_id: informeId,
+        // Las del informe las cargó quien lo hizo en obra; las agregadas acá, quien confirma (lo completa la base)
+        cargada_por: a.f.tarea_informe_id ? (cargo?.nombre ?? cargo?.email ?? null) : null,
+        texto_original: tareas?.find((t) => t.id === a.f.tarea_informe_id)?.texto_original ?? null,
         autor_id: user.id,
         origen: `Informe: ${informe.titulo ?? "sin título"}${obra ? ` (${obra})` : ""}${a.m ? ` · modifica "${a.m.nombre}"` : ""}`,
         rubro_id: a.rubro?.id ?? null,

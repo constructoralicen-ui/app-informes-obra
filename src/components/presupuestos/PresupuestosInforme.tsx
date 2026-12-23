@@ -10,6 +10,7 @@ import { enlacePedido, textoMateriales } from "@/lib/presupuestos/pedidoMaterial
 import { EdicionBase } from "./EditarBase";
 import { ListaMateriales } from "./ListaMateriales";
 import { PedirMateriales } from "./PedirMateriales";
+import { SugerirPrecios } from "./SugerirPrecio";
 import { VistaPresupuesto } from "./VistaPresupuesto";
 
 interface Fila {
@@ -77,6 +78,7 @@ export async function PresupuestosInforme({ supabase, informeId, obra, puedeEdit
               </span>
               {!soloMateriales && <span className="font-semibold">{pesos(totales(p.items, "ambos", Number(p.iva)).total)} <span className="text-xs font-normal text-slate-500">con IVA</span></span>}
             </summary>
+            <SugerirPrecios sector="presupuesto" origen={`${nombrePresupuesto(p)} (${obra})`}>
             <div className="space-y-4 border-t border-slate-200 p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Link href={`/presupuestos/${p.id}`} className="btn-secondary">{puedeEditar && !celular ? "✏️ Abrir y editar" : "Abrir"}</Link>
@@ -90,6 +92,7 @@ export async function PresupuestosInforme({ supabase, informeId, obra, puedeEdit
                 <EdicionBase permitida={puedeBackPresupuestos(perfil)}><ListaMateriales lineas={materiales} /></EdicionBase>
               </div>
             </div>
+            </SugerirPrecios>
           </details>
         );
       })}
