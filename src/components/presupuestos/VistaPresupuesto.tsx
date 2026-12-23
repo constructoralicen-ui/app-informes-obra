@@ -1,4 +1,5 @@
 import { agrupar, totales, totalItem, type Item } from "@/lib/presupuestos/calculo";
+import { BotonSugerir } from "./SugerirPrecio";
 import { pesos } from "@/lib/presupuestos/formato";
 
 /** Presupuesto para leer: rubros plegables, tareas y costos, sin nada para editar. Cómodo en el celular. */
@@ -28,6 +29,7 @@ export function VistaPresupuesto({ items, iva }: { items: Item[]; iva: number })
                     {it.cantidad == null ? "Sin cantidad" : `${it.cantidad.toLocaleString("es-AR", { maximumFractionDigits: 3 })} ${it.unidad}`}
                     {it.ubicacion && ` · ${it.ubicacion}`}
                   </p>
+                  {it.tarea_id && !it.tarea_nueva_id && <BotonSugerir tipo="tarea" id={it.tarea_id} className="text-xs text-celeste hover:underline">Sugerir precio</BotonSugerir>}
                 </div>
                 <span className="shrink-0 font-medium">{it.cantidad == null ? "—" : pesos(totalItem(it, "ambos"))}</span>
               </li>

@@ -1,5 +1,6 @@
 "use client";
 
+import { BotonSugerir } from "./SugerirPrecio";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -378,6 +379,7 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
                   {otraUnidad && <span className="text-amber-700">El informe dice {numeroCampo(f.original!.cantidad, 3)} {f.original!.unidad}: cargá la cantidad en {unidad}.</span>}
                   {sinMateriales(f) && <span>Sin materiales cargados para esta tarea: no suma al listado.</span>}
                   {puedeBase && m && !nueva && <EditarBase tipo="tarea" id={m.id} onCambio={(c) => cambioEnMadre(m.id, c)}>Cambiar rubro o unidad en la lista madre</EditarBase>}
+                  {m && !nueva && <BotonSugerir tipo="tarea" id={m.id} className="text-celeste hover:underline">Sugerir otro precio</BotonSugerir>}
                   {conPrecios && (
                     <span className="ml-auto text-sm">
                       {pesos(p.material + p.manoObra)} × {f.cantidad || "0"} = <b className="text-slate-800">{pesos((leer(f.cantidad) ?? 0) * (p.material + p.manoObra))}</b>

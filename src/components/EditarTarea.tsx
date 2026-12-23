@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PRIORIDADES, type Prioridad, type Tarea } from "@/lib/tipos";
+import { BotonSugerir } from "@/components/presupuestos/SugerirPrecio";
 import { miniatura } from "@/lib/fotos";
 import type { OpcionesGuia } from "@/lib/guia";
 
@@ -211,6 +212,10 @@ export function EditarTarea(props: {
         </fieldset>
 
         <div className="space-y-2 border-t border-slate-200 px-5 py-3">
+          {/* Queda fuera del fieldset: también sugieren precios los que solo pueden ver */}
+          {datos.titulo.trim() && (
+            <BotonSugerir texto={datos.titulo.trim()} className="text-sm text-celeste hover:underline">$ Sugerir un precio para {semanal ? "este trabajo" : "esta tarea"}</BotonSugerir>
+          )}
           {error && <p role="alert" className="rounded-xl bg-red-50 p-2 text-sm text-red-700">{error}</p>}
           {preguntar ? (
             <div className="flex flex-wrap items-center justify-end gap-2">
