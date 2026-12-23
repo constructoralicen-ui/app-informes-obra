@@ -16,37 +16,15 @@ import { sincronizarHaciaClickUp } from "@/lib/sincronizar";
 // ---------- Obras (admin) ----------
 export type Resultado = { ok: boolean; mensaje: string };
 
-/** Crea o modifica una obra. Si se carga una lista de ClickUp nueva, comprueba que exista antes de vincularla. */
+/** Crea o modifica una obra. Su lista de ClickUp se maneja aparte, con vincularObra. */
 export async function guardarObra(formData: FormData): Promise<Resultado> {
   const { supabase } = await requerirAdmin();
   const id = formData.get("id") as string | null;
   const nombre = String(formData.get("nombre") ?? "").trim();
   if (!nombre) return { ok: false, mensaje: "La obra necesita un nombre." };
-  const pegado = String(formData.get("clickup_list_id") ?? "").trim();
-  const lista = pegado ? idDeLista(pegado) : null;
-  if (pegado && !lista)
-    return { ok: false, mensaje: "No se guardó: el ID de la lista de ClickUp es solo números (también podés pegar el enlace de la lista)." };
-
-  const { data: antes } = id ? await supabase.from("obras").select("clickup_list_id").eq("id", id).maybeSingle() : { data: null };
-  const hecho = id ? "Cambios guardados." : `Obra ${nombre} creada.`;
-  let resultado: Resultado = { ok: true, mensaje: hecho };
-  if (lista && lista !== antes?.clickup_list_id) {
-    try {
-      const enClickUp = await nombreLista(lista);
-      if (enClickUp === null)
-        return { ok: false, mensaje: `No se guardó: ClickUp no encuentra la lista ${lista}, o la app no tiene acceso a ella. Revisá el número.` };
-      resultado = { ok: true, mensaje: `${id ? "" : `${hecho} `}Obra vinculada con ClickUp: lista "${enClickUp}".` };
-    } catch {
-      resultado = { ok: true, mensaje: `${hecho} ClickUp no respondió, así que no se pudo comprobar la lista ${lista}.` };
-    }
-  } else if (!lista && antes?.clickup_list_id) {
-    resultado = { ok: true, mensaje: "Cambios guardados. La obra ya no está vinculada con ClickUp." };
-  }
-
   const datos = {
     nombre,
     direccion: String(formData.get("direccion") ?? "").trim() || null,
-    clickup_list_id: lista,
     ...(formData.has("indicaciones_ia")
       ? { indicaciones_ia: String(formData.get("indicaciones_ia") ?? "").trim() || null }
       : {}),
@@ -58,7 +36,30 @@ export async function guardarObra(formData: FormData): Promise<Resultado> {
   if (error) return { ok: false, mensaje: `No se pudo guardar: ${error.message}` };
   revalidatePath("/configuracion", "layout");
   revalidatePath("/obras");
-  return resultado;
+  return { ok: true, mensaje: id ? "Cambios guardados." : `Obra ${nombre} creada. Su lista de ClickUp se vincula en Conexiones > Obras con ClickUp.` };
+}
+
+/** Vincula una obra con su lista de ClickUp (enlace o número), comprobando que exista. Vacío la desvincula. */
+export async function vincularObra(id: string, pegado: string): Promise<Resultado & { lista?: string | null }> {
+  const { supabase } = await requerirAdmin();
+  const lista = pegado.trim() ? idDeLista(pegado.trim()) : null;
+  if (pegado.trim() && !lista) return { ok: false, mensaje: "No se guardó: pegá el enlace de la lista de ClickUp o su número." };
+  let mensaje = "La obra ya no está vinculada con ClickUp.";
+  if (lista) {
+    try {
+      const enClickUp = await nombreLista(lista);
+      if (enClickUp === null)
+        return { ok: false, mensaje: `No se guardó: ClickUp no encuentra la lista ${lista}, o la app no tiene acceso a ella. Revisá el número.` };
+      mensaje = `Obra vinculada con ClickUp: lista "${enClickUp}".`;
+    } catch {
+      mensaje = `Guardado, pero ClickUp no respondió y no se pudo comprobar la lista ${lista}.`;
+    }
+  }
+  const { data, error } = await supabase.from("obras").update({ clickup_list_id: lista }).eq("id", id).select("id");
+  if (error || !data.length) return { ok: false, mensaje: `No se pudo guardar: ${error?.message ?? "la obra ya no existe"}` };
+  revalidatePath("/configuracion", "layout");
+  revalidatePath("/obras");
+  return { ok: true, mensaje, lista };
 }
 
 export async function guardarIndicacionesGenerales(formData: FormData) {

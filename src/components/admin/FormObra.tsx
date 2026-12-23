@@ -5,7 +5,7 @@ import { guardarObra, type Resultado } from "@/app/acciones";
 import type { Obra } from "@/lib/tipos";
 import { Aviso } from "./Aviso";
 
-/** Crear una obra (sin `obra`) o modificar sus datos y su lista de ClickUp. Siempre avisa cómo quedó. */
+/** Crear una obra (sin `obra`) o modificar sus datos. Siempre avisa cómo quedó. */
 export function FormObra({ obra }: { obra?: Obra }) {
   const form = useRef<HTMLFormElement>(null);
   const [resultado, setResultado] = useState<Resultado | null>(null);
@@ -28,11 +28,10 @@ export function FormObra({ obra }: { obra?: Obra }) {
   }
 
   return (
-    <form ref={form} onSubmit={enviar} onChange={() => setResultado(null)} className={`grid items-end gap-3 ${obra ? "mt-3 sm:grid-cols-5" : "card sm:grid-cols-4"}`}>
+    <form ref={form} onSubmit={enviar} onChange={() => setResultado(null)} className={`grid items-end gap-3 ${obra ? "mt-3 sm:grid-cols-4" : "card sm:grid-cols-[1fr_1fr_auto]"}`}>
       {obra && <input type="hidden" name="id" value={obra.id} />}
       <label><span className="label">Nombre</span><input name="nombre" required defaultValue={obra?.nombre} className="input" /></label>
       <label><span className="label">Dirección</span><input name="direccion" defaultValue={obra?.direccion ?? ""} className="input" /></label>
-      <label><span className="label">ID lista ClickUp</span><input name="clickup_list_id" defaultValue={obra?.clickup_list_id ?? ""} className="input" placeholder="901234567" /></label>
       {obra && (
         <label>
           <span className="label">Estado</span>

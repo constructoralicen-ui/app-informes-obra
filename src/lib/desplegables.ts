@@ -28,7 +28,7 @@ async function listasDeObras(preferida: string | null): Promise<string[]> {
  */
 export async function contratistasDeClickUp(preferida: string | null): Promise<string[]> {
   const listas = await listasDeObras(preferida);
-  if (!listas.length) throw new Error("ninguna obra tiene lista de ClickUp (se cargan en Configuración > Obras)");
+  if (!listas.length) throw new Error("ninguna obra tiene lista de ClickUp (se cargan en Configuración > Obras con ClickUp)");
   let parecido: CampoClickUp | undefined; // sin un campo "Contratista", sirve el desplegable "Proveedor"
   let fallo: unknown;
   let fallos = 0;

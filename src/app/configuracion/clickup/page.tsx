@@ -12,7 +12,7 @@ export default async function AdminClickUpPage() {
   return (
     <section className="space-y-3">
       <p className="text-sm text-slate-500">
-        La lista de cada obra se vincula en <Link href="/configuracion/obras" className="text-celeste hover:underline">Obras</Link>.
+        La lista de cada obra se vincula en <Link href="/configuracion/obras-clickup" className="text-celeste hover:underline">Obras con ClickUp</Link>.
       </p>
       <ActivarSincronizacion activado={valor("clickup_webhooks_activado")} />
       <DirectorioProveedores lista={valor(CLAVE_DIRECTORIO)} />

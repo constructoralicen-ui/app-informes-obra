@@ -13,9 +13,10 @@ export interface Seccion {
 }
 
 /** El menú de Configuración. Una pantalla nueva se suma acá. */
-const GRUPOS: { nombre: string; secciones: Seccion[] }[] = [
+const GRUPOS: { nombre: string; icono: string; secciones: Seccion[] }[] = [
   {
     nombre: "Por aprobar",
+    icono: "✅",
     secciones: [
       { href: "/configuracion/aprobar/tareas-nuevas", texto: "Tareas nuevas", detalle: "Tareas que no estaban en la planilla madre", aviso: "tareas" },
       { href: "/configuracion/aprobar/precios-sugeridos", texto: "Precios sugeridos", detalle: "Precios que propusieron los usuarios", aviso: "precios" },
@@ -24,6 +25,7 @@ const GRUPOS: { nombre: string; secciones: Seccion[] }[] = [
   },
   {
     nombre: "Precios",
+    icono: "💲",
     secciones: [
       { href: "/configuracion/precios/planilla-madre", texto: "Planilla madre", detalle: "Rubros y tareas, con sus precios" },
       { href: "/configuracion/precios/preciario", texto: "Preciario de materiales", detalle: "Precio de cada material" },
@@ -33,13 +35,15 @@ const GRUPOS: { nombre: string; secciones: Seccion[] }[] = [
   },
   {
     nombre: "Obras y usuarios",
+    icono: "🏗️",
     secciones: [
-      { href: "/configuracion/obras", texto: "Obras", detalle: "Crear obras y vincularlas con ClickUp", admin: true },
+      { href: "/configuracion/obras", texto: "Obras", detalle: "Crear obras y cambiar sus datos", admin: true },
       { href: "/configuracion/usuarios", texto: "Usuarios y permisos", detalle: "Qué sectores y obras usa cada uno", admin: true },
     ],
   },
   {
     nombre: "Importar archivos",
+    icono: "📥",
     secciones: [
       { href: "/configuracion/importar/planilla-madre", texto: "Planilla madre", titulo: "Importar planilla madre", detalle: "Rubros, tareas, consumos y precios" },
       { href: "/configuracion/importar/preciario", texto: "Preciario de materiales", titulo: "Importar preciario de materiales", detalle: "Solo precios de materiales" },
@@ -48,13 +52,16 @@ const GRUPOS: { nombre: string; secciones: Seccion[] }[] = [
   },
   {
     nombre: "Conexiones",
+    icono: "🔌",
     secciones: [
+      { href: "/configuracion/obras-clickup", texto: "Obras con ClickUp", detalle: "Qué lista de ClickUp usa cada obra", admin: true },
       { href: "/configuracion/clickup", texto: "ClickUp", detalle: "Sincronización y directorio de proveedores", admin: true },
       { href: "/configuracion/google-drive", texto: "Google Drive", detalle: "Cuenta y carpetas donde se guardan los documentos", admin: true },
     ],
   },
   {
     nombre: "Sistema",
+    icono: "⚙️",
     secciones: [
       { href: "/configuracion/ia", texto: "Indicaciones para la IA", detalle: "Cómo querés que cargue las tareas", admin: true },
       { href: "/configuracion/consumo", texto: "Consumo y espacio", detalle: "Uso de la IA y espacio ocupado", admin: true },
