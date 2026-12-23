@@ -288,7 +288,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                       {p.licen && (t.origen_licen || t.tarea_id || t.material_id || t.nombre.trim()) && (
                         <span className="mt-0.5 flex items-center justify-end gap-2 text-right text-[0.65rem] leading-tight text-slate-500">
                           {t.origen_licen}
-                          {t.tarea_id ? <BotonSugerir tipo="tarea" id={t.tarea_id} /> : t.material_id ? <BotonSugerir tipo="material" id={t.material_id} /> : t.nombre.trim() ? <BotonSugerir texto={t.nombre} /> : null}
+                          {t.tarea_id ? <BotonSugerir tipo="tarea" id={t.tarea_id}>Sugerir precio</BotonSugerir> : t.material_id ? <BotonSugerir tipo="material" id={t.material_id}>Sugerir precio</BotonSugerir> : t.nombre.trim() ? <BotonSugerir texto={t.nombre}>Sugerir precio</BotonSugerir> : null}
                         </span>
                       )}
                     </td>,

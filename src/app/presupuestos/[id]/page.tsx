@@ -4,10 +4,11 @@ import { puedeBackPresupuestos, requerirSector, requerirSesion } from "@/lib/aut
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { cargarConsumos, cargarMadre, cargarPresupuesto } from "@/lib/presupuestos/datos";
-import { obraDe } from "@/lib/presupuestos/calculo";
+import { nombrePresupuesto, obraDe } from "@/lib/presupuestos/calculo";
 import { ajustesGuia, datosPedido } from "@/lib/presupuestos/datosPedido";
 import { EdicionBase } from "@/components/presupuestos/EditarBase";
 import { EditorPresupuesto } from "@/components/presupuestos/EditorPresupuesto";
+import { SugerirPrecios } from "@/components/presupuestos/SugerirPrecio";
 import { BotonConfirmar } from "@/components/presupuestos/BotonConfirmar";
 import { duplicarPresupuesto, eliminarPresupuesto } from "../acciones";
 
@@ -54,6 +55,7 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
         </div>
       </div>
       <EdicionBase permitida={puedeBackPresupuestos(perfil)}>
+      <SugerirPrecios sector="presupuesto" origen={[nombrePresupuesto(p), obraDe(p)].filter(Boolean).join(" · ")}>
       <EditorPresupuesto
         presupuesto={p}
         itemsIniciales={items}
@@ -64,6 +66,7 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
         esAdmin={perfil.rol === "admin"}
         pedido={pedido}
       />
+      </SugerirPrecios>
       </EdicionBase>
     </div>
   );

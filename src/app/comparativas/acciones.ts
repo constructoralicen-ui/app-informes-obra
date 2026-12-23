@@ -15,6 +15,7 @@ import { cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
 import { pesos } from "@/lib/presupuestos/formato";
 import { opcionParecida } from "@/lib/presupuestos/parecidas";
 import { sugerirConIA, type Sugerencia } from "@/lib/presupuestos/sugerir";
+import { insertarTareasNuevas } from "@/lib/presupuestos/tareasNuevas";
 import { claveTexto } from "@/lib/presupuestos/texto";
 import { mejorarRedaccion } from "@/lib/redaccion";
 
@@ -172,9 +173,7 @@ export async function finalizarComparativa(id: string): Promise<ResultadoFinaliz
         unidad: t.unidad || null,
         texto_original: t.nombre_original ?? t.nombre,
       }));
-      let { error } = await supabase.from("pres_tareas_nuevas").insert(filas);
-      // Sin la migración 024 no existe texto_original
-      if (error?.code === "PGRST204") ({ error } = await supabase.from("pres_tareas_nuevas").insert(filas.map((f) => ({ ...f, texto_original: undefined }))));
+      const { error } = await insertarTareasNuevas(supabase, filas);
       if (error) return falla(`No se pudieron registrar las tareas nuevas: ${error.message}`);
       // De a una: así queda anotado y al volver a finalizar no se repiten
       const vinculos = await Promise.all(nuevas.map((t) => supabase.from("comp_tareas").update({ tarea_nueva_id: ids.get(t.id) }).eq("id", t.id)));

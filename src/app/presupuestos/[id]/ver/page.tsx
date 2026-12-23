@@ -11,6 +11,7 @@ import { CompartirPdf } from "@/components/CompartirPdf";
 import { EdicionBase } from "@/components/presupuestos/EditarBase";
 import { ListaMateriales } from "@/components/presupuestos/ListaMateriales";
 import { PedirMateriales } from "@/components/presupuestos/PedirMateriales";
+import { SugerirPrecios } from "@/components/presupuestos/SugerirPrecio";
 import { VistaPresupuesto } from "@/components/presupuestos/VistaPresupuesto";
 
 /** Presupuesto en modo lectura. Desde el celular es la única forma de abrirlo. */
@@ -53,11 +54,13 @@ export default async function VerPresupuestoPage({ params }: PageProps<"/presupu
           <PedirMateriales enlace={enlacePedido(pedido, p.titulo ?? "", items, consumos)} listado={textoMateriales(materiales)} aviso={pedido.aviso} />
         )}
       </div>
+      <SugerirPrecios sector="presupuesto" origen={[nombrePresupuesto(p), obraDe(p)].filter(Boolean).join(" · ")}>
       {soloMateriales ? (
         <EdicionBase permitida={puedeBackPresupuestos(perfil)}><div className="card"><ListaMateriales lineas={materiales} /></div></EdicionBase>
       ) : (
         <VistaPresupuesto items={items} iva={p.iva} />
       )}
+      </SugerirPrecios>
     </div>
   );
 }
