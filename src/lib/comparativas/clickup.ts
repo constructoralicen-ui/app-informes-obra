@@ -15,7 +15,7 @@ import { contratistasDeClickUp } from "@/lib/desplegables";
 import { pesos } from "@/lib/presupuestos/formato";
 import { opcionUnica } from "@/lib/presupuestos/parecidas";
 import type { Tarea } from "@/lib/tipos";
-import { nombreEnClickUp, precioTotal, totalesDe } from "./calculo";
+import { nombreEnClickUp, observacionesDe, precioTotal, totalesDe } from "./calculo";
 import type { ComparativaDB, TareaDB } from "./datos";
 
 /** Clave de `ajustes` con el ID de la lista de ClickUp que es el directorio de proveedores. */
@@ -125,6 +125,7 @@ export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB,
     } else {
       const subobras = [...new Set(tareas.map((t) => t.subobra).filter(Boolean))];
       const tot = totalesDe(tareas, ganador);
+      const observaciones = observacionesDe(c);
       const t = await crearTareaInforme(
         lista,
         {
@@ -133,7 +134,8 @@ export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB,
             `Proveedor ganador: ${ganador.nombre}`,
             `Total sin impuestos: ${pesos(tot.neto)}`,
             `Total IVA incluido: ${pesos(tot.total)}`,
-            c.observaciones ? `\nObservaciones: ${c.observaciones}` : "",
+            ganador.costo_final != null ? `Costo final acordado: ${pesos(ganador.costo_final)}` : "",
+            observaciones ? `\nObservaciones: ${observaciones}` : "",
             `\nComparativa completa: ${origen}/comparativas/${c.id}`,
           ].filter(Boolean).join("\n"),
         },

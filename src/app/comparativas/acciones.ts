@@ -9,7 +9,7 @@ import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { programarEnDrive } from "@/lib/drive/guardar";
 import { nombresDeTareas } from "@/lib/clickup";
-import { origenComparativa, PRECIOS_LICEN, proveedorNuevo, type Proveedor, type TareaComparada } from "@/lib/comparativas/calculo";
+import { observacionesParaEditar, origenComparativa, PRECIOS_LICEN, proveedorNuevo, type Proveedor, type TareaComparada } from "@/lib/comparativas/calculo";
 import { cargarComparativa, faltaMigracion, type ComparativaDB } from "@/lib/comparativas/datos";
 import { enviarComparativa, listaDirectorio, registrarAltas, type ResultadoEnvio } from "@/lib/comparativas/clickup";
 import { cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
@@ -39,13 +39,15 @@ export async function crearComparativa(formData: FormData) {
   const obra = txt(formData, "obra");
   if (!obra) throw new Error("Elegí la obra de la comparativa.");
   const nombre = txt(formData, "nombre");
+  const proveedores = [proveedorNuevo(crypto.randomUUID()), proveedorNuevo(crypto.randomUUID()), proveedorNuevo(crypto.randomUUID()), proveedorNuevo(crypto.randomUUID(), true)];
   const { data, error } = await supabase
     .from("comp_comparativas")
     .insert({
       autor_id: user.id,
       obra_id: obra,
       nombre: /comparativa/i.test(nombre) ? nombre : `Comparativa ${nombre}`.trim(),
-      proveedores: [proveedorNuevo(crypto.randomUUID()), proveedorNuevo(crypto.randomUUID()), proveedorNuevo(crypto.randomUUID()), proveedorNuevo(crypto.randomUUID(), true)],
+      proveedores,
+      observaciones: observacionesParaEditar({ observaciones: null, proveedores }),
     })
     .select("id")
     .single();
@@ -70,6 +72,7 @@ export async function guardarComparativa(id: string, d: DatosComparativa): Promi
   const proveedores = [...d.proveedores.filter((p) => !p.licen), ...licen.map((p) => ({ ...p, nombre: PRECIOS_LICEN }))].map((p) => ({
     ...p,
     iva: Math.max(0, Math.min(1, numero(p.iva) ?? 0)),
+    costo_final: numero(p.costo_final),
   }));
   const ids = new Set(proveedores.map((p) => p.id));
   const { tareas, ...datos } = d;

@@ -9,9 +9,12 @@ export interface Condiciones {
   forma_pago: string;
   tiempo_trabajo: string;
   tiempo_inicio: string;
-  flete: string;
-  dolar: string;
-  bonificacion: string;
+  /** Lo que se terminó acordando con el proveedor, en pesos. */
+  costo_final?: number | null;
+  /** Filas que ya no se cargan: lo escrito antes se muestra en las observaciones. */
+  flete?: string;
+  dolar?: string;
+  bonificacion?: string;
 }
 
 export interface Proveedor extends Condiciones {
@@ -22,16 +25,54 @@ export interface Proveedor extends Condiciones {
 }
 
 /** Filas de condiciones, en el orden y con los textos del Excel (la de IVA va aparte, porque es un número). */
-export const FILAS_CONDICIONES: { clave: Exclude<keyof Condiciones, "iva">; texto: string }[] = [
+export const FILAS_CONDICIONES: { clave: "tipo_factura" | "anticipo" | "forma_pago" | "tiempo_trabajo" | "tiempo_inicio"; texto: string }[] = [
   { clave: "tipo_factura", texto: "TIPO DE FACTURA" },
   { clave: "anticipo", texto: "% DE ANTICIPO" },
   { clave: "forma_pago", texto: "FORMA DE PAGO" },
   { clave: "tiempo_trabajo", texto: "TIEMPO DEL TRABAJO" },
   { clave: "tiempo_inicio", texto: "TIEMPO PARA INICIO" },
-  { clave: "flete", texto: "FLETE" },
-  { clave: "dolar", texto: "PRECIO DE DÓLAR" },
-  { clave: "bonificacion", texto: "BONIFICACIÓN" },
 ];
+
+export const COSTO_FINAL = "COSTO FINAL ACORDADO";
+
+export const porcentaje = (n: number) => `${n.toLocaleString("es-AR", { maximumFractionDigits: 2 })} %`;
+
+/** Porcentaje de anticipo como número; null si está vacío o si se escribió un texto (antes era un campo libre). */
+export function numeroAnticipo(anticipo: string): number | null {
+  const n = anticipo.trim().match(/^(\d+(?:[.,]\d+)?)\s*%?$/)?.[1];
+  return n ? Number(n.replace(",", ".")) : null;
+}
+
+/** Texto de una condición tal como se muestra y se exporta. */
+export function textoCondicion(p: Proveedor, clave: (typeof FILAS_CONDICIONES)[number]["clave"]) {
+  const n = clave === "anticipo" ? numeroAnticipo(p.anticipo) : null;
+  return n == null ? p[clave] : porcentaje(n);
+}
+
+/** Preguntas para contestar en las observaciones; reemplazan a las filas Flete, Bonificación y Precio de dólar. */
+const PREGUNTAS = [
+  { texto: "¿Incluye flete?", clave: "flete" },
+  { texto: "¿Hizo algún descuento?", clave: "bonificacion" },
+  { texto: "¿Es en dólares, cómo se manejará el saldo?", clave: "dolar" },
+] as const;
+
+type ConObservaciones = { observaciones: string | null; proveedores: Proveedor[] };
+
+function conPreguntas(c: ConObservaciones, sinRespuesta: boolean): string {
+  const texto = c.observaciones ?? "";
+  if (PREGUNTAS.some((q) => texto.includes(q.texto))) return texto;
+  const lineas = PREGUNTAS.flatMap((q) => {
+    const antes = c.proveedores.flatMap((p, i) => (p[q.clave]?.trim() ? [`${nombreProveedor(p, i)}: ${p[q.clave]!.trim()}`] : []));
+    return antes.length || sinRespuesta ? [`${q.texto} ${antes.join(" · ")}`] : [];
+  });
+  return [texto, lineas.join("\n")].filter(Boolean).join("\n\n");
+}
+
+/** Observaciones para editar: con las preguntas ya escritas, debajo de lo que hubiera. */
+export const observacionesParaEditar = (c: ConObservaciones) => conPreguntas(c, true);
+
+/** Observaciones para mostrar y exportar: no pierde el flete, la bonificación o el dólar cargados en las filas de antes. */
+export const observacionesDe = (c: ConObservaciones) => conPreguntas(c, false) || null;
 
 export interface TareaComparada {
   id: string;
@@ -49,8 +90,11 @@ export interface TareaComparada {
   material_id: string | null;
 }
 
+/** Rubro o subobra de la comparativa. Es uno solo; las que se cargaron por tarea antes de ese cambio pueden tener varios. */
+export const generalesDe = (tareas: TareaComparada[], campo: "rubro" | "subobra") => [...new Set(tareas.map((t) => t[campo]).filter(Boolean))];
+
 const CONDICIONES_VACIAS: Condiciones = {
-  iva: 0.21, tipo_factura: "", anticipo: "", forma_pago: "", tiempo_trabajo: "", tiempo_inicio: "", flete: "", dolar: "", bonificacion: "",
+  iva: 0.21, tipo_factura: "", anticipo: "", forma_pago: "", tiempo_trabajo: "", tiempo_inicio: "", costo_final: null,
 };
 
 export const proveedorNuevo = (id: string, licen = false): Proveedor => ({ id, nombre: licen ? PRECIOS_LICEN : "", licen, ...CONDICIONES_VACIAS });

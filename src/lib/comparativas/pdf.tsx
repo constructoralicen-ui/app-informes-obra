@@ -1,7 +1,7 @@
 import path from "node:path";
 import { Document, Font, Page, Path, StyleSheet, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { LOGO_TRAZOS, LOGO_VIEWBOX } from "@/lib/pdf-logo";
-import { FILAS_CONDICIONES, precioTotal } from "./calculo";
+import { COSTO_FINAL, FILAS_CONDICIONES, porcentaje, precioTotal, textoCondicion } from "./calculo";
 import type { DatosExportacion } from "./exportar";
 
 const AZUL = "#2b4164";
@@ -56,7 +56,6 @@ export async function comparativaPdf(d: DatosExportacion) {
       ))}
     </View>
   );
-  const ganador = d.proveedores.find((p) => p.ganador);
 
   return renderToBuffer(
     <Document title={d.nombre} author="Licen">
@@ -65,6 +64,7 @@ export async function comparativaPdf(d: DatosExportacion) {
           <View style={{ flex: 1, paddingRight: 12 }}>
             <Text style={{ fontWeight: 700, color: AZUL, fontSize: 14 }}>{d.nombre}</Text>
             <Text style={{ fontSize: 12, color: GRIS, marginTop: 2 }}>Obra: {d.obra ?? "—"}   ·   Fecha: {d.fecha}   ·   Precios unitarios y totales por tarea sin IVA</Text>
+            {(d.rubro || d.subobra) && <Text style={{ fontSize: 12, color: GRIS, marginTop: 2 }}>{[d.rubro && `Rubro: ${d.rubro}`, d.subobra && `SubObra: ${d.subobra}`].filter(Boolean).join("   ·   ")}</Text>}
           </View>
           <Svg viewBox={LOGO_VIEWBOX} style={{ height: 26, width: (26 * 477.2) / 189.14 }}>
             {LOGO_TRAZOS.map((t, i) => <Path key={i} d={t} fill={AZUL} />)}
@@ -108,17 +108,18 @@ export async function comparativaPdf(d: DatosExportacion) {
         ))}
 
         <View style={{ marginTop: 10 }}>
-          {filaPie("IVA", (p) => `${(p.iva * 100).toLocaleString("es-AR")} %`)}
-          {FILAS_CONDICIONES.filter((c) => d.proveedores.some((p) => p[c.clave])).map((c) => filaPie(c.texto, (p) => p[c.clave] || "—"))}
+          {filaPie("IVA", (p) => porcentaje(p.iva * 100))}
+          {FILAS_CONDICIONES.filter((c) => d.proveedores.some((p) => p[c.clave])).map((c) => filaPie(c.texto, (p) => textoCondicion(p, c.clave) || "—"))}
           {filaPie("TOTAL SIN IMPUESTOS", (p) => pesos(p.totales.neto), true)}
           {filaPie(d.textoTotal, (p) => pesos(p.totales.total) + (p.totales.faltan ? `\nFalta el precio de ${p.totales.faltan} ${p.totales.faltan === 1 ? "tarea" : "tareas"}` : ""), true)}
+          {filaPie("PROVEEDOR GANADOR", (p) => (p.ganador ? "GANADOR" : ""), true)}
+          {filaPie(COSTO_FINAL, (p) => (p.licen ? "" : p.costo_final == null ? "—" : pesos(p.costo_final)), true)}
         </View>
 
-        {(ganador || d.observaciones) && (
+        {d.observaciones && (
           <View style={{ marginTop: 14 }}>
-            {ganador && <Text style={{ fontWeight: 700, color: AZUL, fontSize: 13 }}>Proveedor ganador: {ganador.titulo}</Text>}
-            {d.observaciones && <Text style={{ fontWeight: 700, marginTop: 6 }}>Observaciones</Text>}
-            {d.observaciones && <Text style={{ marginTop: 2 }}>{d.observaciones}</Text>}
+            <Text style={{ fontWeight: 700 }}>Observaciones</Text>
+            <Text style={{ marginTop: 2 }}>{d.observaciones}</Text>
           </View>
         )}
         <View style={s.pie} fixed>
