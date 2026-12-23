@@ -11,7 +11,7 @@ import { programarEnDrive } from "@/lib/drive/guardar";
 import { nombresDeTareas } from "@/lib/clickup";
 import { observacionesParaEditar, origenComparativa, PRECIOS_LICEN, proveedorNuevo, type Proveedor, type TareaComparada } from "@/lib/comparativas/calculo";
 import { cargarComparativa, faltaMigracion, type ComparativaDB } from "@/lib/comparativas/datos";
-import { enviarComparativa, listaDirectorio, registrarAltas, type ResultadoEnvio } from "@/lib/comparativas/clickup";
+import { camposParaEnviar, enviarComparativa, listaDirectorio, registrarAltas, type CamposEnvio, type ResultadoEnvio } from "@/lib/comparativas/clickup";
 import { cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
 import { pesos } from "@/lib/presupuestos/formato";
 import { opcionParecida } from "@/lib/presupuestos/parecidas";
@@ -228,12 +228,23 @@ export async function reabrirComparativa(id: string): Promise<ResultadoFinalizar
   return { ok: true, mensaje: "Comparativa abierta para editar.", avisos: [] };
 }
 
-export async function enviarComparativaAClickUp(id: string): Promise<ResultadoEnvio> {
+/** Presupuesto y Pago, para completarlos en la ventana antes de enviar. */
+export async function leerCamposEnvio(id: string): Promise<CamposEnvio | { error: string }> {
+  const ctx = await editable(id);
+  if (!ctx) return { error: SIN_PERMISO };
+  try {
+    return await camposParaEnviar(ctx.comparativa);
+  } catch (e) {
+    return { error: `No se pudieron leer los campos de ClickUp: ${errorDe(e)}` };
+  }
+}
+
+export async function enviarComparativaAClickUp(id: string, campos: Record<string, string>): Promise<ResultadoEnvio> {
   const ctx = await editable(id);
   if (!ctx) return { ok: false, mensaje: SIN_PERMISO, avisos: [] };
   const h = await headers();
   const origen = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
-  const r = await enviarComparativa(createAdminClient(), ctx.comparativa, ctx.tareas, origen);
+  const r = await enviarComparativa(createAdminClient(), ctx.comparativa, ctx.tareas, origen, campos);
   refrescar(ctx.comparativa);
   return r;
 }
