@@ -78,9 +78,9 @@ export function totalesDe(tareas: TareaComparada[], p: Proveedor): TotalProveedo
 export const textoTotalConIva = (proveedores: Proveedor[]) =>
   proveedores.every((p) => p.iva === 0.21) ? "TOTAL 21% IVA INCLUIDO" : "TOTAL IVA INCLUIDO";
 
-/** Proveedores que se muestran al exportar: los que tienen nombre o algún precio. */
+/** Proveedores que se muestran al exportar: los que tienen nombre o algún precio, y siempre Precios Licen. */
 export const proveedoresCargados = (proveedores: Proveedor[], tareas: TareaComparada[]) =>
-  proveedores.filter((p) => (!p.licen && p.nombre.trim()) || tareas.some((t) => t.precios[p.id]));
+  proveedores.filter((p) => p.licen || p.nombre.trim() || tareas.some((t) => t.precios[p.id]));
 
 /** Ids de los proveedores con el menor valor (sin contar Precios Licen). Vacío si hay menos de dos para comparar. */
 export function masBaratos(proveedores: Proveedor[], valor: (p: Proveedor) => number | null | undefined): Set<string> {
