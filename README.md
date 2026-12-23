@@ -86,6 +86,20 @@ Al back entran los administradores y los usuarios con el sector *Precios* en edi
   Es el mismo documento en el informe, en la obra y en Presupuestos. El botón *Pedir materiales* abre el formulario de
   ClickUp precargado; los títulos de sus preguntas están en `src/lib/presupuestos/pedidoMateriales.ts`.
 
+## Google Drive
+
+Requiere `supabase/migraciones/030_google_drive.sql`. En *Ajustes > Administración > Google Drive* están los pasos para crear el acceso
+en Google (modo de uso personal: solo entra la cuenta que lo creó), pegar las claves, conectar la cuenta y elegir la carpeta de cada tipo
+de documento. No lleva variables de entorno: las claves quedan en `drive_conexion`, que solo lee el servidor.
+
+- Cada documento va a una subcarpeta con el nombre de su obra (presupuestos en PDF y Excel, partes semanales en PDF). Se actualiza solo
+  unos 15 segundos después del último cambio; lo que quede sin subir se ve y se sube desde esa pantalla.
+- La app manda: lo que se edita en Drive no vuelve a la app. Si editaron el archivo allá, esa versión se conserva como copia
+  "(editado en Drive, fecha)" antes de actualizarlo. Si lo movieron o renombraron, se respeta. Al borrar en la app no se borra de Drive.
+- *Ajustes > Google Drive* (`/drive`, administradores) muestra esas carpetas; no deja ver nada fuera de ellas.
+- Para guardar otro tipo de documento: sumarlo a `FUENTES` en `src/lib/drive/documentos.ts`, llamar a `programarEnDrive(tipo, id)` después
+  de cada cambio y poner `<BotonDrive tipo id />` si `driveActivo(tipo)`. La ruta que lo sube necesita las tipografías en `next.config.ts`.
+
 ## Velocidad
 
 - `vercel.json` hace correr la app en São Paulo (`gru1`), al lado de la base de Supabase (`sa-east-1`). Si se muda la base, cambiarlo.

@@ -18,6 +18,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
             { href: "/admin/usuarios", texto: "Usuarios y permisos" },
             { href: "/admin/ia", texto: "Indicaciones para la IA" },
             { href: "/admin/clickup", texto: "ClickUp" },
+            { href: "/admin/drive", texto: "Google Drive" },
             { href: "/admin/consumo", texto: "Consumo y espacio" },
           ]}
         />

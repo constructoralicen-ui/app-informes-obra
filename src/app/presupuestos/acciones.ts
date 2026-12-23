@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requerirUsuario } from "@/lib/auth";
+import { programarEnDrive } from "@/lib/drive/guardar";
 import { esCelular } from "@/lib/dispositivo";
 import type { Item } from "@/lib/presupuestos/calculo";
 
@@ -72,6 +73,7 @@ export async function guardarPresupuesto(id: string, d: DatosPresupuesto): Promi
     const { error: e2 } = await supabase.from("pres_items").insert(filas);
     if (e2) return { ok: false, mensaje: e2.message };
   }
+  programarEnDrive("presupuesto", id);
   return { ok: true, guardado: new Date().toISOString() };
 }
 
@@ -108,6 +110,7 @@ export async function duplicarPresupuesto(formData: FormData) {
       );
     if (e2) throw new Error(e2.message);
   }
+  programarEnDrive("presupuesto", nuevo.id);
   redirect(`/presupuestos/${nuevo.id}`);
 }
 

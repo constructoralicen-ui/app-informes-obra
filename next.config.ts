@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
     "/api/informes/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
     "/api/obras/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
     "/api/presupuestos/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
+    // Las acciones de estas pantallas (y el procesamiento de partes) arman el PDF para guardarlo en Google Drive
+    "/api/informes/[id]/procesar": ["./src/lib/pdf-fuentes/**"],
+    "/admin/drive": ["./src/lib/pdf-fuentes/**"],
+    "/presupuestos/**": ["./src/lib/pdf-fuentes/**"],
+    "/informes/**": ["./src/lib/pdf-fuentes/**"],
   },
   // El Excel madre de Presupuestos se sube con una Server Action (pesa más que el límite de 1 MB).
   experimental: { serverActions: { bodySizeLimit: "8mb" } },

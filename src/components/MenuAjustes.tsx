@@ -31,6 +31,7 @@ export function MenuAjustes({ esAdmin, backPresupuestos }: { esAdmin: boolean; b
         <div className="absolute right-0 top-8 z-30 w-56 space-y-1 rounded-xl border border-slate-300 bg-panel p-2 shadow-2xl">
           <Link href="/seguridad" className={item} onClick={() => setAbierto(false)}>🔒 Ingreso con huella o PIN</Link>
           {esAdmin && <Link href="/admin" className={item} onClick={() => setAbierto(false)}>🛠️ Administración</Link>}
+          {esAdmin && <Link href="/drive" className={item} onClick={() => setAbierto(false)}>📁 Google Drive</Link>}
           {backPresupuestos && <Link href="/presupuestos/admin" className={item} onClick={() => setAbierto(false)}>🧮 Back de presupuestos</Link>}
           {backPresupuestos && <Link href="/importar" className={item} onClick={() => setAbierto(false)}>📥 Importar archivos</Link>}
           <form action="/logout" method="post">

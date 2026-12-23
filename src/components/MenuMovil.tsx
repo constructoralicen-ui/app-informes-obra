@@ -35,6 +35,7 @@ export function MenuMovil({ esAdmin, obras, presupuestos, backPresupuestos }: { 
             {presupuestos && <Link href="/presupuestos" className={item} onClick={cerrar}>🧾 Presupuestos</Link>}
             <Link href="/seguridad" className={item} onClick={cerrar}>🔒 Ingreso con huella o PIN</Link>
             {esAdmin && <Link href="/admin" className={item} onClick={cerrar}>🛠️ Administración</Link>}
+            {esAdmin && <Link href="/drive" className={item} onClick={cerrar}>📁 Google Drive</Link>}
             {backPresupuestos && <Link href="/presupuestos/admin" className={item} onClick={cerrar}>🧮 Back de presupuestos</Link>}
             {backPresupuestos && <Link href="/importar" className={item} onClick={cerrar}>📥 Importar archivos</Link>}
             <form action="/logout" method="post">

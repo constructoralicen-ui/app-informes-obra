@@ -7,21 +7,26 @@ import { listadoMateriales, nombrePresupuesto, obraDe } from "@/lib/presupuestos
 import { cargarConsumos, cargarPresupuesto } from "@/lib/presupuestos/datos";
 import { datosPedido } from "@/lib/presupuestos/datosPedido";
 import { enlacePedido, textoMateriales } from "@/lib/presupuestos/pedidoMateriales";
+import { BotonDrive } from "@/components/drive/BotonDrive";
+import { driveActivo } from "@/lib/drive/conexion";
 import { CompartirPdf } from "@/components/CompartirPdf";
 import { EdicionBase } from "@/components/presupuestos/EditarBase";
 import { ListaMateriales } from "@/components/presupuestos/ListaMateriales";
 import { PedirMateriales } from "@/components/presupuestos/PedirMateriales";
 import { VistaPresupuesto } from "@/components/presupuestos/VistaPresupuesto";
 
+export const maxDuration = 120; // guardar en Drive puede tardar
+
 /** Presupuesto en modo lectura. Desde el celular es la única forma de abrirlo. */
 export default async function VerPresupuestoPage({ params }: PageProps<"/presupuestos/[id]/ver">) {
   const { id } = await params;
   const { supabase } = await requerirSesion();
-  const [{ perfil }, datos, { data: puede }, celular] = await Promise.all([
+  const [{ perfil }, datos, { data: puede }, celular, drive] = await Promise.all([
     requerirSector("presupuestos"),
     cargarPresupuesto(supabase, id),
     supabase.rpc("pres_puede_editar", { p: id }),
     esCelular(),
+    driveActivo("presupuesto"),
   ]);
   if (!datos) notFound();
   const { presupuesto: p, items } = datos;
@@ -49,6 +54,7 @@ export default async function VerPresupuestoPage({ params }: PageProps<"/presupu
         {puede && !celular && puedeEditar(perfil, "presupuestos") && <Link href={`/presupuestos/${id}`} className="btn-primary">✏️ Editar</Link>}
         <CompartirPdf url={`/api/presupuestos/${id}/pdf${consulta}`} />
         <a href={`/api/presupuestos/${id}/excel${consulta}`} download className="btn-secondary">⬇ Descargar Excel</a>
+        {drive && <BotonDrive tipo="presupuesto" id={id} />}
         {pedido && materiales.length > 0 && (
           <PedirMateriales enlace={enlacePedido(pedido, p.titulo ?? "", items, consumos)} listado={textoMateriales(materiales)} aviso={pedido.aviso} />
         )}
