@@ -34,17 +34,17 @@ async function editable(id: string) {
 
 /** Crea una comparativa con tres proveedores para completar y la columna de Precios Licen al final. */
 export async function crearComparativa(formData: FormData) {
-  const { supabase, user } = await requerirSector("presupuestos", "edicion");
+  const { supabase, user, perfil } = await requerirSector("presupuestos", "edicion");
   if (await esCelular()) throw new Error("Las comparativas se arman desde la web, no desde el celular.");
   const obra = txt(formData, "obra");
-  if (!obra) throw new Error("Elegí la obra de la comparativa.");
   const nombre = txt(formData, "nombre");
   const proveedores = [proveedorNuevo(crypto.randomUUID()), proveedorNuevo(crypto.randomUUID()), proveedorNuevo(crypto.randomUUID()), proveedorNuevo(crypto.randomUUID(), true)];
-  const { data, error } = await supabase
+  // Sin obra no hay permiso de obra que comprobar en la base: alcanza con el del sector, verificado arriba
+  const { data, error } = await (obra || perfil.rol === "admin" ? supabase : createAdminClient())
     .from("comp_comparativas")
     .insert({
       autor_id: user.id,
-      obra_id: obra,
+      obra_id: obra || null,
       nombre: /comparativa/i.test(nombre) ? nombre : `Comparativa ${nombre}`.trim(),
       proveedores,
       observaciones: observacionesParaEditar({ observaciones: null, proveedores }),
@@ -88,6 +88,21 @@ export async function guardarComparativa(id: string, d: DatosComparativa): Promi
   if (error) return { ok: false, mensaje: error.message };
   programarEnDrive("comparativa", id);
   return { ok: true, guardado: new Date().toISOString() };
+}
+
+/** Pone o cambia la obra de una comparativa que todavía no se envió a ClickUp. */
+export async function asignarObra(id: string, obraId: string): Promise<{ ok: boolean; mensaje: string }> {
+  const ctx = await editable(id);
+  if (!ctx) return { ok: false, mensaje: SIN_PERMISO };
+  if (ctx.comparativa.clickup_task_id) return { ok: false, mensaje: "La comparativa ya está en ClickUp: no se le puede cambiar la obra." };
+  const { data: puede } = await ctx.supabase.rpc("puede_editar", { o: obraId });
+  if (!puede) return { ok: false, mensaje: "No tenés permiso para cargar comparativas en esa obra." };
+  const { data, error } = await ctx.supabase.from("comp_comparativas").update({ obra_id: obraId }).eq("id", id).is("clickup_task_id", null).select("id");
+  if (error || !data?.length) return { ok: false, mensaje: error?.message ?? SIN_PERMISO };
+  programarEnDrive("comparativa", id);
+  refrescar(ctx.comparativa);
+  revalidatePath(`/obras/${obraId}`);
+  return { ok: true, mensaje: "Obra guardada." };
 }
 
 export async function eliminarComparativa(formData: FormData) {

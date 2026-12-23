@@ -10,8 +10,8 @@ export function NuevaComparativa({ obras, obraId }: { obras?: { id: string; nomb
       ) : (
         <div>
           <label className="label" htmlFor="obra">Obra</label>
-          <select id="obra" name="obra" required defaultValue="" className="input">
-            <option value="" disabled>Elegí la obra</option>
+          <select id="obra" name="obra" defaultValue="" className="input">
+            <option value="">Sin obra (se puede elegir después)</option>
             {obras?.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
           </select>
         </div>

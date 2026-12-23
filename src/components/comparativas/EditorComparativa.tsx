@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import {
+  asignarObra,
   enviarComparativaAClickUp,
   finalizarComparativa,
   guardarComparativa,
@@ -29,12 +30,13 @@ import {
 import type { ComparativaDB } from "@/lib/comparativas/datos";
 import { buscadorPrecios, type MaterialConPrecio, type PrecioMemoria, type SugerenciaPrecio, type TareaConPrecio } from "@/lib/comparativas/sugerencias";
 import { leerNumero } from "@/lib/presupuestos/busqueda";
-import { pesos, UNIDADES } from "@/lib/presupuestos/formato";
+import { pesos } from "@/lib/presupuestos/formato";
 import { claveUnidad, opcionParecida } from "@/lib/presupuestos/parecidas";
 import { CampoNumero } from "@/components/presupuestos/Campos";
 import { BotonSugerir } from "@/components/presupuestos/SugerirPrecio";
 import { Ventana } from "@/components/presupuestos/Ventana";
 import { AccionesArchivo } from "./AccionesArchivo";
+import { CampoProveedor } from "./CampoProveedor";
 import { CampoTarea, OpcionesPrecio } from "./CampoTarea";
 import { Resultado } from "./Resultado";
 import { RevisarTareas } from "./RevisarTareas";
@@ -47,11 +49,18 @@ interface Props {
   memoria: PrecioMemoria[];
   rubros: string[];
   subobras: string[];
+  /** Opciones del desplegable de contratistas de ClickUp. */
+  contratistas: string[];
+  /** Obras a las que se puede asignar la comparativa. */
+  obras: { id: string; nombre: string }[];
   /** Si las comparativas se guardan en Google Drive. */
   drive: boolean;
 }
 
 type Mensaje = { ok: boolean; mensaje: string; avisos: string[] };
+
+/** Unidades para elegir. Una tarea que ya tenía otra (de la lista madre o pegada) la conserva. */
+const UNIDADES = ["ML", "M2", "M3", "U"];
 
 type General = "rubro" | "subobra";
 
@@ -64,7 +73,7 @@ const tareaVacia = (generales: Pick<TareaComparada, General>): TareaComparada =>
 const CELDA = "input px-2.5 py-2";
 const BORDE = "border-l border-slate-300";
 
-export function EditorComparativa({ comparativa: c, tareasIniciales, madre, materiales, memoria, rubros, subobras, drive }: Props) {
+export function EditorComparativa({ comparativa: c, tareasIniciales, madre, materiales, memoria, rubros, subobras, drive, contratistas, obras }: Props) {
   const [nombre, setNombre] = useState(c.nombre);
   const [fecha, setFecha] = useState(c.fecha);
   const [proveedores, setProveedores] = useState<Proveedor[]>(c.proveedores);
@@ -203,6 +212,15 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
     if (!confirm(`¿Finalizar la comparativa con ${nombreGanador} como ganador?`)) return;
     accion(async () => ((await guardar()) ? finalizarComparativa(c.id) : { ok: false, mensaje: "No se pudo guardar la comparativa, así que no se finalizó.", avisos: [] }));
   };
+  const cambiarObra = (obra: string) => accion(async () => ({ ...(await asignarObra(c.id, obra)), avisos: [] }));
+  /** La obra se puede poner o cambiar hasta que la comparativa se envía a ClickUp. */
+  const selectorObra = (id: string) => (
+    <select id={id} value={c.obra_id ?? ""} onChange={(e) => cambiarObra(e.target.value)} disabled={ocupado || !!c.clickup_task_id} className="input">
+      {!c.obra_id && <option value="" disabled>Sin obra</option>}
+      {c.obra_id && !obras.some((o) => o.id === c.obra_id) && <option value={c.obra_id}>{c.obras?.nombre ?? "Obra"}</option>}
+      {obras.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+    </select>
+  );
   const enviar = () => {
     if (!confirm(`Se van a ${c.clickup_task_id ? "actualizar" : "crear"} ${escritas.length} tareas en ClickUp, dentro de "${nombreEnClickUp(nombre)}". ¿Seguimos?`)) return;
     accion(() => enviarComparativaAClickUp(c.id));
@@ -227,8 +245,8 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
           <input id="c-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} disabled={bloqueada} className="input" />
         </div>
         <div>
-          <span className="label">Obra</span>
-          <p className="py-2 text-sm">{c.obras?.nombre ?? "Sin obra"}</p>
+          <label className="label" htmlFor="c-obra">Obra</label>
+          {selectorObra("c-obra")}
         </div>
         {([["rubro", rubros, "Rubro"], ["subobra", subobras, "SubObra"]] as const).map(([campo, lista, texto]) => (
           <div key={campo}>
@@ -265,7 +283,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                     <span className="block py-1.5 text-celeste">{p.nombre}</span>
                   ) : (
                     <span className="flex items-center gap-1">
-                      <input value={p.nombre} onChange={(e) => cambiarProveedor(p.id, { nombre: e.target.value })} list="proveedores-conocidos" disabled={bloqueada} className={`${CELDA} font-semibold`} placeholder={`Proveedor ${i + 1}`} aria-label={`Nombre del proveedor ${i + 1}`} />
+                      <CampoProveedor valor={p.nombre} onCambio={(nombre) => cambiarProveedor(p.id, { nombre })} contratistas={contratistas} posicion={i + 1} disabled={bloqueada} className={`${CELDA} font-semibold`} />
                       {!bloqueada && <button type="button" onClick={() => quitarProveedor(p, i)} title="Quitar proveedor" aria-label={`Quitar proveedor ${i + 1}`} className="px-1 text-slate-500 hover:text-red-600">✕</button>}
                     </span>
                   )}
@@ -300,7 +318,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                       onPegar={(filas) => pegar(t.id, filas)}
                     />
                   </td>
-                  <td className="px-1 py-1"><input value={t.unidad} onChange={(e) => cambiar(t.id, { unidad: e.target.value.toUpperCase() })} list="unidades-comp" disabled={bloqueada} className={`${CELDA} w-16`} aria-label="Unidad" /></td>
+                  <td className="px-1 py-1"><select value={t.unidad} onChange={(e) => cambiar(t.id, { unidad: e.target.value })} disabled={bloqueada} className={`${CELDA} w-18`} aria-label="Unidad"><option value="">—</option>{(!t.unidad || UNIDADES.includes(t.unidad) ? UNIDADES : [t.unidad, ...UNIDADES]).map((u) => <option key={u} value={u}>{u}</option>)}</select></td>
                   <td className="px-1 py-1"><CampoNumero valor={t.cantidad} onCambio={(cantidad) => cambiar(t.id, { cantidad })} disabled={bloqueada} className={`${CELDA} w-20 text-right`} aria-label="Cantidad" /></td>
                   <td className="px-2 py-4">{!bloqueada && <button type="button" onClick={() => setTareas((xs) => xs.filter((x) => x.id !== t.id))} title="Quitar tarea" aria-label="Quitar tarea" className="text-slate-500 hover:text-red-600">✕</button>}</td>
                   {proveedores.map((p) => [
@@ -397,7 +415,6 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
         </table>
       </div>
       <datalist id="proveedores-conocidos">{conocidos.map((n) => <option key={n} value={n} />)}</datalist>
-      <datalist id="unidades-comp">{UNIDADES.map((u) => <option key={u} value={u} />)}</datalist>
 
       <div className="card space-y-3">
         <div>
@@ -412,7 +429,13 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
             </>
           ) : (
             <>
-              <button type="button" onClick={enviar} disabled={ocupado} className="btn-primary">{ocupado ? "Un momento…" : c.clickup_task_id ? "Actualizar en ClickUp" : "Enviar a ClickUp"}</button>
+              {!c.obra_id && (
+                <label className="flex items-center gap-2 text-sm text-slate-600">
+                  Para enviarla a ClickUp, elegí la obra:
+                  <span className="w-56">{selectorObra("c-obra-envio")}</span>
+                </label>
+              )}
+              <button type="button" onClick={enviar} disabled={ocupado || !c.obra_id} className="btn-primary">{ocupado ? "Un momento…" : c.clickup_task_id ? "Actualizar en ClickUp" : "Enviar a ClickUp"}</button>
               <button type="button" onClick={() => accion(() => reabrirComparativa(c.id))} disabled={ocupado} className="btn-secondary">Volver a editar</button>
               {c.clickup_url && <a href={c.clickup_url} target="_blank" rel="noreferrer" className="text-sm text-celeste hover:underline">Ver en ClickUp ↗</a>}
             </>
