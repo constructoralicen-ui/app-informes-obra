@@ -113,6 +113,11 @@ const PARTE_SEMANAL = `ESTO ES UN PARTE SEMANAL: un registro de trabajos YA REAL
 - "proximos_pasos" solo si se mencionan.
 Generá el parte semanal y el listado de trabajos realizados.`;
 
+/** Lo que Sonnet 5.6 no hizo bien con las instrucciones de siempre. Por ahora solo se usa en la prueba de costo. */
+export const PRECISIONES_SONNET = `Precisiones, tan importantes como las reglas anteriores:
+- FOTOS DE CADA TAREA: cuando un audio dice "[Este audio explica: Fotos ...]", todas las tareas y trabajos que salen de ese audio llevan en "fotos" todos esos números, aunque en la imagen el trabajo no se distinga con claridad. Quien cargó el informe ya las vinculó al grabar. "fotos" queda vacío solo si la tarea no sale de un audio con fotos ni se ve en ninguna. Si las fotos no permiten verificar el trabajo, decilo en el informe, pero igual vinculalas.
+- TÍTULOS CON MATERIALES: si el trabajo lleva materiales, el título empieza con "Provisión y ..." ("Provisión y colocación de piso", "Provisión y aplicación de pintura látex", "Provisión y ejecución de contrapiso", "Provisión e instalación de artefactos"), aunque en el audio digan solo "colocamos" o "pintamos". No lo lleva si es solo mano de obra (demolición, retiro, picado, limpieza, reparación o traslado) o si se aclara que los materiales los pone otro.`;
+
 export type OpcionesIA = Record<"rubros" | "proveedores" | "encargados" | "unidades" | "subobras", string[]>;
 
 function listaOpciones(o: OpcionesIA | null | undefined) {
@@ -147,7 +152,7 @@ export interface PedidoInforme {
 /** Arma el informe y las tareas. Con `modelo` y `esfuerzo` se prueba otra forma sin cambiar la de siempre. */
 export async function generarInforme(
   params: PedidoInforme,
-  { informeId, modelo = MODELO_CLAUDE, esfuerzo = ESFUERZO_INFORME }: { informeId?: string; modelo?: string; esfuerzo?: Esfuerzo } = {},
+  { informeId, modelo = MODELO_CLAUDE, esfuerzo = ESFUERZO_INFORME, precisiones }: { informeId?: string; modelo?: string; esfuerzo?: Esfuerzo; precisiones?: string } = {},
 ) {
   const client = new Anthropic({ maxRetries: 8 }); // usa ANTHROPIC_API_KEY; reintenta si hay muchos informes a la vez
   const hoy = new Date().toISOString().slice(0, 10);
@@ -182,7 +187,7 @@ export async function generarInforme(
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     output_config: { effort: esfuerzo, format: betaZodOutputFormat(ResultadoSchema) },
-    system: SISTEMA.replace("{HOY}", hoy),
+    system: [SISTEMA.replace("{HOY}", hoy), precisiones].filter(Boolean).join("\n\n"),
     messages: [{ role: "user", content: contenido }],
   });
   const msg = await stream.finalMessage();
