@@ -23,31 +23,35 @@ export function MenuConfiguracion({ grupos, pendientes }: { grupos: GrupoConfigu
   const total = Object.values(pendientes).reduce((a, b) => a + b, 0);
 
   const lista = grupos.map((g) => (
-    <div key={g.nombre}>
-      <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{g.nombre}</p>
-      {g.secciones.map((s) => {
-        const activa = s === actual?.seccion;
-        return (
-          <Link
-            key={s.href}
-            href={s.href}
-            aria-current={activa ? "page" : undefined}
-            onClick={() => { if (movil.current) movil.current.open = false; }}
-            className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 lg:py-1.5 ${
-              activa ? "bg-navy font-semibold text-white" : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            {s.texto}
-            {s.aviso && <Numero n={pendientes[s.aviso]} />}
-          </Link>
-        );
-      })}
+    <div key={g.nombre} className="overflow-hidden rounded-xl border border-slate-200 bg-panel">
+      <p className="flex items-center gap-2 bg-celeste/15 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-celeste">
+        <span aria-hidden>{g.icono}</span>{g.nombre}
+      </p>
+      <div className="p-1">
+        {g.secciones.map((s) => {
+          const activa = s === actual?.seccion;
+          return (
+            <Link
+              key={s.href}
+              href={s.href}
+              aria-current={activa ? "page" : undefined}
+              onClick={() => { if (movil.current) movil.current.open = false; }}
+              className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 lg:py-1 ${
+                activa ? "bg-navy font-semibold text-white" : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              {s.texto}
+              {s.aviso && <Numero n={pendientes[s.aviso]} />}
+            </Link>
+          );
+        })}
+      </div>
     </div>
   ));
 
   return (
     <>
-      <nav aria-label="Configuración" className="no-print sticky top-18 hidden max-h-[calc(100vh-5.5rem)] space-y-4 self-start overflow-y-auto border-r border-slate-200 pr-3 text-sm lg:block">
+      <nav aria-label="Configuración" className="no-print sticky top-18 hidden max-h-[calc(100vh-5.5rem)] space-y-2.5 self-start overflow-y-auto text-sm lg:block">
         {lista}
       </nav>
       {actual && (
@@ -57,7 +61,7 @@ export function MenuConfiguracion({ grupos, pendientes }: { grupos: GrupoConfigu
             <Numero n={total} />
             <span className="text-xs transition-transform group-open/menu:rotate-180">▾</span>
           </summary>
-          <nav aria-label="Configuración" className="space-y-4 border-t border-slate-200 p-3">{lista}</nav>
+          <nav aria-label="Configuración" className="space-y-3 border-t border-slate-200 p-3">{lista}</nav>
         </details>
       )}
     </>

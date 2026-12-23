@@ -281,7 +281,7 @@ export async function enviarAClickUp(id: string, origen: string): Promise<Result
 
   const obra = informe.obras as unknown as { nombre: string; clickup_list_id: string | null };
   if (!obra?.clickup_list_id) {
-    return { status: 400, error: "Esta obra no tiene lista de ClickUp configurada. Cargala en Configuración > Obras." };
+    return { status: 400, error: "Esta obra no tiene lista de ClickUp configurada. Cargala en Configuración > Obras con ClickUp." };
   }
 
   const { data: tareas } = await admin

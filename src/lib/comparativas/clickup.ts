@@ -94,7 +94,7 @@ export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB,
   const lista = c.obras?.clickup_list_id;
   const ganador = c.proveedores.find((p) => p.id === c.ganador_id);
   if (c.estado !== "finalizada" || !ganador) return falla("Primero finalizá la comparativa con su proveedor ganador.");
-  if (!lista) return falla("Esta obra no tiene lista de ClickUp configurada. Cargala en Configuración > Obras.");
+  if (!lista) return falla("Esta obra no tiene lista de ClickUp configurada. Cargala en Configuración > Obras con ClickUp.");
 
   // Reserva el envío: dos a la vez duplicarían las tareas. Si uno quedó cortado, se libera a los 5 minutos.
   const reservar = () => admin.from("comp_comparativas").update({ clickup_enviando_at: new Date().toISOString() }).eq("id", c.id);

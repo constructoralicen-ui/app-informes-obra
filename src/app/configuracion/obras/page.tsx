@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requerirAdmin } from "@/lib/auth";
 import { porCliente } from "@/lib/clientes";
 import type { Obra } from "@/lib/tipos";
@@ -9,6 +10,9 @@ export default async function AdminObrasPage() {
 
   return (
     <section className="space-y-3">
+      <p className="text-sm text-slate-500">
+        La lista de ClickUp de cada obra se vincula en <Link href="/configuracion/obras-clickup" className="text-celeste hover:underline">Obras con ClickUp</Link>.
+      </p>
       <FormObra />
       {porCliente(obras ?? []).map(({ cliente, lista }) => (
         <details key={cliente} className="group/cli space-y-2">

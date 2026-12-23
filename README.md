@@ -34,7 +34,7 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
    El primer usuario queda como administrador. Después conviene desactivar los registros abiertos en
    Supabase (*Authentication > Sign In / Providers > Allow new users to sign up*), ya que los demás
    usuarios los crea el administrador desde la app.
-5. En *Configuración*: crear las obras (con su ID de lista de ClickUp), crear usuarios y asignarlos.
+5. En *Configuración*: crear las obras, vincular cada una con su lista de ClickUp (*Conexiones > Obras con ClickUp*), crear usuarios y asignarlos.
 
 ### Dónde encontrar cada ID de ClickUp
 
