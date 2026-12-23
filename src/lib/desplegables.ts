@@ -24,9 +24,12 @@ async function listasDeObras(preferida: string | null): Promise<string[]> {
 
 /**
  * Opciones del desplegable de contratistas. Es el mismo en todas las listas de obra: se lee de la primera que
- * responda y lo tenga, empezando por la preferida. Siempre consulta a ClickUp.
+ * responda y lo tenga, empezando por la preferida. Si no se indica otra forma de leer, siempre consulta a ClickUp.
  */
-export async function contratistasDeClickUp(preferida: string | null): Promise<string[]> {
+export async function contratistasDeClickUp(
+  preferida: string | null,
+  leer: (lista: string) => Promise<CampoClickUp[]> = (lista) => obtenerCampos(lista, AbortSignal.timeout(8000)),
+): Promise<string[]> {
   const listas = await listasDeObras(preferida);
   if (!listas.length) throw new Error("ninguna obra tiene lista de ClickUp (se cargan en Configuración > Obras con ClickUp)");
   let parecido: CampoClickUp | undefined; // sin un campo "Contratista", sirve el desplegable "Proveedor"
@@ -34,7 +37,7 @@ export async function contratistasDeClickUp(preferida: string | null): Promise<s
   let fallos = 0;
   for (const lista of listas) {
     try {
-      const campo = campoContratista(await obtenerCampos(lista, AbortSignal.timeout(8000)));
+      const campo = campoContratista(await leer(lista));
       if (campo && normalizar(campo.name).startsWith("contratista")) return opcionesDe(campo);
       parecido ??= campo;
     } catch (e) {
@@ -45,6 +48,18 @@ export async function contratistasDeClickUp(preferida: string | null): Promise<s
   if (parecido) return opcionesDe(parecido);
   if (fallo) throw fallo;
   throw new Error("ninguna lista de obra tiene un desplegable de contratistas");
+}
+
+/** Contratistas para elegir en una pantalla, en orden alfabético. Vacío si ClickUp no responde enseguida. */
+export async function contratistasParaElegir(preferida: string | null): Promise<string[]> {
+  const nombres = await Promise.race([
+    contratistasDeClickUp(preferida, camposRecientes).catch((e) => {
+      console.error("No se pudieron leer los contratistas de ClickUp", e);
+      return [];
+    }),
+    new Promise<string[]>((r) => setTimeout(() => r([]), 5000)),
+  ]);
+  return [...new Set(nombres.map((n) => n.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
 }
 
 /**

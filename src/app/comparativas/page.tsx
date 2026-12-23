@@ -38,7 +38,7 @@ export default async function ComparativasPage() {
         <h1 className="text-2xl font-bold">Comparativas de proveedores</h1>
       </div>
       {error && <p className="card text-sm text-amber-800">{faltaMigracion(error) ? "Falta ejecutar la migración 026 en Supabase." : error.message}</p>}
-      {arma && obrasEditables.length > 0 && <NuevaComparativa obras={obrasEditables} />}
+      {arma && <NuevaComparativa obras={obrasEditables} />}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Guardadas</h2>
         {!grupos.length && <p className="card text-sm text-slate-500">Todavía no hay comparativas.</p>}

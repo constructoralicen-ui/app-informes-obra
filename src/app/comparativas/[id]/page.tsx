@@ -4,7 +4,7 @@ import { requerirSector, requerirSesion } from "@/lib/auth";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { driveActivo } from "@/lib/drive/conexion";
-import { opcionesVigentes } from "@/lib/desplegables";
+import { contratistasParaElegir, opcionesVigentes } from "@/lib/desplegables";
 import { parsearOpciones } from "@/lib/guia";
 import { origenComparativa } from "@/lib/comparativas/calculo";
 import { cargarComparativa, cargarMaterialesConPrecio, cargarMemoria } from "@/lib/comparativas/datos";
@@ -28,7 +28,7 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
   const desplegables = Promise.all([consulta, ajustesGuardados]).then(([d, lista]) =>
     opcionesVigentes(parsearOpciones(lista?.find((a) => a.clave === "opciones_guia")?.valor), d?.comparativa.obras?.clickup_list_id),
   );
-  const [{ perfil }, datos, { data: puede }, rubros, materiales, memoria, ajustes, drive, guia] = await Promise.all([
+  const [{ perfil }, datos, { data: puede }, rubros, materiales, memoria, ajustes, drive, guia, contratistas, { data: obras }, { data: permisos }] = await Promise.all([
     requerirSector("presupuestos"),
     consulta,
     supabase.rpc("comp_puede_editar", { c: id }),
@@ -38,6 +38,9 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
     ajustesGuardados,
     driveActivo("comparativa"),
     desplegables,
+    consulta.then((d) => contratistasParaElegir(d?.comparativa.obras?.clickup_list_id ?? null)),
+    supabase.from("obras").select("id, nombre").eq("activa", true).order("nombre"),
+    supabase.from("obra_miembros").select("obra_id").eq("user_id", user.id).eq("permiso", "editor"),
   ]);
   if (!datos) notFound();
   if (!puede || !puedeEditar(perfil, "presupuestos")) redirect(`/comparativas/${id}/ver`);
@@ -77,6 +80,8 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
           materiales={materiales}
           memoria={memoria}
           drive={drive}
+          contratistas={contratistas}
+          obras={(obras ?? []).filter((o) => perfil.rol === "admin" || permisos?.some((m) => m.obra_id === o.id))}
           rubros={guia.rubros.length ? guia.rubros : rubros.map((r) => r.nombre)}
           subobras={[...new Set(subobras.map((s) => s.nombre))]}
         />

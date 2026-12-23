@@ -1,3 +1,5 @@
+"use client";
+
 import {
   COSTO_FINAL,
   FILAS_CONDICIONES,
@@ -15,11 +17,17 @@ import {
 } from "@/lib/comparativas/calculo";
 import type { ComparativaDB } from "@/lib/comparativas/datos";
 import { pesos } from "@/lib/presupuestos/formato";
+import { AnchosColumnas, BotonUnitarios, EncabezadoPrecios } from "./ColumnasPrecio";
+import { useColumnas } from "./useColumnas";
+
+/** Ancho de unidad y cantidad. */
+const FIJAS = [52, 88];
 
 /** Comparativa en modo lectura: la tabla en la web; en el celular, un recuadro por proveedor. */
 export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativa: ComparativaDB; tareas: TareaComparada[] }) {
   const tareas = todas.filter((t) => t.nombre.trim());
   const proveedores = proveedoresCargados(c.proveedores, tareas);
+  const [columnas, medir] = useColumnas(proveedores.map((p) => p.id), FIJAS.reduce((a, b) => a + b));
   const totales = new Map(proveedores.map((p) => [p.id, totalesDe(tareas, p)]));
   const nombre = (id: string) => nombreProveedor(c.proveedores.find((p) => p.id === id)!, c.proveedores.findIndex((p) => p.id === id));
   /** Un total con tareas sin cotizar no se puede comparar con los demás. */
@@ -64,25 +72,24 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
         })}
       </div>
 
-      <div className="card hidden overflow-x-auto p-0 sm:block">
-        <table className="w-full text-sm">
+      <div className="hidden sm:block"><BotonUnitarios columnas={columnas} /></div>
+      <div ref={medir} className="card hidden overflow-x-auto p-0 sm:block">
+        <table className="w-full table-fixed text-sm">
+          <AnchosColumnas columnas={columnas} fijas={FIJAS} proveedores={proveedores.map((p) => p.id)} />
           <thead>
             <tr className="bg-slate-100">
               <th colSpan={3} />
               {proveedores.map((p) => (
-                <th key={p.id} colSpan={2} className={`border-l border-slate-300 px-3 py-2 ${p.id === c.ganador_id ? "bg-emerald-100 text-emerald-800" : p.licen ? "text-celeste" : ""}`}>
+                <th key={p.id} colSpan={columnas.columnas(p.id)} className={`border-l border-slate-300 px-3 py-2 ${p.id === c.ganador_id ? "bg-emerald-100 text-emerald-800" : p.licen ? "text-celeste" : ""}`}>
                   {p.id === c.ganador_id && "🏆 "}{nombre(p.id)}
                 </th>
               ))}
             </tr>
-            <tr className="text-left text-[0.65rem] uppercase tracking-wide text-slate-500">
-              <th className="min-w-72 px-3 py-1.5">Tareas</th>
-              <th className="px-2">U</th>
-              <th className="px-2 text-right">Cantidad</th>
-              {proveedores.map((p) => [
-                <th key={`${p.id}u`} className="border-l border-slate-300 px-3 text-right">Precio unitario</th>,
-                <th key={`${p.id}t`} className="px-3 text-right">Precio total</th>,
-              ])}
+            <tr className="text-left align-bottom text-[0.65rem] uppercase tracking-wide text-slate-500">
+              <th className="px-3 py-2">Tareas</th>
+              <th className="px-2 py-2">U</th>
+              <th className="px-2 py-2 text-right">Cantidad</th>
+              {proveedores.map((p) => <EncabezadoPrecios key={p.id} columnas={columnas} id={p.id} nombre={nombre(p.id)} />)}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
@@ -90,12 +97,12 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
               const baratos = masBaratos(proveedores, (p) => t.precios[p.id]);
               return (
                 <tr key={t.id}>
-                  <td className="px-3 py-1.5">{t.nombre}</td>
+                  <td className="px-3 py-2.5">{t.nombre}</td>
                   <td className="px-2">{t.unidad}</td>
                   <td className="px-2 text-right">{t.cantidad?.toLocaleString("es-AR") ?? "—"}</td>
                   {proveedores.map((p) => [
-                    <td key={`${p.id}u`} className={`whitespace-nowrap border-l border-slate-300 px-3 text-right ${baratos.has(p.id) ? "text-emerald-700" : "text-slate-600"}`}>{t.precios[p.id] ? pesos(t.precios[p.id]) : "—"}</td>,
-                    <td key={`${p.id}t`} className="whitespace-nowrap px-3 text-right">{t.precios[p.id] ? pesos(precioTotal(t, p.id)) : "—"}</td>,
+                    columnas.abierto(p.id) && <td key={`${p.id}u`} className={`whitespace-nowrap border-l border-slate-300 px-3 text-right ${baratos.has(p.id) ? "text-emerald-700" : "text-slate-600"}`}>{t.precios[p.id] ? pesos(t.precios[p.id]) : "—"}</td>,
+                    <td key={`${p.id}t`} className={`whitespace-nowrap px-3 text-right ${columnas.abierto(p.id) ? "" : `border-l border-slate-300 ${baratos.has(p.id) ? "text-emerald-700" : ""}`}`}>{t.precios[p.id] ? pesos(precioTotal(t, p.id)) : "—"}</td>,
                   ])}
                 </tr>
               );
@@ -103,30 +110,30 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
           </tbody>
           <tbody className="divide-y divide-slate-200 border-t-2 border-slate-300 text-slate-600">
             <tr>
-              <td colSpan={3} className="px-3 py-1.5">IVA</td>
-              {proveedores.map((p) => <td key={p.id} colSpan={2} className="border-l border-slate-300 px-3 text-right">{porcentaje(p.iva * 100)}</td>)}
+              <td colSpan={3} className="px-3 py-2.5">IVA</td>
+              {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l border-slate-300 px-3 text-right">{porcentaje(p.iva * 100)}</td>)}
             </tr>
             {condiciones.map((f) => (
               <tr key={f.clave}>
-                <td colSpan={3} className="px-3 py-1.5">{f.texto}</td>
-                {proveedores.map((p) => <td key={p.id} colSpan={2} className="border-l border-slate-300 px-3 text-right">{textoCondicion(p, f.clave) || "—"}</td>)}
+                <td colSpan={3} className="px-3 py-2.5">{f.texto}</td>
+                {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l border-slate-300 px-3 text-right">{textoCondicion(p, f.clave) || "—"}</td>)}
               </tr>
             ))}
             {([["TOTAL SIN IMPUESTOS", "neto"], [totalConIva, "total"]] as const).map(([texto, clave]) => (
               <tr key={clave} className="bg-slate-100 font-semibold text-slate-900">
                 <td colSpan={3} className="px-3 py-2">{texto}</td>
                 {proveedores.map((p) => (
-                  <td key={p.id} colSpan={2} className={`whitespace-nowrap border-l border-slate-300 px-3 text-right ${p.id === c.ganador_id ? "bg-emerald-100 text-emerald-800" : ""}`}>{pesos(totales.get(p.id)![clave])}{clave === "total" && faltan(p.id)}</td>
+                  <td key={p.id} colSpan={columnas.columnas(p.id)} className={`whitespace-nowrap border-l border-slate-300 px-3 text-right ${p.id === c.ganador_id ? "bg-emerald-100 text-emerald-800" : ""}`}>{pesos(totales.get(p.id)![clave])}{clave === "total" && faltan(p.id)}</td>
                 ))}
               </tr>
             ))}
             <tr className="font-semibold text-slate-900">
               <td colSpan={3} className="px-3 py-2">PROVEEDOR GANADOR</td>
-              {proveedores.map((p) => <td key={p.id} colSpan={2} className="border-l border-slate-300 px-3 text-right">{p.id === c.ganador_id && "🏆 Ganador"}</td>)}
+              {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l border-slate-300 px-3 text-right">{p.id === c.ganador_id && "🏆 Ganador"}</td>)}
             </tr>
             <tr className="font-semibold text-slate-900">
               <td colSpan={3} className="px-3 py-2">{COSTO_FINAL}</td>
-              {proveedores.map((p) => <td key={p.id} colSpan={2} className="whitespace-nowrap border-l border-slate-300 px-3 text-right">{!p.licen && pesos(p.costo_final)}</td>)}
+              {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="whitespace-nowrap border-l border-slate-300 px-3 text-right">{!p.licen && pesos(p.costo_final)}</td>)}
             </tr>
           </tbody>
         </table>
