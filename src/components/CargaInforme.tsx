@@ -4,22 +4,31 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { EXT, comprimirFoto } from "@/lib/medios";
+import { nombreFotos } from "@/lib/fotos";
 import { TIPOS, type TipoInforme } from "@/lib/tipoInforme";
 import { useGrabadora } from "@/lib/useGrabadora";
 import { guardarCarga, leerCarga } from "@/lib/borrador";
 
 type Medio = { blob: Blob; url: string; ext: string };
-/** Un recuadro: una foto con su texto y/o su audio. Sin foto = audio o nota general. */
-type Recuadro = { id: string; foto?: Medio; audio?: Medio; mas?: Medio[]; texto: string };
+/** Un recuadro: una o más fotos con su texto y/o su audio. Sin fotos = audio o nota general. */
+type Recuadro = { id: string; fotos: Medio[]; audio?: Medio; mas?: Medio[]; texto: string };
 type MedioG = { blob: Blob; ext: string };
-type RecuadroG = { id: string; foto?: MedioG; audio?: MedioG; mas?: MedioG[]; texto: string };
+/** `foto` es como se guardaba cuando había una sola por recuadro: puede quedar una carga así en el celular. */
+type RecuadroG = { id: string; foto?: MedioG; fotos?: MedioG[]; audio?: MedioG; mas?: MedioG[]; texto: string };
 const conUrl = (m?: MedioG): Medio | undefined => m && { ...m, url: URL.createObjectURL(m.blob) };
 const sinUrl = (m?: Medio): MedioG | undefined => m && { blob: m.blob, ext: m.ext };
-const aGuardar = (r: Recuadro): RecuadroG => ({ id: r.id, texto: r.texto, foto: sinUrl(r.foto), audio: sinUrl(r.audio), mas: r.mas?.map((m) => sinUrl(m)!) });
-const deGuardado = (r: RecuadroG): Recuadro => ({ id: r.id, texto: r.texto, foto: conUrl(r.foto), audio: conUrl(r.audio), mas: r.mas?.map((m) => conUrl(m)!) });
+const aGuardar = (r: Recuadro): RecuadroG => ({ id: r.id, texto: r.texto, fotos: r.fotos.map((m) => sinUrl(m)!), audio: sinUrl(r.audio), mas: r.mas?.map((m) => sinUrl(m)!) });
+const deGuardado = (r: RecuadroG): Recuadro => ({ id: r.id, texto: r.texto, fotos: (r.fotos ?? (r.foto ? [r.foto] : [])).map((m) => conUrl(m)!), audio: conUrl(r.audio), mas: r.mas?.map((m) => conUrl(m)!) });
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const GENERAL_VACIO: Recuadro = { id: "general", fotos: [], texto: "" };
 const ACEPTA_AUDIO = "audio/*,.opus,.ogg,.m4a,.mp3,.aac,.wav";
+
+/** Números (desde 1) de las fotos de un recuadro, contando las de los recuadros anteriores. */
+function numerosDeFotos(rs: Recuadro[], i: number) {
+  const antes = rs.slice(0, i).reduce((n, r) => n + r.fotos.length, 0);
+  return rs[i].fotos.map((_, j) => antes + j + 1);
+}
 
 /** Convierte un audio elegido del celular (por ejemplo de WhatsApp) en un formato que se pueda transcribir. */
 function medioDeAudio(f: File): Medio {
@@ -35,7 +44,7 @@ function medioDeAudio(f: File): Medio {
 export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInforme }) {
   const router = useRouter();
   const [recuadros, setRecuadros] = useState<Recuadro[]>([]);
-  const [general, setGeneral] = useState<Recuadro>({ id: "general", texto: "" });
+  const [general, setGeneral] = useState<Recuadro>(GENERAL_VACIO);
   const [estado, setEstado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -74,14 +83,17 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
     else setRecuadros((rs) => rs.map((r) => (r.id === id ? { ...r, ...cambios } : r)));
   }
 
-  async function agregarFotos(files: FileList | null) {
+  /** Con `id`, las fotos se suman a ese recuadro (mismo audio o texto). Sin `id`, cada foto abre un recuadro nuevo. */
+  async function agregarFotos(files: FileList | null, id?: string) {
     setError(null);
-    const nuevos: Recuadro[] = [];
+    // Se copia la lista antes de esperar: el campo se vacía enseguida para poder elegir de nuevo
+    const nuevas: Medio[] = [];
     for (const f of Array.from(files ?? [])) {
       const blob = await comprimirFoto(f);
-      nuevos.push({ id: crypto.randomUUID(), foto: { blob, url: URL.createObjectURL(blob), ext: "jpg" }, texto: "" });
+      nuevas.push({ blob, url: URL.createObjectURL(blob), ext: "jpg" });
     }
-    setRecuadros((rs) => [...rs, ...nuevos]);
+    if (id) setRecuadros((rs) => rs.map((r) => (r.id === id ? { ...r, fotos: [...r.fotos, ...nuevas] } : r)));
+    else setRecuadros((rs) => [...rs, ...nuevas.map((m) => ({ id: crypto.randomUUID(), fotos: [m], texto: "" }))]);
   }
 
   async function grabar(id: string) {
@@ -91,11 +103,11 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
     if (e) setError(e);
   }
 
-  /** Crea un informe y sube sus fotos y audios. Cada foto y su audio comparten el prefijo "pNN-". */
+  /** Crea un informe y sube sus fotos y audios. Las fotos de un recuadro y su audio comparten el prefijo "pNN-". */
   async function subirInforme(
     supabase: ReturnType<typeof createClient>,
     autor: string,
-    fotos: Recuadro[],
+    conFotos: Recuadro[],
     gen: Recuadro | null,
     notas: string,
     tanda: { id: string; orden: number } | null,
@@ -109,9 +121,9 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
     if (e1 || !informe) throw new Error(e1?.message ?? "No se pudo crear el informe");
 
     const archivos: { tipo: "foto" | "audio"; medio: Medio; nombre: string }[] = [];
-    fotos.forEach((r, i) => {
+    conFotos.forEach((r, i) => {
       const p = `p${String(i + 1).padStart(2, "0")}`;
-      archivos.push({ tipo: "foto", medio: r.foto!, nombre: `${p}-foto.${r.foto!.ext}` });
+      r.fotos.forEach((m, j) => archivos.push({ tipo: "foto", medio: m, nombre: `${p}-foto${j ? `-${j + 1}` : ""}.${m.ext}` }));
       if (r.audio) archivos.push({ tipo: "audio", medio: r.audio, nombre: `${p}-audio.${r.audio.ext}` });
       (r.mas ?? []).forEach((m, j) => archivos.push({ tipo: "audio", medio: m, nombre: `${p}-audio-${j + 2}.${m.ext}` }));
     });
@@ -137,10 +149,10 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return setError("Tu sesión expiró. Volvé a ingresar.");
-    const conFoto = recuadros.filter((r) => r.foto);
+    const conFoto = recuadros.filter((r) => r.fotos.length);
     const hayGeneral = !!(general.audio || general.texto.trim());
 
-    // Informe de visita: una tanda, con un informe por foto (y el comentario general como uno más).
+    // Informe de visita: una tanda, con un informe por recuadro (y el comentario general como uno más).
     // Así en la app y en ClickUp queda: Tanda > Foto > tareas.
     if (tipo === "visita") {
       const tandaId = crypto.randomUUID();
@@ -161,7 +173,7 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
               const id = await subirInforme(supabase, user.id, t.fotos, t.gen, t.notas, { id: tandaId, orden: t.orden });
               await fetch(`/api/informes/${id}/procesar?fondo=1`, { method: "POST" });
               // Ya enviado: se saca de lo pendiente
-              if (t.id === "general") setGeneral({ id: "general", texto: "" });
+              if (t.id === "general") setGeneral(GENERAL_VACIO);
               else setRecuadros((rs) => rs.filter((x) => x.id !== t.id));
             } catch (e) {
               fallas.push(e instanceof Error ? e.message : "error");
@@ -179,9 +191,9 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
       return router.push(`/obras/${obraId}`);
     }
 
-    // Parte semanal: todo junto en un solo parte. Los textos de cada foto van como notas.
+    // Parte semanal: todo junto en un solo parte. Los textos de cada recuadro van como notas, con los números de sus fotos.
     const notas = [
-      ...conFoto.map((r, i) => (r.texto.trim() ? `Foto ${i + 1}: ${r.texto.trim()}` : "")),
+      ...conFoto.map((r, i) => (r.texto.trim() ? `${nombreFotos(numerosDeFotos(conFoto, i))}: ${r.texto.trim()}` : "")),
       general.texto.trim(),
     ].filter(Boolean).join("\n");
     setEstado("Creando...");
@@ -206,6 +218,13 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
   const grabando = grabandoEn !== null;
   const bloqueo = ocupado || grabando ? "pointer-events-none opacity-50" : "";
   const vacio = !recuadros.length && !general.audio && !general.texto.trim();
+
+  /**
+   * En el parte las fotos se numeran corridas ("Fotos 2 y 3"). En la visita cada recuadro es un informe
+   * que se llama "Foto N", así que se muestra ese número y cuántas fotos tiene.
+   */
+  const etiqueta = (r: Recuadro, i: number) =>
+    tipo === "semanal" ? nombreFotos(numerosDeFotos(recuadros, i)) : `Foto ${i + 1}${r.fotos.length > 1 ? ` · ${r.fotos.length} imágenes` : ""}`;
 
   /** Texto + audio (grabar o elegir) dentro de un recuadro. */
   // Se llama como función (no como componente) para que el texto no pierda el foco al escribir
@@ -259,27 +278,60 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
       {recuadros.map((r, i) => (
         <div key={r.id} className={`card space-y-3 border-2 ${t.borde}`}>
           <div className="flex items-center justify-between">
-            <span className={`rounded-full px-3 py-1 text-sm font-semibold ${t.chip}`}>Foto {i + 1}</span>
+            <span className={`rounded-full px-3 py-1 text-sm font-semibold ${t.chip}`}>{etiqueta(r, i)}</span>
             <button className="text-sm text-red-600" onClick={() => setRecuadros((rs) => rs.filter((x) => x.id !== r.id))} disabled={ocupado || grabando}>
-              Quitar foto
+              {r.fotos.length > 1 ? "Quitar todo" : "Quitar foto"}
             </button>
           </div>
-          {r.foto && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={r.foto.url} alt={`Foto ${i + 1}`} className="max-h-80 w-full rounded-lg object-cover" />
-          )}
-          <p className="text-xs text-slate-500">Contá qué se ve en esta foto: escribilo o grabá un audio (o las dos cosas).</p>
-          {complementos(r, "Texto sobre esta foto (opcional)")}
+          <div className={r.fotos.length > 1 ? "grid grid-cols-2 gap-2 sm:grid-cols-3" : ""}>
+            {r.fotos.map((f, j) => (
+              <div key={f.url} className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={f.url}
+                  alt={r.fotos.length > 1 ? `${etiqueta(r, i)}, imagen ${j + 1}` : etiqueta(r, i)}
+                  className={`w-full rounded-lg object-cover ${r.fotos.length > 1 ? "aspect-square" : "max-h-80"}`}
+                />
+                {r.fotos.length > 1 && (
+                  <button
+                    className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-lg text-white"
+                    aria-label={`Quitar la imagen ${j + 1}`}
+                    onClick={() => cambiar(r.id, { fotos: r.fotos.filter((x) => x !== f) })}
+                    disabled={ocupado || grabando}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div>
+            <p className="mb-1 text-xs text-slate-500">¿Hace falta más de una foto para explicarlo? Sumalas acá, con el mismo audio o texto.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <label className={`btn-secondary cursor-pointer text-center ${bloqueo}`}>
+                📷 Sacar otra
+                <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { agregarFotos(e.target.files, r.id); e.target.value = ""; }} />
+              </label>
+              <label className={`btn-secondary cursor-pointer text-center ${bloqueo}`}>
+                🖼️ De la galería
+                <input type="file" accept="image/*" multiple hidden onChange={(e) => { agregarFotos(e.target.files, r.id); e.target.value = ""; }} />
+              </label>
+            </div>
+          </div>
+          <p className="text-xs text-slate-500">
+            Contá qué se ve en {r.fotos.length > 1 ? "estas fotos" : "esta foto"}: escribilo o grabá un audio (o las dos cosas).
+          </p>
+          {complementos(r, r.fotos.length > 1 ? "Texto sobre estas fotos (opcional)" : "Texto sobre esta foto (opcional)")}
         </div>
       ))}
 
       <div className="grid grid-cols-2 gap-2">
         <label className={`btn col-span-2 cursor-pointer py-5 text-lg ${t.boton} ${bloqueo}`}>
-          📷 {recuadros.length ? "Sacar otra foto" : "Sacar foto"}
+          📷 {recuadros.length ? "Sacar foto para otra nota" : "Sacar foto"}
           <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { agregarFotos(e.target.files); e.target.value = ""; }} />
         </label>
         <label className={`btn-secondary col-span-2 cursor-pointer ${bloqueo}`}>
-          🖼️ Subir fotos de la galería
+          🖼️ Subir fotos de la galería (una nota por foto)
           <input type="file" accept="image/*" multiple hidden onChange={(e) => { agregarFotos(e.target.files); e.target.value = ""; }} />
         </label>
       </div>

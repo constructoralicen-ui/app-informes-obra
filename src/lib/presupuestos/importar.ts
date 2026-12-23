@@ -11,6 +11,8 @@ export interface ResumenImportacion {
   tareasModificadas: number;
   preciosCambiados: number;
   tareasSinPrecio: number;
+  /** Tareas que toman el precio de materiales del preciario. */
+  tareasDelPreciario: number;
   tareasQueSalen: string[];
   consumos: number;
   consumosSinTarea: string[];
@@ -37,6 +39,8 @@ interface TareaDB {
   /** Lo que decía el Excel antes de cambiarlo desde la app (migración 023). */
   rubro_excel_id?: string | null;
   unidad_excel?: string | null;
+  /** Su precio de materiales sale del preciario (migración 027). */
+  material_del_preciario?: boolean;
 }
 
 /** Lee todas las filas de una tabla en páginas de 1000 (límite de Supabase). */
@@ -87,6 +91,7 @@ export async function importarPlanilla(
     tareasModificadas: 0,
     preciosCambiados: 0,
     tareasSinPrecio: 0,
+    tareasDelPreciario: 0,
     tareasQueSalen: [],
     consumos: planilla.consumos.length,
     consumosSinTarea: [],
@@ -171,9 +176,13 @@ export async function importarPlanilla(
           ...(existe.rubro_excel_id && !otroRubro ? { rubro_excel_id: null } : {}),
           ...(existe.unidad_excel && !otraUnidad ? { unidad_excel: null } : {}),
         };
+        // El Excel suma los materiales con IVA y la app sin IVA: en las tareas del preciario puede haber centavos de diferencia
+        const delExcel = convertir(t.precio_material);
+        const soloRedondeo = !!existe.material_del_preciario && t.material_con_formula && delExcel != null &&
+          Math.abs(delExcel - existe.precio_material) <= Math.max(1, existe.precio_material * 0.005);
         const precios = opciones.actualizarPrecios
           ? {
-              precio_material: convertir(t.precio_material) ?? existe.precio_material,
+              precio_material: soloRedondeo ? existe.precio_material : (convertir(t.precio_material) ?? existe.precio_material),
               precio_mano_obra: convertir(t.precio_mano_obra) ?? existe.precio_mano_obra,
             }
           : { precio_material: existe.precio_material, precio_mano_obra: existe.precio_mano_obra };
@@ -207,6 +216,12 @@ export async function importarPlanilla(
     );
 
   if (aplicar) {
+    // Mientras se importa valen los precios del Excel; el vínculo con el preciario se rehace al final
+    if (opciones.actualizarPrecios && tareasDB.some((t) => t.material_del_preciario)) {
+      const { error } = await supabase.from("pres_tareas").update({ material_del_preciario: false }).eq("material_del_preciario", true);
+      if (error) throw new Error(error.message);
+      tareasActualizar.forEach((t) => (t.material_del_preciario = false));
+    }
     for (const p of pendientes) {
       tareasInsertar.push({
         rubro_id: idRubro.get(p.claveRubro)!,
@@ -242,6 +257,18 @@ export async function importarPlanilla(
     // En la vista previa las tareas nuevas todavía no tienen id: se marcan para que los consumos las encuentren
     for (const p of pendientes) registrar(p.codigo, p.tarea.nombre, `nueva:${p.claveRubro}|${claveTexto(p.tarea.nombre)}`);
   }
+
+  // Tareas que toman el material del preciario: las que tienen fórmula en el Excel. El que descarga la app no trae
+  // fórmulas: siguen vinculadas las que ya lo estaban, si el precio del Excel sigue siendo el del preciario.
+  const conFormulas = planilla.rubros.some((r) => r.tareas.some((t) => t.material_con_formula));
+  const vinculadasAntes = new Set(tareasDB.filter((t) => t.material_del_preciario).map((t) => t.id));
+  const delPreciario = planilla.rubros.flatMap((r) =>
+    r.tareas.flatMap((t) => {
+      const id = idTareaPorRubro.get(`${r.codigo}|${claveTexto(t.nombre)}`);
+      return id && (conFormulas ? t.material_con_formula : vinculadasAntes.has(id)) ? [id] : [];
+    }),
+  );
+  resumen.tareasDelPreciario = opciones.actualizarPrecios ? delPreciario.length : vinculadasAntes.size;
 
   // ---------- Consumos ----------
   if (opciones.reemplazarConsumos && planilla.consumos.length) {
@@ -307,6 +334,19 @@ export async function importarPlanilla(
         (t) => supabase.from("pres_consumos").insert(t),
       );
     }
+  }
+
+  // Al final, con los precios, el preciario y los consumos ya cargados
+  if (aplicar && opciones.actualizarPrecios) {
+    const { data: distintas, error } = await supabase.rpc("pres_vincular_preciario", { p_tareas: delPreciario });
+    if (error && error.code !== "PGRST202") throw new Error(error.message);
+    if (error) resumen.avisos.push("Falta ejecutar la migración 027 en Supabase: las tareas no quedaron vinculadas con el preciario.");
+    const nombres = (distintas ?? []) as string[];
+    resumen.tareasDelPreciario = delPreciario.length - nombres.length;
+    if (nombres.length)
+      resumen.avisos.push(
+        `${nombres.length} ${nombres.length === 1 ? "tarea quedó" : "tareas quedaron"} con precio de materiales propio, porque el del Excel no coincide con el del preciario: ${nombres.slice(0, 10).join("; ")}${nombres.length > 10 ? "…" : ""}.`,
+      );
   }
 
   if (rubrosQueSalen.length) resumen.avisos.push(`Rubros que ya no están en el Excel y se desactivan: ${rubrosQueSalen.map((r) => r.nombre).join(", ")}.`);

@@ -1,13 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { mensajeOtraPestana, type TipoArchivo } from "@/lib/archivos";
 import { archivoDeOtraPestana } from "@/lib/reconocerArchivo";
 import { leerPlanillaMadre } from "@/lib/presupuestos/excel";
 import { importarPlanilla, type ResumenImportacion } from "@/lib/presupuestos/importar";
 import { sacarIva } from "@/lib/presupuestos/iva";
+import { detalleAjuste } from "@/lib/presupuestos/ajuste";
 import { INDICADORES } from "@/lib/presupuestos/indicadores";
+import { unidadInvalida } from "@/lib/presupuestos/rubrosMateriales";
+import { errorMigracion024 } from "@/lib/presupuestos/sugerenciasPrecio";
+import { mejorarRedaccion } from "@/lib/redaccion";
+import type { Resultado } from "./acciones-materiales";
 import { importarPreciario, leerPreciario, type ResumenPreciario } from "@/lib/presupuestos/preciario";
 
 const BASE = "/presupuestos/admin";
@@ -111,6 +117,14 @@ export async function guardarTarea(formData: FormData) {
   revalidatePath(BASE, "layout");
 }
 
+/** Vuelve a tomar el precio de materiales de una tarea del preciario, en lugar del que se cargó a mano. */
+export async function usarPrecioDelPreciario(formData: FormData) {
+  const { supabase } = await requerirAdmin();
+  const { error } = await supabase.from("pres_tareas").update({ material_del_preciario: true }).eq("id", txt(formData, "id"));
+  if (error) throw new Error(error.message);
+  revalidatePath(BASE, "layout");
+}
+
 // ---------- Preciario de materiales ----------
 export type ResultadoPreciario =
   | null
@@ -137,7 +151,7 @@ export async function importarPreciarioExcel(_prev: ResultadoPreciario, formData
     const leido = await leerPreciario(datos);
     const sinIva = ajustarIva(formData, leido.sinIva, () => leido.materiales.forEach((m) => (m.precio = sacarIva(m.precio))));
     const resumen = await importarPreciario(supabase, leido, formData.get("nuevos") === "on", aplicar);
-    if (aplicar) revalidatePath(`${BASE}/preciario`);
+    if (aplicar) revalidatePath("/presupuestos", "layout"); // los precios nuevos pasan a las tareas
     return { ok: true, aplicado: aplicar, archivo: archivo.name, resumen, sinIva };
   } catch (e) {
     return { ok: false, mensaje: `No se pudo leer el archivo: ${(e as Error).message}` };
@@ -145,55 +159,107 @@ export async function importarPreciarioExcel(_prev: ResultadoPreciario, formData
 }
 
 // ---------- Tareas nuevas ----------
-export async function resolverTareaNueva(formData: FormData) {
+/** Aprueba una tarea nueva (en la planilla madre o en el preciario de materiales), la rechaza o la reabre. */
+export async function resolverTareaNueva(formData: FormData): Promise<Resultado> {
   const { supabase } = await requerirAdmin();
+  try {
+    await resolver(supabase, formData);
+  } catch (e) {
+    return { ok: false, mensaje: (e as Error).message };
+  }
+  revalidatePath(BASE, "layout");
+  return { ok: true };
+}
+
+async function resolver(supabase: SupabaseClient, formData: FormData) {
   const id = txt(formData, "id");
   const accion = txt(formData, "accion");
   const observaciones = txt(formData, "observaciones") || null;
   const revisada_at = new Date().toISOString();
+  const guardar = async (datos: Record<string, unknown>) => {
+    const { error } = await supabase.from("pres_tareas_nuevas").update(datos).eq("id", id);
+    if (error) throw new Error(errorMigracion024(error));
+  };
 
-  if (accion === "rechazar") {
-    const { error } = await supabase.from("pres_tareas_nuevas").update({ estado: "rechazada", observaciones, revisada_at }).eq("id", id);
-    if (error) throw new Error(error.message);
-  } else if (accion === "aprobar") {
-    const rubro_id = txt(formData, "rubro_id");
-    const nombre = txt(formData, "nombre");
-    const unidad = txt(formData, "unidad").toUpperCase();
-    if (!rubro_id || !nombre || !unidad) throw new Error("Para aprobarla elegí el rubro y completá nombre y unidad");
-    const { count } = await supabase.from("pres_tareas").select("id", { count: "exact", head: true }).eq("rubro_id", rubro_id);
-    const { data: tarea, error } = await supabase
-      .from("pres_tareas")
-      .insert({
-        rubro_id,
-        nombre,
-        unidad,
-        precio_material: num(formData, "precio_material") ?? 0,
-        precio_mano_obra: num(formData, "precio_mano_obra") ?? 0,
-        orden: count ?? 0,
-      })
+  if (accion === "rechazar") return guardar({ estado: "rechazada", observaciones, revisada_at });
+  if (accion === "reabrir") return guardar({ estado: "pendiente", revisada_at: null });
+  if (accion !== "aprobar") return;
+
+  const { data: actual } = await supabase.from("pres_tareas_nuevas").select("estado").eq("id", id).maybeSingle();
+  if (actual?.estado !== "pendiente") throw new Error("Esta tarea ya fue resuelta. Actualizá la página.");
+  const rubro_id = txt(formData, "rubro_id");
+  const nombre = txt(formData, "nombre").replace(/\s+/g, " ");
+  const unidad = txt(formData, "unidad").toUpperCase();
+  const precio_material = num(formData, "precio_material");
+  if (!rubro_id || !nombre || !unidad) throw new Error("Para aprobarla elegí el rubro y completá nombre y unidad");
+  const resuelta = { estado: "aprobada", observaciones, revisada_at, nombre, unidad, precio_material };
+
+  if (txt(formData, "destino") === "preciario") {
+    if (unidadInvalida(unidad)) throw new Error(`"${unidad}" no es una unidad de material`);
+    const { data: material, error } = await supabase
+      .from("pres_materiales")
+      .insert({ nombre, unidad, rubro_id, precio: precio_material })
       .select("id")
       .single();
-    if (error) throw new Error(error.message.includes("duplicate") ? "Esa tarea ya existe en el rubro elegido" : error.message);
-    const { error: e2 } = await supabase
-      .from("pres_tareas_nuevas")
-      .update({
-        estado: "aprobada",
-        observaciones,
-        revisada_at,
-        tarea_id: tarea.id,
-        rubro_id,
-        nombre,
-        unidad,
-        precio_material: num(formData, "precio_material"),
-        precio_mano_obra: num(formData, "precio_mano_obra"),
-      })
-      .eq("id", id);
-    if (e2) throw new Error(e2.message);
-  } else if (accion === "reabrir") {
-    const { error } = await supabase.from("pres_tareas_nuevas").update({ estado: "pendiente", revisada_at: null }).eq("id", id);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(error.code === "23505" ? "Ese material ya existe en el preciario con esa unidad" : error.message);
+    return guardar({ ...resuelta, precio_mano_obra: null, material_id: material.id });
   }
-  revalidatePath(BASE, "layout");
+
+  const precio_mano_obra = num(formData, "precio_mano_obra");
+  const { count } = await supabase.from("pres_tareas").select("id", { count: "exact", head: true }).eq("rubro_id", rubro_id);
+  const { data: tarea, error } = await supabase
+    .from("pres_tareas")
+    .insert({ rubro_id, nombre, unidad, precio_material: precio_material ?? 0, precio_mano_obra: precio_mano_obra ?? 0, orden: count ?? 0 })
+    .select("id")
+    .single();
+  if (error) throw new Error(error.code === "23505" ? "Esa tarea ya existe en el rubro elegido" : error.message);
+  return guardar({ ...resuelta, precio_mano_obra, rubro_id, tarea_id: tarea.id });
+}
+
+/** Pide a la IA una mejor redacción para las tareas pendientes y la guarda, así no se vuelve a pedir. */
+export async function sugerirRedacciones(ids: string[]): Promise<Resultado<{ textos: Record<string, string> }>> {
+  const { supabase } = await requerirAdmin();
+  try {
+    const [{ data: tareas }, { data: rubros }] = await Promise.all([
+      supabase.from("pres_tareas_nuevas").select("id, nombre, unidad, rubro_id").in("id", ids.slice(0, 120)).eq("estado", "pendiente"),
+      supabase.from("pres_rubros").select("id, nombre"),
+    ]);
+    const nombreRubro = new Map(rubros?.map((r) => [r.id, r.nombre as string]));
+    const textos = await mejorarRedaccion(
+      supabase,
+      (tareas ?? []).map((t) => ({ id: t.id, texto: t.nombre, unidad: t.unidad, rubro: nombreRubro.get(t.rubro_id) })),
+    );
+    await Promise.all(
+      (tareas ?? []).filter((t) => textos[t.id]).map((t) =>
+        supabase.from("pres_tareas_nuevas").update({ nombre_sugerido: textos[t.id], sugerido_para: t.nombre }).eq("id", t.id),
+      ),
+    );
+    return { ok: true, textos };
+  } catch (e) {
+    console.error("Redacción de tareas nuevas:", e);
+    return { ok: false, mensaje: "La IA no respondió: por ahora no hay redacción sugerida." };
+  }
+}
+
+// ---------- Precios sugeridos ----------
+/** Aprueba (cambia el precio en la planilla madre o el preciario), rechaza o reabre una sugerencia de precio. */
+export async function resolverSugerencia(formData: FormData): Promise<Resultado> {
+  const { supabase } = await requerirAdmin();
+  try {
+    const { error } = await supabase.rpc("pres_resolver_sugerencia", {
+      p_id: txt(formData, "id"),
+      p_accion: txt(formData, "accion"),
+      p_material: num(formData, "precio_material"),
+      p_mano_obra: num(formData, "precio_mano_obra"),
+      p_obs: txt(formData, "observaciones"),
+    });
+    if (error) return { ok: false, mensaje: errorMigracion024(error) };
+  } catch (e) {
+    return { ok: false, mensaje: (e as Error).message };
+  }
+  // Los precios se ven en los presupuestos, en la consulta de precios y en los informes
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 // ---------- Ajustes ----------
@@ -205,14 +271,18 @@ export async function aplicarAjuste(_prev: ResultadoAjuste, formData: FormData):
     const material = (num(formData, "pct_material") ?? 0) / 100;
     const manoObra = (num(formData, "pct_mano_obra") ?? 0) / 100;
     if (Math.abs(material) > 1 || Math.abs(manoObra) > 1) return { ok: false, mensaje: "El ajuste no puede superar el 100 %." };
-    const { error } = await supabase.rpc("pres_aplicar_ajuste", {
+    // Sin la 027 el ajuste viejo no toca el preciario y deja la lista madre desfasada
+    const { error: falta } = await supabase.from("pres_ajustes").select("materiales_afectados").limit(1);
+    if (falta) return { ok: false, mensaje: "Falta ejecutar la migración 027 en Supabase para poder ajustar los precios." };
+    const { data: id, error } = await supabase.rpc("pres_aplicar_ajuste", {
       p_material: material,
       p_mano_obra: manoObra,
       p_obs: txt(formData, "observaciones"),
     });
     if (error) return { ok: false, mensaje: error.message };
-    revalidatePath(BASE, "layout");
-    return { ok: true, mensaje: "Ajuste aplicado a todos los precios de la planilla madre." };
+    revalidatePath("/presupuestos", "layout");
+    const { data: a } = await supabase.from("pres_ajustes").select("materiales_afectados, tareas_recalculadas, tareas_afectadas").eq("id", id).maybeSingle();
+    return { ok: true, mensaje: `Ajuste aplicado: ${a ? detalleAjuste(a) : "precios actualizados"}.` };
   } catch (e) {
     return { ok: false, mensaje: (e as Error).message };
   }

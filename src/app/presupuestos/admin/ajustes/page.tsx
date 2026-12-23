@@ -3,6 +3,7 @@ import { requerirBackPresupuestos as requerirAdmin } from "@/lib/auth";
 import { deshacerAjuste, guardarIndicadores } from "../acciones";
 import { AplicarAjuste, type Recomendado } from "@/components/presupuestos/AplicarAjuste";
 import { numeroCampo } from "@/lib/presupuestos/formato";
+import { detalleAjuste } from "@/lib/presupuestos/ajuste";
 import { Fragment } from "react";
 import { PAGINA_CAC, combinar, obtenerCac } from "@/lib/presupuestos/cac";
 import { PAGINA_ICC, PAGINA_IPC, obtenerIcc, obtenerIpc } from "@/lib/presupuestos/indec";
@@ -44,7 +45,7 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
   // Últimos 7 meses (más uno anterior para calcular variaciones)
   const meses: string[] = [periodo];
   for (let i = 0; i < 7; i++) meses.push(mesAnterior(meses[meses.length - 1]));
-  const [{ data: filas }, { data: ajustes }, cac, icc, ipc] = await Promise.all([
+  const [{ data: filas }, { data: ajustes }, { data: alcances }, cac, icc, ipc] = await Promise.all([
     supabase.from("pres_indicadores").select("periodo, indicador, valor, variacion").in("periodo", meses).returns<FilaIndicador[]>(),
     supabase
       .from("pres_ajustes")
@@ -52,6 +53,8 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
       .order("id", { ascending: false })
       .limit(50)
       .returns<Ajuste[]>(),
+    // Aparte, para que la página ande aunque falte la migración 027
+    supabase.from("pres_ajustes").select("id, materiales_afectados, tareas_recalculadas, tareas_afectadas").order("id", { ascending: false }).limit(50),
     obtenerCac(),
     obtenerIcc(),
     obtenerIpc(),
@@ -82,6 +85,7 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
       esDelMes: m === periodo,
     };
   };
+  const alcance = new Map(alcances?.map((a) => [a.id, a]));
   const ultimoAplicado = ajustes?.find((a) => a.estado === "aplicado")?.id;
   const columnas = meses.slice(0, 6).reverse();
   const grupos: Grupo[] = ["material", "mano_obra", "referencia"];
@@ -235,7 +239,7 @@ export default async function AjustesPage({ searchParams }: PageProps<"/presupue
                 <span className="w-40">{fechaHora(a.created_at)}</span>
                 <span>Materiales <b>{pct(Number(a.pct_material))}</b></span>
                 <span>Mano de obra <b>{pct(Number(a.pct_mano_obra))}</b></span>
-                <span className="text-slate-500">{a.tareas_afectadas} tareas</span>
+                <span className="text-slate-500">{alcance.has(a.id) ? detalleAjuste(alcance.get(a.id)!) : `${a.tareas_afectadas} tareas`}</span>
                 <span className="flex-1 text-slate-500">{a.observaciones}</span>
                 {a.estado === "deshecho" ? (
                   <span className="text-xs text-amber-600">Deshecho {a.deshecho_at && fechaHora(a.deshecho_at)}</span>

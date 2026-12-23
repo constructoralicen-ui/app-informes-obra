@@ -49,6 +49,7 @@ export const ResultadoSchema = z.object({
   tareas: z.array(
     z.object({
       titulo: z.string(),
+      texto_original: z.string().describe("La frase del audio o la nota de la que sale la tarea, textual; vacío si solo sale de una foto"),
       rubro: z.string(),
       proveedor: z.string(),
       encargado: z.string(),
@@ -75,6 +76,7 @@ Reglas para las tareas:
 - REDACCIÓN PROFESIONAL: el título NO copia cómo se habló en el audio. Escribilo como un ítem de pliego o cómputo de obra, con terminología técnica de construcción en Argentina, corto y claro (idealmente menos de 12 palabras).
   Ejemplos: "poner cerámicos" → "Provisión y colocación de revestimiento cerámico en piso"; "tapar las canaletas de la luz" → "Cierre de canaletas de instalación eléctrica"; "arreglar la humedad" → "Tratamiento de humedad en muro"; "pintar" → "Pintura látex interior en muros"; "picar la pared" → "Picado de revoque"; "falta la tapa" → "Provisión e instalación de tapa de cámara".
   No pongas la ubicación ni la cantidad en el título si van en sus campos.
+- "texto_original": copiá TEXTUAL la parte del audio o de la nota que pide esta tarea, con las palabras de quien habló, sin corregir ni resumir (solo esa parte, no todo el audio). Si la tarea sale únicamente de una foto, dejalo vacío.
 - "rubro": el rubro de obra (ej. Albañilería, Electricidad, Sanitarios, Pintura, Herrería, Estructura, Carpintería, Instalaciones, Limpieza, Seguridad e higiene, Administración). Si no es claro, el más probable.
 - "proveedor": empresa o gremio que la ejecuta si se menciona o se deduce; si no, cadena vacía.
 - "encargado": persona responsable si se menciona; si no, cadena vacía (se asigna a quien cargó el informe). Si coincide con un usuario de la lista, usá ese nombre exacto.
@@ -82,7 +84,7 @@ Reglas para las tareas:
 - "ubicacion": dónde se hace la tarea dentro de la obra (piso, unidad funcional, ambiente, sector), tal como se dice en el audio.
 - "subobra": el sector, torre, edificio o etapa de la obra al que pertenece, si se menciona o se ve.
 - "cantidad" y "unidad": solo si se dice o se puede medir claramente (ej. "12" y "m2"). No estimes cantidades que nadie dijo.
-- "fotos": los números de las fotos que muestran lo que hay que hacer en esa tarea. Normalmente una; puede haber varias o ninguna.
+- "fotos": los números de las fotos que muestran lo que hay que hacer en esa tarea. Puede ser una, varias o ninguna. Si un mismo audio o nota explica varias fotos, son distintas vistas de lo mismo: asigná a cada tarea todas las que la muestran, y no repitas la tarea por cada foto.
 - "fecha_limite": solo si se menciona o se deduce de una fecha concreta (hoy es {HOY}). Formato YYYY-MM-DD.
 - Si te paso opciones válidas de ClickUp para un campo, usá exactamente una de esas opciones (o vacío si no corresponde ninguna).
 - No inventes datos que no estén en los audios, las notas o las fotos.

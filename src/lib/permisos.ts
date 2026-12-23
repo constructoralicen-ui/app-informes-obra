@@ -7,7 +7,7 @@ export type Sector = "informes" | "partes" | "presupuestos" | "precios";
 export const SECTORES: { clave: Sector; nombre: string; lectura: string; edicion: string }[] = [
   { clave: "informes", nombre: "Informes de visita", lectura: "Ver y descargar informes", edicion: "Cargar, editar y enviar a ClickUp" },
   { clave: "partes", nombre: "Partes semanales", lectura: "Ver y descargar partes", edicion: "Cargar y editar partes" },
-  { clave: "presupuestos", nombre: "Presupuestos", lectura: "Ver y descargar presupuestos", edicion: "Armar y modificar presupuestos" },
+  { clave: "presupuestos", nombre: "Presupuestos y comparativas", lectura: "Ver y descargar presupuestos y comparativas", edicion: "Armar y modificar presupuestos y comparativas" },
   { clave: "precios", nombre: "Precios", lectura: "Consultar precios", edicion: "Además, usar el back de presupuestos (planilla madre, materiales y ajustes)" },
 ];
 
@@ -29,6 +29,6 @@ export const puedeVerObras = (perfil: Perfil | null) => puedeVer(perfil, "inform
 export function puedeVerEnlace(perfil: Perfil | null, href: string) {
   if (href.startsWith("/obras")) return puedeVer(perfil, href.includes("tipo=semanal") ? "partes" : "informes");
   if (href.startsWith("/presupuestos/precios")) return puedeVer(perfil, "precios");
-  if (href.startsWith("/presupuestos")) return puedeVer(perfil, "presupuestos");
+  if (href.startsWith("/presupuestos") || href.startsWith("/comparativas")) return puedeVer(perfil, "presupuestos");
   return true;
 }

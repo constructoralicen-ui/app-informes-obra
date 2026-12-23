@@ -42,6 +42,8 @@ export interface Tarea {
   informe_id: string;
   obra_id: string;
   titulo: string;
+  /** Lo que se dijo en el audio o la nota, textual (migración 024). */
+  texto_original?: string | null;
   descripcion: string | null;
   rubro: string | null;
   proveedor: string | null;

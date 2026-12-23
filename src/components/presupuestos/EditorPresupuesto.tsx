@@ -21,6 +21,7 @@ import { claveTexto } from "@/lib/presupuestos/texto";
 import { CampoNumero, CampoUbicacion } from "./Campos";
 import { EditarBase, useEditarBase, type CambioBase } from "./EditarBase";
 import { EditarTarea, type DatosTarea } from "./EditarTarea";
+import { BotonSugerir } from "./SugerirPrecio";
 import { useAnchoPanel } from "./useAnchoPanel";
 
 export interface TareaMadre {
@@ -519,11 +520,13 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                           {verMo && <td className="px-2 py-1.5 text-right text-slate-600">{pesos(it.precio_mano_obra)}</td>}
                           <td className="px-2 py-1.5 text-right font-medium" title={`P.U. ${pesos(precioUnitario(it, vista))}`}>{pesos(totalItem(it, vista))}</td>
                           <td className="px-2 py-1.5 text-right">
+                            {!puedeEditar && it.tarea_id && !it.tarea_nueva_id && <BotonSugerir tipo="tarea" id={it.tarea_id} />}
                             {puedeEditar && (
                               <span className="flex justify-end gap-1">
                                 {esAdmin && abrirBase && it.tarea_id && !it.tarea_nueva_id && (
                                   <button type="button" onClick={() => cambiarRubroUnidad(it)} title="Cambiar rubro o unidad" aria-label={`Cambiar rubro o unidad de ${it.nombre}`} className="text-slate-500 hover:text-celeste">⇄</button>
                                 )}
+                                {it.tarea_id && !it.tarea_nueva_id && <BotonSugerir tipo="tarea" id={it.tarea_id} />}
                                 <button type="button" onClick={() => otraUbicacion(it)} title="Agregar en otra ubicación" className="text-slate-500 hover:text-celeste">⧉</button>
                                 <button type="button" onClick={() => quitar(it.key)} title="Quitar" className="text-slate-500 hover:text-red-600">✕</button>
                               </span>
@@ -586,7 +589,7 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                         <td className="px-3 py-2 text-slate-500">{m.material_id ? <EditarBase tipo="material" id={m.material_id}>{m.unidad}</EditarBase> : m.unidad}</td>
                         <td className="px-3 py-2 text-right text-slate-500">{m.calculada.toLocaleString("es-AR", { maximumFractionDigits: 3 })}</td>
                         <td className="px-3 py-2 text-right font-semibold">{m.comprar.toLocaleString("es-AR", { maximumFractionDigits: 2 })}</td>
-                        <td className="px-3 py-2 text-right text-slate-500">{m.precio == null ? <span className="text-amber-600">sin precio</span> : pesos(m.precio)}</td>
+                        <td className="px-3 py-2 text-right text-slate-500">{m.precio == null ? <span className="text-amber-600">sin precio</span> : pesos(m.precio)}{m.material_id && <BotonSugerir tipo="material" id={m.material_id} className="ml-2 text-slate-500 hover:text-celeste" />}</td>
                         <td className="px-4 py-2 text-right">{m.subtotal == null ? "—" : pesos(m.subtotal)}</td>
                       </tr>
                     ))}

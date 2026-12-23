@@ -11,6 +11,7 @@ import { AccionesInforme } from "@/components/AccionesInforme";
 import { TareasEditor } from "@/components/TareasEditor";
 import { parsearOpciones } from "@/lib/guia";
 import { EliminarInforme } from "@/components/EliminarInforme";
+import { SugerirPrecios } from "@/components/presupuestos/SugerirPrecio";
 import { PresupuestosInforme } from "@/components/presupuestos/PresupuestosInforme";
 import { ajustesGuia } from "@/lib/presupuestos/datosPedido";
 import { urlFoto } from "@/lib/fotos";
@@ -182,10 +183,11 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
       <section className="card space-y-3">
         <div>
           <h2 className="text-lg font-semibold">{semanal ? "Trabajos realizados" : "Tareas a ejecutar"}</h2>
-          {puede && !!tareas?.length && (
-            <p className="no-print text-sm text-slate-500">Tocá {semanal ? "un trabajo" : "una tarea"} para editar sus datos.</p>
+          {!!tareas?.length && (
+            <p className="no-print text-sm text-slate-500">Tocá {semanal ? "un trabajo" : "una tarea"} para {puede ? "editar sus datos" : "ver el detalle"} o sugerir un precio.</p>
           )}
         </div>
+        <SugerirPrecios sector={semanal ? "parte" : "informe"} origen={[informe.titulo ?? T.nombre, obra.nombre].filter(Boolean).join(" · ")}>
         <TareasEditor
           informeId={id}
           obraId={obra.id}
@@ -200,6 +202,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
           enClickUp={!!informe.clickup_task_id}
           semanal={semanal}
         />
+        </SugerirPrecios>
       </section>
 
       {!semanal && puedeVer(perfil, "presupuestos") && (

@@ -6,6 +6,10 @@ import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { EliminarInforme } from "@/components/EliminarInforme";
 import { CompartirPdf } from "@/components/CompartirPdf";
 import { PresupuestosObra, type PresupuestoDeObra } from "@/components/presupuestos/PresupuestosObra";
+import { COLUMNAS_LISTA, ListaComparativas, type FilaComparativa } from "@/components/comparativas/ListaComparativas";
+import { NuevaComparativa } from "@/components/comparativas/NuevaComparativa";
+import { esCelular } from "@/lib/dispositivo";
+import { faltaMigracion } from "@/lib/comparativas/datos";
 import { puedeEditar, puedeVer, puedeVerObras, sectorDe } from "@/lib/permisos";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
@@ -17,14 +21,19 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   const { id } = await params;
   const pestana = (await searchParams).ver;
   const enPresupuestos = pestana === "presupuestos";
+  const enComparativas = pestana === "comparativas";
+  /** Pestañas de costos: usan el sector Presupuestos en lugar del de informes o partes. */
+  const enCostos = enPresupuestos || enComparativas;
   const { supabase, user } = await requerirSesion();
   const presupuestosDeObra = supabase.from("pres_presupuestos");
-  const [{ perfil }, { data: obra }, { data: informes }, { data: presupuestos, count: nPresupuestos }, { data: permiso }] = await Promise.all([
+  const comparativasDeObra = supabase.from("comp_comparativas");
+  const [{ perfil }, { data: obra }, { data: informes }, { data: presupuestos, count: nPresupuestos }, { data: permiso }, { data: comparativas, count: nComparativas, error: eComparativas }, celular] = await Promise.all([
     requerirUsuario(),
     supabase.from("obras").select("*").eq("id", id).single(),
     supabase
       .from("informes")
-      .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, tipo, tanda_id, tanda_orden, tandas(titulo), profiles(nombre, email), tareas(count)")
+      .select("id, titulo, estado, error, clickup_task_id, created_at, autor_id, tipo, tanda_id, tanda_orden, tandas(titulo), profiles(nombre, email), tareas(count), fotos:archivos(count)")
+      .eq("fotos.tipo", "foto")
       .eq("obra_id", id)
       .order("created_at", { ascending: false }),
     // El detalle solo hace falta en su pestaña; en las otras alcanza con la cantidad
@@ -36,16 +45,27 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           .returns<PresupuestoDeObra[]>()
       : presupuestosDeObra.select("id", { count: "exact", head: true }).eq("obra_id", id).returns<PresupuestoDeObra[]>(),
     supabase.from("obra_miembros").select("permiso").eq("obra_id", id).eq("user_id", user.id).maybeSingle(),
+    enComparativas
+      ? comparativasDeObra
+          .select(COLUMNAS_LISTA, { count: "exact" })
+          .eq("obra_id", id)
+          .order("fecha", { ascending: false })
+          .order("created_at", { ascending: false })
+          .returns<FilaComparativa[]>()
+      : comparativasDeObra.select("id", { count: "exact", head: true }).eq("obra_id", id).returns<FilaComparativa[]>(),
+    esCelular(),
   ]);
   if (!obra) notFound();
   const vePresupuestos = puedeVer(perfil, "presupuestos");
-  if (enPresupuestos ? !vePresupuestos : !puedeVerObras(perfil)) redirect("/");
+  if (enCostos ? !vePresupuestos : !puedeVerObras(perfil)) redirect("/");
   const tipos = (["visita", "semanal"] as const).filter((tp) => puedeVer(perfil, sectorDe(tp)));
   // Sin acceso a los informes de visita, la obra abre en los partes
   const ver = tipos.find((tp) => tp === tipoDe(pestana)) ?? tipos[0] ?? "visita";
   const T = TIPOS[ver];
   const editaObra = perfil.rol === "admin" || permiso?.permiso === "editor";
   const carga = tipos.filter((tp) => editaObra && puedeEditar(perfil, sectorDe(tp)));
+
+  const armaComparativas = !celular && puedeEditar(perfil, "presupuestos");
 
   const cuenta = (tp: string) => (informes ?? []).filter((i) => (i.tipo ?? "visita") === tp).length;
   const filas = (informes ?? []).filter((i) => (i.tipo ?? "visita") === ver).map((i) => {
@@ -56,6 +76,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
       autorNombre: autor?.nombre ?? autor?.email ?? "Sin autor",
       tandaTitulo: (i.tandas as unknown as { titulo: string | null } | null)?.titulo ?? null,
       nTareas: (i.tareas as unknown as { count: number }[])[0]?.count ?? 0,
+      nFotos: (i.fotos as unknown as { count: number }[])[0]?.count ?? 0,
       dia: d.toLocaleDateString("en-CA", { timeZone: ZONA }), // 2026-12-17
       mes: d.toLocaleDateString("en-CA", { timeZone: ZONA }).slice(0, 7), // 2026-12
     };
@@ -123,7 +144,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link href={enPresupuestos ? "/obras" : `/obras?tipo=${ver}`} className="text-sm text-slate-500 hover:underline">← Obras</Link>
+          <Link href={enCostos ? "/obras" : `/obras?tipo=${ver}`} className="text-sm text-slate-500 hover:underline">← Obras</Link>
           <h1 className="text-2xl font-bold">{obra.nombre}</h1>
           {obra.direccion && <p className="text-slate-500">{obra.direccion}</p>}
         </div>
@@ -134,13 +155,13 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
         </div>
       </div>
 
-      <div className="flex gap-2 border-b border-slate-200">
+      <div className="flex gap-2 overflow-x-auto overflow-y-hidden border-b border-slate-200 *:shrink-0">
         {tipos.map((tp) => (
           <Link
             key={tp}
             href={tp === "visita" ? `/obras/${id}` : `/obras/${id}?ver=semanal`}
             className={`-mb-px rounded-t-lg border-b-4 px-4 py-2 text-sm font-semibold ${
-              ver === tp && !enPresupuestos ? (tp === "semanal" ? "border-teal-600 text-teal-700" : "border-orange-600 text-orange-700") : "border-transparent text-slate-500"
+              ver === tp && !enCostos ? (tp === "semanal" ? "border-teal-600 text-teal-700" : "border-orange-600 text-orange-700") : "border-transparent text-slate-500"
             }`}
           >
             {TIPOS[tp].plural} ({cuenta(tp)})
@@ -152,9 +173,23 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
         >
           Presupuestos ({nPresupuestos ?? 0})
         </Link>}
+        {vePresupuestos && <Link
+          href={`/obras/${id}?ver=comparativas`}
+          className={`-mb-px rounded-t-lg border-b-4 px-4 py-2 text-sm font-semibold ${enComparativas ? "border-celeste text-celeste" : "border-transparent text-slate-500"}`}
+        >
+          Comparativas ({nComparativas ?? 0})
+        </Link>}
       </div>
 
       {enPresupuestos && <PresupuestosObra lista={presupuestos ?? []} />}
+      {enComparativas && (
+        <div className="space-y-4">
+          {armaComparativas && editaObra && !eComparativas && <NuevaComparativa obraId={id} />}
+          {eComparativas && <p className="card text-sm text-amber-800">{faltaMigracion(eComparativas) ? "Falta ejecutar la migración 026 en Supabase." : eComparativas.message}</p>}
+          {!eComparativas && !comparativas?.length && <div className="card text-slate-600">Todavía no hay comparativas en esta obra.</div>}
+          <ListaComparativas lista={comparativas ?? []} editable={(c) => armaComparativas && (editaObra || c.autor_id === user.id)} />
+        </div>
+      )}
 
       <AutoRefrescar activo={procesando > 0} />
       {procesando > 0 && (
@@ -165,9 +200,9 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
         </div>
       )}
 
-      {!enPresupuestos && !filas.length && <div className="card text-slate-600">Todavía no hay {T.plural.toLowerCase()} en esta obra.</div>}
+      {!enCostos && !filas.length && <div className="card text-slate-600">Todavía no hay {T.plural.toLowerCase()} en esta obra.</div>}
 
-      {!enPresupuestos && [...meses.entries()].map(([mes, dias]) => {
+      {!enCostos && [...meses.entries()].map(([mes, dias]) => {
         const todos = [...dias.values()].flat();
         const nombreMes = mayuscula(
           new Date(`${mes}-15T12:00:00-03:00`).toLocaleDateString("es-AR", { month: "long", year: "numeric", timeZone: ZONA }),
@@ -209,7 +244,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
                           <div className="flex-1">
                             <p className="font-semibold">{g.items[0].tandaTitulo ?? `Informe de visita (${g.items[0].autorNombre})`}</p>
                             <p className="text-xs text-slate-500">
-                              {plural(g.items.length, "foto", "fotos")} · {plural(g.items.reduce((n, f) => n + f.nTareas, 0), "tarea", "tareas")}
+                              {plural(g.items.reduce((n, f) => n + f.nFotos, 0), "foto", "fotos")} · {plural(g.items.reduce((n, f) => n + f.nTareas, 0), "tarea", "tareas")}
                               {g.items.some((f) => f.estado === "procesando") && <span className="text-amber-700"> · procesando…</span>}
                             </p>
                           </div>

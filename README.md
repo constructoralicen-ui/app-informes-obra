@@ -73,8 +73,16 @@ Al back entran los administradores y los usuarios con el sector *Precios* en edi
   consumos como están o convertirlos con una equivalencia. En un presupuesto se puede cambiar solo ahí. Si después se sube un
   Excel que todavía trae el dato anterior, se mantiene lo editado en la app; si trae otro distinto, manda el Excel.
 - **Tareas nuevas**: las que proponen los usuarios; el administrador las aprueba (se suman a la madre) o las rechaza.
+  Cada una muestra el texto original (lo que se escribió o se dijo en el audio), quién la cargó y una redacción sugerida por la IA
+  (`src/lib/redaccion.ts`, con el glosario de la guía de lenguaje). También se puede aprobar hacia el preciario de materiales.
+- **Precios sugeridos** (requiere `024_sugerencias_precio.sql`): cualquier usuario sugiere otro precio de materiales o de mano de obra desde
+  un presupuesto o desde las tareas de un informe o parte; recién cambia al aprobarlo acá. Para sumarlo a otra pantalla: envolverla en
+  `<SugerirPrecios sector origen>` y usar `<BotonSugerir tipo id>` o `<BotonSugerir texto>`.
 - **Ajustes e indicadores**: carga mensual de UOCRA (el CAC se completa solo desde iKiwi, y el ICC y el IPC desde el INDEC); promedio recomendado separado para materiales
-  y mano de obra; ajuste de precios con historial y opción de deshacer el último.
+  y mano de obra; ajuste de precios con historial y opción de deshacer el último. Funciona como la macro del Excel (requiere
+  `027_ajuste_desde_preciario.sql`): el de materiales se aplica al preciario y pasa a las tareas vinculadas (`material_del_preciario`,
+  las que tienen fórmula en el Excel) sin ajustarlas otra vez; las de precio propio se ajustan directo; la mano de obra va aparte.
+  Una tarea vinculada se recalcula sola al cambiar un material o un consumo, y deja de estarlo si se le escribe un precio a mano.
 - **Front** (`/presupuestos`, todos los usuarios; requiere también `011_presupuestos_front.sql`): presupuestos por obra
   de la app, obra nueva o sin nombre; armado con rubros desplegables y checkbox por tarea, cantidades, subtotales,
   incidencia, IVA y vista materiales / mano de obra / ambos; listado de materiales; tareas nuevas que van al back;
@@ -92,7 +100,7 @@ Requiere `supabase/migraciones/030_google_drive.sql`. En *Ajustes > Administraci
 en Google (modo de uso personal: solo entra la cuenta que lo creó), pegar las claves, conectar la cuenta y elegir la carpeta de cada tipo
 de documento. No lleva variables de entorno: las claves quedan en `drive_conexion`, que solo lee el servidor.
 
-- Cada documento va a una subcarpeta con el nombre de su obra (presupuestos en PDF y Excel, partes semanales en PDF). Se actualiza solo
+- Cada documento va a una subcarpeta con el nombre de su obra (presupuestos y comparativas en PDF y Excel, partes semanales en PDF; el PDF de las comparativas va sin Precios Licen). Se actualiza solo
   unos 15 segundos después del último cambio; lo que quede sin subir se ve y se sube desde esa pantalla.
 - La app manda: lo que se edita en Drive no vuelve a la app. Si editaron el archivo allá, esa versión se conserva como copia
   "(editado en Drive, fecha)" antes de actualizarlo. Si lo movieron o renombraron, se respeta. Al borrar en la app no se borra de Drive.

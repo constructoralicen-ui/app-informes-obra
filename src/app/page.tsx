@@ -37,13 +37,20 @@ const GRUPOS: { titulo: string; grilla: string; accesos: Acceso[] }[] = [
   },
   {
     titulo: "Costos",
-    grilla: "grid-cols-2",
+    grilla: "grid-cols-2 sm:grid-cols-3",
     accesos: [
       {
         href: "/presupuestos",
         nombre: "Presupuesto",
         detalle: "Armar o ver presupuestos",
         icono: "M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8.5 6.5h7v3h-7zM8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17h.01M12 17h.01M15.5 17h.01",
+        fondo: COSTOS,
+      },
+      {
+        href: "/comparativas",
+        nombre: "Comparativas",
+        detalle: "Comparar proveedores y elegir ganador",
+        icono: "M12 4v16M8 20h8M5 7h14M5 7l-2.5 6h5zM19 7l-2.5 6h5zM2.5 13a2.5 2.5 0 0 0 5 0M16.5 13a2.5 2.5 0 0 0 5 0",
         fondo: COSTOS,
       },
       {

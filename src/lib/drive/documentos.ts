@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cargarComparativa } from "@/lib/comparativas/datos";
+import { archivoComparativa } from "@/lib/comparativas/exportar";
 import { datosPdf } from "@/lib/niveles";
 import { generarDocumento } from "@/lib/pdf-documento";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
@@ -48,6 +50,27 @@ export const FUENTES: Partial<Record<TipoDocumento, Fuente>> = {
         archivos: [
           { formato: "pdf", nombre, datos: Buffer.from(pdf) },
           { formato: "xlsx", nombre, datos: Buffer.from(new Uint8Array(xlsx)) },
+        ],
+      };
+    },
+  },
+  comparativa: {
+    tabla: "comp_comparativas",
+    listar: async (db) => ids(await todasLasFilas<{ id: string }>((a, b) => db.from("comp_comparativas").select("id").order("id").range(a, b))),
+    generar: async (db, id) => {
+      // El PDF es el que se comparte: va sin los precios internos. El Excel los trae y lo dice en el nombre
+      const [r, pdf, xlsx] = await Promise.all([
+        cargarComparativa(db, id),
+        archivoComparativa(db, id, "pdf", { conLicen: false }),
+        archivoComparativa(db, id, "excel"),
+      ]);
+      if (!r || !pdf || !xlsx) return null;
+      const nombre = r.comparativa.nombre;
+      return {
+        obra: pdf.obra ? { id: pdf.obra_id, nombre: pdf.obra } : null,
+        archivos: [
+          { formato: "pdf", nombre, datos: pdf.contenido },
+          { formato: "xlsx", nombre: `${nombre} (con Precios Licen)`, datos: xlsx.contenido },
         ],
       };
     },
