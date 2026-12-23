@@ -8,7 +8,7 @@ import { CamposFicha, valoresDe } from "@/components/CamposFicha";
 import { Ventana } from "@/components/presupuestos/Ventana";
 import type { CampoFicha } from "@/lib/fichas";
 
-export interface Alta { id: string; nombre: string; parecido: string | null; comparado: boolean; detalle: string; comparativaId: string | null }
+export interface Alta { id: string; nombre: string; parecido: string | null; comparado: boolean; detalle: string; encargado: string | null; comparativaId: string | null }
 
 export function Altas({ tipo, titulo, altas, campos, sinDirectorio = false, children }: {
   tipo: "contratista" | "proveedor";
@@ -57,6 +57,7 @@ export function Altas({ tipo, titulo, altas, campos, sinDirectorio = false, chil
               <div className="min-w-0 flex-1 basis-60">
                 <p className="break-words font-semibold">{a.nombre}</p>
                 <p className="text-xs text-slate-500">{a.comparativaId ? <Link href={`/comparativas/${a.comparativaId}`} className="hover:underline">{a.detalle}</Link> : a.detalle}</p>
+                <p className="text-xs text-slate-500">Comparativa hecha por: <span className="font-semibold text-slate-700">{a.encargado ?? "sin dato"}</span></p>
                 {a.parecido && <p className="text-xs text-amber-700">En ClickUp hay uno parecido: {a.parecido}</p>}
                 {!a.comparado && <p className="text-xs text-amber-700">Todavía no se comparó con ClickUp: puede que ya esté.</p>}
               </div>

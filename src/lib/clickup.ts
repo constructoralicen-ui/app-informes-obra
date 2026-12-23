@@ -539,15 +539,24 @@ export function opcionExacta(campo: CampoClickUp, nombre: string): { id: string;
   return o ? { id: campo.id, value: campo.type === "labels" ? [o.id] : o.id } : null;
 }
 
-/** Todas las tareas de una lista (también las cerradas), tal como las devuelve ClickUp. */
+/** Una página (hasta 100) de las tareas de una lista, también las cerradas. */
+export async function paginaDeTareas<T extends { name: string }>(listId: string, pagina: number): Promise<{ tareas: T[]; ultima: boolean }> {
+  const r = await llamar<{ tasks: T[]; last_page?: boolean }>(
+    `/list/${listId}/task?page=${pagina}&include_closed=true&subtasks=true`,
+    { signal: AbortSignal.timeout(45_000) },
+  );
+  return { tareas: r.tasks, ultima: r.last_page || r.tasks.length < 100 };
+}
+
+/** Todas las tareas de una lista. Pide varias páginas a la vez: de a una, una lista larga tarda minutos. */
 export async function tareasDeLista<T extends { name: string }>(listId: string): Promise<T[]> {
-  const tareas: T[] = [];
-  for (let pagina = 0; pagina < 50; pagina++) {
-    const r = await llamar<{ tasks: T[]; last_page?: boolean }>(
-      `/list/${listId}/task?page=${pagina}&include_closed=true&subtasks=true`,
-    );
-    tareas.push(...r.tasks);
-    if (r.last_page || r.tasks.length < 100) break;
+  const A_LA_VEZ = 5;
+  const primera = await paginaDeTareas<T>(listId, 0);
+  const tareas = primera.tareas;
+  for (let desde = 1, fin = primera.ultima; !fin && desde < 100; desde += A_LA_VEZ) {
+    const paginas = await Promise.all(Array.from({ length: A_LA_VEZ }, (_, i) => paginaDeTareas<T>(listId, desde + i)));
+    tareas.push(...paginas.flatMap((p) => p.tareas));
+    fin = paginas.some((p) => p.ultima);
   }
   return tareas;
 }

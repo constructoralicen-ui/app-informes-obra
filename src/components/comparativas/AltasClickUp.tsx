@@ -6,6 +6,7 @@ import { listaDirectorio, type TipoAlta } from "@/lib/comparativas/clickup";
 import { camposFicha, type CampoFicha } from "@/lib/fichas";
 import { Altas, type Alta } from "./Altas";
 
+type Persona = { nombre: string | null; email: string };
 interface AltaDB {
   id: string;
   tipo: TipoAlta;
@@ -14,10 +15,12 @@ interface AltaDB {
   comparado: boolean;
   created_at: string;
   comparativa_id: string | null;
-  comp_comparativas: { nombre: string } | null;
+  comp_comparativas: { nombre: string; profiles: Persona | null } | null;
   obras: { nombre: string } | null;
-  profiles: { nombre: string | null; email: string } | null;
+  profiles: Persona | null;
 }
+
+const nombreDe = (p: Persona | null) => p?.nombre || p?.email || null;
 
 /** Contratistas y proveedores de las comparativas que no están en ClickUp. */
 export async function AltasClickUp() {
@@ -25,7 +28,7 @@ export async function AltasClickUp() {
   const [{ data, error }, lista] = await Promise.all([
     supabase
       .from("comp_altas_clickup")
-      .select("id, tipo, nombre, parecido, comparado, created_at, comparativa_id, comp_comparativas(nombre), obras(nombre), profiles(nombre, email)")
+      .select("id, tipo, nombre, parecido, comparado, created_at, comparativa_id, comp_comparativas(nombre, profiles(nombre, email)), obras(nombre), profiles(nombre, email)")
       .eq("estado", "pendiente")
       .order("created_at", { ascending: false })
       .returns<AltaDB[]>(),
@@ -39,7 +42,8 @@ export async function AltasClickUp() {
       parecido: a.parecido,
       comparado: a.comparado,
       comparativaId: a.comparativa_id,
-      detalle: [a.comp_comparativas?.nombre, a.obras?.nombre, a.profiles?.nombre ?? a.profiles?.email].filter(Boolean).join(" · "),
+      detalle: [a.comp_comparativas?.nombre, a.obras?.nombre].filter(Boolean).join(" · "),
+      encargado: nombreDe(a.comp_comparativas?.profiles ?? a.profiles),
     }));
 
   let campos: CampoFicha[] = [];
