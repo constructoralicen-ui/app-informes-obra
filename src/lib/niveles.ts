@@ -93,7 +93,7 @@ export async function datosPdf(supabase: SupabaseClient, ids: string[]): Promise
       {
         tipo,
         titulo: inf.titulo ?? c?.titulo ?? (tipo === "semanal" ? "Parte semanal" : "Informe de visita"),
-        obra: (inf.obras as unknown as { nombre: string } | null)?.nombre ?? "",
+        obra: (inf.obras as unknown as { nombre: string } | null)?.nombre ?? "Sin obra",
         fecha: new Date(inf.created_at).toLocaleDateString("es-AR", { dateStyle: "long", timeZone: ZONA }),
         autor: autor?.nombre ?? autor?.email ?? "",
         contenido: c,

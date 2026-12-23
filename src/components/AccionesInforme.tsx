@@ -8,6 +8,7 @@ export function AccionesInforme(props: {
   informeId: string;
   estado: string;
   puedeEditar: boolean;
+  sinObra?: boolean;
   tieneLista: boolean;
   pendientes: number;
   clickupUrl: string | null;
@@ -49,7 +50,7 @@ export function AccionesInforme(props: {
             className="btn-primary"
             disabled={!!ocupado || !props.pendientes || !props.tieneLista}
             onClick={() => llamar("clickup")}
-            title={!props.tieneLista ? "La obra no tiene lista de ClickUp configurada" : undefined}
+            title={props.sinObra ? "Primero elegí la obra" : !props.tieneLista ? "La obra no tiene lista de ClickUp configurada" : undefined}
           >
             {ocupado === "clickup" ? "Enviando..." : `Enviar ${props.pendientes} tareas a ClickUp`}
           </button>
@@ -66,7 +67,7 @@ export function AccionesInforme(props: {
         )}
         {props.eliminar}
       </div>
-      {!props.tieneLista && props.puedeEditar && !props.semanal && (
+      {!props.sinObra && !props.tieneLista && props.puedeEditar && !props.semanal && (
         <p className="text-xs text-slate-500">Para enviar a ClickUp, el administrador tiene que cargar el ID de lista de esta obra.</p>
       )}
       {mensaje && (

@@ -53,11 +53,13 @@ export async function requerirSector(sector: Sector, nivel: "lectura" | "edicion
   return ctx;
 }
 
-/** Si el usuario actual puede editar un informe o parte: por la obra y por el sector. */
-export async function puedeEditarInforme(informe: { obra_id: string; tipo: unknown }) {
+/** Si el usuario actual puede editar un informe o parte: por el sector y por la obra o, si no tiene, por haberlo cargado. */
+export async function puedeEditarInforme(informe: { id?: string; obra_id: string | null; tipo: unknown }) {
   const { supabase, perfil } = await sesionActual();
   if (!puedeEditar(perfil, sectorDe(tipoDe(informe.tipo)))) return false;
-  const { data } = await supabase.rpc("puede_editar", { o: informe.obra_id });
+  const { data } = informe.obra_id
+    ? await supabase.rpc("puede_editar", { o: informe.obra_id })
+    : await supabase.rpc("puede_editar_informe", { i: informe.id });
   return !!data;
 }
 

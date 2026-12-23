@@ -9,9 +9,13 @@ import { mensajeOtraPestana, type TipoArchivo } from "@/lib/archivos";
 import { archivoDeOtraPestana } from "@/lib/reconocerArchivo";
 import { leerGuia } from "@/lib/guia";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { idDeLista, nombreLista, registrarWebhooks, type WebhookGuardado } from "@/lib/clickup";
 import { documentoDe } from "@/lib/drive/documentos";
 import { programarEnDrive } from "@/lib/drive/guardar";
+import { programarMudanza } from "@/lib/drive/medios";
+import { enviarConObraNueva } from "@/lib/procesar";
+import { tituloParte } from "@/lib/titulos";
 import { sincronizarHaciaClickUp } from "@/lib/sincronizar";
 
 // ---------- Obras (admin) ----------
@@ -321,7 +325,7 @@ export async function activarSincronizacion(): Promise<{ ok: boolean; mensaje: s
   }
 }
 
-export async function agregarTarea(informeId: string, obraId: string) {
+export async function agregarTarea(informeId: string, obraId: string | null) {
   const { supabase } = await requerirUsuario();
   const { data, error } = await supabase
     .from("tareas")
@@ -338,7 +342,7 @@ export async function borrarTarea(id: string) {
   if (data) programarEnDrive(...documentoDe(data.informes as unknown as Parameters<typeof documentoDe>[0]));
 }
 
-export async function borrarInforme(id: string, obraId: string): Promise<{ ok: boolean; mensaje: string }> {
+export async function borrarInforme(id: string, obraId: string | null): Promise<{ ok: boolean; mensaje: string }> {
   const { supabase } = await requerirUsuario();
   const { data: archivos } = await supabase.from("archivos").select("storage_path").eq("informe_id", id);
   // RLS: solo el admin o quien lo cargó pueden borrarlo
@@ -348,9 +352,39 @@ export async function borrarInforme(id: string, obraId: string): Promise<{ ok: b
   if (archivos?.length) await createAdminClient().storage.from("evidencias").remove(archivos.map((a) => a.storage_path));
   // El PDF de la visita sale sin la nota eliminada; el que ya está en Drive no se borra
   if (borrados[0].tanda_id) programarEnDrive(...documentoDe(borrados[0]));
-  revalidatePath(`/obras/${obraId}`);
+  if (obraId) revalidatePath(`/obras/${obraId}`);
   revalidatePath("/obras");
   return { ok: true, mensaje: "Eliminado" };
+}
+
+/** Le pone la obra a un informe o parte cargado sin ella (en una visita, a todas sus notas) y sigue lo que esperaba la obra: ClickUp y Google. */
+export async function asignarObraInforme(id: string, obraId: string): Promise<{ ok: boolean; mensaje: string }> {
+  const { supabase } = await requerirUsuario();
+  const { data, error } = await supabase.rpc("asignar_obra_informe", { i: id, o: obraId });
+  // P0001: mensajes propios de la función
+  if (error) return { ok: false, mensaje: error.code === "P0001" ? error.message : `No se pudo asignar la obra: ${error.message}` };
+  const ids = (data ?? []) as string[];
+
+  const admin = createAdminClient();
+  const { data: informes } = await admin.from("informes").select("id, titulo, tipo, tanda_id, estado, created_at, obras(nombre)").in("id", ids);
+  for (const i of informes ?? []) {
+    const obra = (i.obras as unknown as { nombre: string } | null)?.nombre ?? "";
+    // El título del parte lleva el nombre de la obra (salvo que lo hayan cambiado a mano)
+    if (i.tipo === "semanal" && i.titulo === tituloParte("", i.created_at))
+      await admin.from("informes").update({ titulo: tituloParte(obra, i.created_at) }).eq("id", i.id);
+    if (i.estado === "listo") programarMudanza(i.id);
+  }
+  const listo = informes?.find((i) => i.estado === "listo");
+  if (listo) programarEnDrive(...documentoDe(listo));
+  const h = await headers();
+  const origen = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
+  after(() => enviarConObraNueva(ids, origen));
+
+  ids.forEach((x) => revalidatePath(`/informes/${x}`));
+  revalidatePath("/obras");
+  revalidatePath(`/obras/${obraId}`);
+  revalidatePath("/presupuestos");
+  return { ok: true, mensaje: "Obra guardada." };
 }
 
 // ---------- Crédito de IA (admin) ----------

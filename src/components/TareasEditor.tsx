@@ -26,7 +26,7 @@ const cantidadDe = (t: Tarea) => (t.cantidad != null ? `${t.cantidad.toLocaleStr
  */
 export function TareasEditor(props: {
   informeId: string;
-  obraId: string;
+  obraId: string | null;
   obraNombre: string;
   tareasIniciales: Tarea[];
   perfiles: { id: string; nombre: string; email: string }[];

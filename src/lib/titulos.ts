@@ -18,7 +18,7 @@ const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 export const tituloVisita = (encargado: string, iso: string) => `Informe de visita (${encargado}) - ${fechaCorta(iso)}`;
 
 /** "Parte semanal - Obra - 18/12/2026" */
-export const tituloParte = (obra: string, iso: string) => `Parte semanal - ${obra} - ${fechaCorta(iso)}`;
+export const tituloParte = (obra: string, iso: string) => ["Parte semanal", obra, fechaCorta(iso)].filter(Boolean).join(" - ");
 
 /** "Foto 2 (Encargado) - Alta": cada foto de la tanda con sus tareas. */
 export function tituloFoto(etiqueta: string, encargado: string, prioridad: Prioridad | null) {

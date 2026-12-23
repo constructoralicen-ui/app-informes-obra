@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { borrarInforme } from "@/app/acciones";
 
 /** Botón para eliminar un informe (pide confirmación). */
-export function EliminarInforme(props: { id: string; obraId: string; volver?: boolean; chico?: boolean; enClickUp?: boolean }) {
+export function EliminarInforme(props: { id: string; obraId: string | null; volver?: boolean; chico?: boolean; enClickUp?: boolean }) {
   const router = useRouter();
   const [ocupado, start] = useTransition();
   function eliminar() {
@@ -17,7 +17,7 @@ export function EliminarInforme(props: { id: string; obraId: string; volver?: bo
         alert(r.mensaje);
         return;
       }
-      if (props.volver) router.push(`/obras/${props.obraId}`);
+      if (props.volver) router.push(props.obraId ? `/obras/${props.obraId}` : "/obras");
       else router.refresh();
     });
   }

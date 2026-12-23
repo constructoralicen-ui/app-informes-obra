@@ -6,7 +6,7 @@ import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { EliminarInforme } from "@/components/EliminarInforme";
 import { CompartirPdf } from "@/components/CompartirPdf";
 import { PresupuestosObra, type PresupuestoDeObra } from "@/components/presupuestos/PresupuestosObra";
-import { COLUMNAS_LISTA, ListaComparativas, type FilaComparativa } from "@/components/comparativas/ListaComparativas";
+import { COLUMNAS_LISTA, ComparativasPorRubro, type FilaComparativa } from "@/components/comparativas/ListaComparativas";
 import { NuevaComparativa } from "@/components/comparativas/NuevaComparativa";
 import { driveActivo } from "@/lib/drive/conexion";
 import { esCelular } from "@/lib/dispositivo";
@@ -189,7 +189,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           {armaComparativas && editaObra && !eComparativas && <NuevaComparativa obraId={id} />}
           {eComparativas && <p className="card text-sm text-amber-800">{faltaMigracion(eComparativas) ? "Falta ejecutar la migración 026 en Supabase." : eComparativas.message}</p>}
           {!eComparativas && !comparativas?.length && <div className="card text-slate-600">Todavía no hay comparativas en esta obra.</div>}
-          <ListaComparativas drive={drive} lista={comparativas ?? []} editable={(c) => armaComparativas && (editaObra || c.autor_id === user.id)} />
+          <ComparativasPorRubro drive={drive} lista={comparativas ?? []} editable={(c) => armaComparativas && (editaObra || c.autor_id === user.id)} />
         </div>
       )}
 

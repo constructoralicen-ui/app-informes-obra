@@ -216,7 +216,7 @@ export async function confirmarPresupuesto(
   }
 
   revalidatePath(`/informes/${informeId}`);
-  revalidatePath(`/obras/${informe.obra_id}`);
+  if (informe.obra_id) revalidatePath(`/obras/${informe.obra_id}`);
   revalidatePath("/presupuestos");
   return { ok: true, id: nuevo.id, avisos };
 }

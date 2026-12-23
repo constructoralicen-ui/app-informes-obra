@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requerirSector, requerirSesion } from "@/lib/auth";
 import { puedeEditar, puedeVer } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
+import { BotonNuevo } from "@/components/BotonNuevo";
 import { crearPresupuesto } from "./acciones";
 import { nombrePresupuesto, obraDe } from "@/lib/presupuestos/calculo";
 import { pesos } from "@/lib/presupuestos/formato";
@@ -56,21 +57,14 @@ export default async function PresupuestosPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-celeste">Presupuestos</p>
-          <h1 className="text-2xl font-bold">Presupuestos de obra</h1>
-        </div>
-        {puedeVer(perfil, "precios") && <Link href="/presupuestos/precios" className="btn-secondary">🔎 Consultar precios</Link>}
-      </div>
-
       {arma && (
+        <BotonNuevo texto="Nuevo presupuesto">
         <form action={crearPresupuesto} className="card grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <h2 className="text-lg font-semibold sm:col-span-3">Nuevo presupuesto</h2>
           <div>
             <label className="label" htmlFor="obra">Obra</label>
             <select id="obra" name="obra" className="input">
-              <option value="">Sin obra</option>
+              <option value="">Sin obra (se puede elegir después)</option>
               {obras?.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
             </select>
           </div>
@@ -80,7 +74,15 @@ export default async function PresupuestosPage() {
           </div>
           <button className="btn-primary">+ Armar presupuesto</button>
         </form>
+        </BotonNuevo>
       )}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-celeste">Presupuestos</p>
+          <h1 className="text-2xl font-bold">Presupuestos de obra</h1>
+        </div>
+        {puedeVer(perfil, "precios") && <Link href="/presupuestos/precios" className="btn-secondary">🔎 Consultar precios</Link>}
+      </div>
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Guardados</h2>
