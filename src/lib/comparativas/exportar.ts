@@ -2,8 +2,12 @@ import ExcelJS from "exceljs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { aplicarFuente, nombreArchivo } from "@/lib/presupuestos/exportar";
 import {
+  COSTO_FINAL,
   FILAS_CONDICIONES,
+  generalesDe,
   nombreProveedor,
+  numeroAnticipo,
+  observacionesDe,
   precioTotal,
   proveedoresCargados,
   textoTotalConIva,
@@ -19,6 +23,8 @@ export interface DatosExportacion {
   nombre: string;
   obra: string | null;
   fecha: string;
+  rubro: string;
+  subobra: string;
   observaciones: string | null;
   proveedores: (Proveedor & { titulo: string; ganador: boolean; totales: TotalProveedor })[];
   tareas: TareaComparada[];
@@ -51,7 +57,9 @@ export async function archivoComparativa(
     nombre: c.nombre,
     obra: c.obras?.nombre ?? null,
     fecha: c.fecha.split("-").reverse().join("/"),
-    observaciones: c.observaciones,
+    rubro: generalesDe(tareas, "rubro").join(", "),
+    subobra: generalesDe(tareas, "subobra").join(", "),
+    observaciones: observacionesDe(c),
     proveedores: cargados.map((p) => ({
       ...p,
       titulo: nombreProveedor(p, c.proveedores.indexOf(p)),
@@ -90,7 +98,8 @@ async function comparativaExcel(d: DatosExportacion) {
   ws.getColumn(5).width = 2;
 
   ws.getCell("B1").value = `COMPARATIVA: ${d.nombre.replace(/^comparativa\s*:?\s*/i, "")}`;
-  ws.getCell("B2").value = `OBRA: ${d.obra ?? ""}`;
+  ws.getCell("B2").value = [`OBRA: ${d.obra ?? ""}`, d.rubro && `RUBRO: ${d.rubro}`, d.subobra && `SUBOBRA: ${d.subobra}`].filter(Boolean).join("   ·   ");
+  ws.getCell("B2").alignment = { wrapText: true, vertical: "top" };
   ws.getCell("C2").value = `FECHA: ${d.fecha}`;
   ws.mergeCells("C2:D2");
   ["TAREAS", "U", "CANTIDAD"].forEach((t, i) => (ws.getCell(3, 2 + i).value = t));
@@ -109,10 +118,14 @@ async function comparativaExcel(d: DatosExportacion) {
   const fCond = fIva + 1;
   const fNeto = fCond + FILAS_CONDICIONES.length + 1;
   const fTotal = fNeto + 1;
+  const fGanador = fTotal + 1;
+  const fCosto = fGanador + 1;
   ws.getCell(fIva, 2).value = "IVA";
   FILAS_CONDICIONES.forEach((c, i) => (ws.getCell(fCond + i, 2).value = c.texto));
   ws.getCell(fNeto, 2).value = "TOTAL SIN IMPUESTOS";
   ws.getCell(fTotal, 2).value = d.textoTotal;
+  ws.getCell(fGanador, 2).value = "PROVEEDOR GANADOR";
+  ws.getCell(fCosto, 2).value = COSTO_FINAL;
 
   d.proveedores.forEach((p, i) => {
     const u = col(i);
@@ -135,34 +148,37 @@ async function comparativaExcel(d: DatosExportacion) {
     ws.getCell(fIva, t).numFmt = "0.0%";
     FILAS_CONDICIONES.forEach((c, n) => {
       ws.mergeCells(fCond + n, u, fCond + n, t);
-      ws.getCell(fCond + n, u).value = p[c.clave] || null;
+      const pct = c.clave === "anticipo" ? numeroAnticipo(p.anticipo) : null;
+      ws.getCell(fCond + n, u).value = pct == null ? p[c.clave] || null : pct / 100;
+      if (pct != null) ws.getCell(fCond + n, u).numFmt = Number.isInteger(pct) ? "0%" : "0.0#%";
       ws.getCell(fCond + n, u).alignment = { horizontal: "right", wrapText: true };
     });
     ws.getCell(fNeto, t).value = { formula: `SUM(${letra(t)}${primera}:${letra(t)}${ultima})`, result: p.totales.neto };
     ws.getCell(fTotal, t).value = { formula: `${letra(t)}${fNeto}*(1+${letra(t)}${fIva})`, result: p.totales.total };
-    [fNeto, fTotal].forEach((f) => (ws.getCell(f, t).numFmt = moneda));
+    ws.getCell(fGanador, t).value = p.ganador ? "GANADOR" : null;
+    ws.getCell(fGanador, t).alignment = { horizontal: "right" };
+    ws.getCell(fCosto, t).value = p.licen ? null : (p.costo_final ?? null);
+    [fNeto, fTotal, fCosto].forEach((f) => (ws.getCell(f, t).numFmt = moneda));
   });
 
   const fin = Math.max(4, ...d.proveedores.map((_, i) => col(i) + 1));
-  for (const f of [3, fNeto, fTotal])
+  for (const f of [3, fNeto, fTotal, fGanador, fCosto])
     for (let c = 1; c <= fin; c++) {
       ws.getCell(f, c).fill = RELLENO(f === 3 ? AZUL : CLARO);
       if (f === 3) ws.getCell(f, c).font = { color: { argb: "FFFFFFFF" } };
     }
   d.proveedores.forEach((p, i) => {
-    if (p.ganador) for (const f of [2, fNeto, fTotal]) [0, 1].forEach((x) => (ws.getCell(f, col(i) + x).fill = RELLENO(GANADOR)));
+    if (p.ganador) for (const f of [2, fNeto, fTotal, fGanador, fCosto]) [0, 1].forEach((x) => (ws.getCell(f, col(i) + x).fill = RELLENO(GANADOR)));
   });
 
-  const fObs = fTotal + 2;
-  const ganador = d.proveedores.find((p) => p.ganador);
-  if (ganador) ws.getCell(fObs, 2).value = `PROVEEDOR GANADOR: ${ganador.titulo}`;
+  const fObs = fCosto + 2;
   if (d.observaciones) {
-    ws.getCell(fObs + 1, 2).value = "OBSERVACIONES";
-    ws.mergeCells(fObs + 2, 2, fObs + 2, fin);
-    ws.getCell(fObs + 2, 2).value = d.observaciones;
-    ws.getCell(fObs + 2, 2).alignment = { wrapText: true, vertical: "top" };
-    ws.getRow(fObs + 2).height = 18 * Math.max(1, d.observaciones.split("\n").reduce((a, l) => a + Math.ceil((l.length + 1) / 130), 0));
+    ws.getCell(fObs, 2).value = "OBSERVACIONES";
+    ws.mergeCells(fObs + 1, 2, fObs + 1, fin);
+    ws.getCell(fObs + 1, 2).value = d.observaciones;
+    ws.getCell(fObs + 1, 2).alignment = { wrapText: true, vertical: "top" };
+    ws.getRow(fObs + 1).height = 18 * Math.max(1, d.observaciones.split("\n").reduce((a, l) => a + Math.ceil((l.length + 1) / 130), 0));
   }
-  aplicarFuente(ws, new Set([1, 2, 3, fNeto, fTotal, fObs, fObs + 1]));
+  aplicarFuente(ws, new Set([1, 2, 3, fNeto, fTotal, fGanador, fCosto, fObs]));
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

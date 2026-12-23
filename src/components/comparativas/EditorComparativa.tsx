@@ -10,10 +10,15 @@ import {
   type DatosComparativa,
 } from "@/app/comparativas/acciones";
 import {
+  COSTO_FINAL,
   FILAS_CONDICIONES,
+  generalesDe,
   masBaratos,
   nombreEnClickUp,
   nombreProveedor,
+  numeroAnticipo,
+  observacionesParaEditar,
+  porcentaje,
   precioTotal,
   proveedorNuevo,
   textoTotalConIva,
@@ -48,14 +53,15 @@ interface Props {
 
 type Mensaje = { ok: boolean; mensaje: string; avisos: string[] };
 
-const tareaVacia = (anterior?: TareaComparada): TareaComparada => ({
+type General = "rubro" | "subobra";
+
+const tareaVacia = (generales: Pick<TareaComparada, General>): TareaComparada => ({
   id: crypto.randomUUID(), nombre: "", nombre_original: null, unidad: "", cantidad: null,
-  // Las tareas de una comparativa suelen ser del mismo rubro y sector
-  rubro: anterior?.rubro ?? "", subobra: anterior?.subobra ?? "",
+  rubro: generales.rubro, subobra: generales.subobra,
   precios: {}, origen_licen: null, tarea_id: null, material_id: null,
 });
 
-const CELDA = "input px-2 py-1.5";
+const CELDA = "input px-2.5 py-2";
 const BORDE = "border-l border-slate-300";
 
 export function EditorComparativa({ comparativa: c, tareasIniciales, madre, materiales, memoria, rubros, subobras, drive }: Props) {
@@ -63,8 +69,19 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   const [fecha, setFecha] = useState(c.fecha);
   const [proveedores, setProveedores] = useState<Proveedor[]>(c.proveedores);
   const [ganador, setGanador] = useState(c.ganador_id);
-  const [observaciones, setObservaciones] = useState(c.observaciones ?? "");
-  const [tareas, setTareas] = useState<TareaComparada[]>(tareasIniciales);
+  const [observaciones, setObservaciones] = useState(() => observacionesParaEditar(c));
+  const [tareas, setTareas] = useState<TareaComparada[]>(() => {
+    // Si las tareas que tienen rubro (o subobra) tienen el mismo, es el de toda la comparativa
+    const unico = (campo: General) => { const g = generalesDe(tareasIniciales, campo); return g.length === 1 ? g[0] : null; };
+    const [rubro, subobra] = [unico("rubro"), unico("subobra")];
+    return tareasIniciales.map((t) => ({ ...t, rubro: rubro ?? t.rubro, subobra: subobra ?? t.subobra }));
+  });
+  // Rubro y subobra son de toda la comparativa, pero se guardan en cada tarea, que es donde los usan ClickUp y la
+  // memoria de precios. Si se cargaron distintos por tarea, quedan así hasta que se elija uno.
+  const varios = { rubro: generalesDe(tareas, "rubro"), subobra: generalesDe(tareas, "subobra") };
+  const general = { rubro: varios.rubro[0] ?? "", subobra: varios.subobra[0] ?? "" };
+  const cambiarGeneral = (campo: General, valor: string) =>
+    setTareas((xs) => (xs.length ? xs : [tareaVacia(general)]).map((t) => ({ ...t, [campo]: valor })));
   const [mensaje, setMensaje] = useState<Mensaje | null>(null);
   const [revisando, setRevisando] = useState(false);
   const [buscandoPrecio, setBuscandoPrecio] = useState<string | null>(null);
@@ -122,12 +139,12 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
       const i = xs.findIndex((t) => t.id === id);
       const nuevas = filas.map(([texto, unidad, cantidad], n): TareaComparada => {
         const num = cantidad ? leerNumero(cantidad) : null;
-        return { ...(n === 0 ? xs[i] : tareaVacia(xs[i])), nombre: texto, unidad: (unidad || (n === 0 ? xs[i].unidad : "")).toUpperCase(), cantidad: num != null && Number.isFinite(num) ? num : n === 0 ? xs[i].cantidad : null };
+        return { ...(n === 0 ? xs[i] : tareaVacia(general)), nombre: texto, unidad: (unidad || (n === 0 ? xs[i].unidad : "")).toUpperCase(), cantidad: num != null && Number.isFinite(num) ? num : n === 0 ? xs[i].cantidad : null };
       });
       return [...xs.slice(0, i), ...nuevas, ...xs.slice(i + 1)];
     });
   const agregar = () => {
-    const nueva = tareaVacia(tareas.at(-1));
+    const nueva = tareaVacia(general);
     setTareas((xs) => [...xs, nueva]);
     requestAnimationFrame(() => document.getElementById(`tarea-${nueva.id}`)?.focus());
   };
@@ -137,12 +154,18 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   const conPrecioLicen = (t: TareaComparada, s: Pick<SugerenciaPrecio, "precio" | "origen">) =>
     licen ? { precios: { ...t.precios, [licen.id]: s.precio }, origen_licen: s.origen } : {};
   /** Al elegir mientras se escribe, la sugerencia completa toda la tarea. */
-  const usarSugerencia = (t: TareaComparada, s: SugerenciaPrecio) =>
+  const usarSugerencia = (t: TareaComparada, s: SugerenciaPrecio) => {
     cambiar(t.id, {
       nombre: s.nombre, nombre_original: null, unidad: s.unidad || t.unidad,
-      rubro: (s.rubro && opcionParecida(s.rubro, rubros)) || t.rubro,
       tarea_id: s.tarea_id, material_id: s.material_id, ...conPrecioLicen(t, s),
     });
+    completarRubro(s.rubro);
+  };
+  /** Si la comparativa todavía no tiene rubro, toma el de la primera tarea reconocida. */
+  const completarRubro = (rubro: string | null | undefined) => {
+    const r = !general.rubro && rubro ? opcionParecida(rubro, rubros) : null;
+    if (r) cambiarGeneral("rubro", r);
+  };
   const enBusqueda = tareas.find((t) => t.id === buscandoPrecio);
   const misma = (t: TareaComparada, unidad: string) => !t.unidad || !unidad || claveUnidad(t.unidad) === claveUnidad(unidad);
 
@@ -194,12 +217,11 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
         : pendiente
           ? "Cambios sin guardar…"
           : guardado.hora ? `Guardado ${guardado.hora}` : "Guardado";
-  const opciones = (lista: string[], valor: string) => (!valor || lista.includes(valor) ? lista : [valor, ...lista]);
   const FIJA = "sticky left-0 z-10 bg-panel";
 
   return (
     <div className="space-y-4">
-      <div className="card grid gap-3 md:grid-cols-[2fr_1fr_10rem]">
+      <div className="card grid gap-3 md:grid-cols-2 xl:grid-cols-[2fr_1fr_1.2fr_1.2fr_10rem]">
         <div>
           <label className="label" htmlFor="c-nombre">Comparativa</label>
           <input id="c-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} disabled={bloqueada} className="input" />
@@ -208,6 +230,16 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
           <span className="label">Obra</span>
           <p className="py-2 text-sm">{c.obras?.nombre ?? "Sin obra"}</p>
         </div>
+        {([["rubro", rubros, "Rubro"], ["subobra", subobras, "SubObra"]] as const).map(([campo, lista, texto]) => (
+          <div key={campo}>
+            <label className="label" htmlFor={`c-${campo}`}>{texto}</label>
+            <select id={`c-${campo}`} value={varios[campo].length > 1 ? "varios" : general[campo]} onChange={(e) => cambiarGeneral(campo, e.target.value)} disabled={bloqueada} className="input">
+              {varios[campo].length > 1 && <option value="varios" disabled>Varios: {varios[campo].join(", ")}</option>}
+              <option value="">—</option>
+              {[...new Set([...varios[campo], ...lista])].map((o) => <option key={o} value={o}>{o}</option>)}
+            </select>
+          </div>
+        ))}
         <div>
           <label className="label" htmlFor="c-fecha">Fecha</label>
           <input id="c-fecha" type="date" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} disabled={bloqueada} className="input" />
@@ -226,9 +258,9 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
           <thead>
             <tr className="bg-slate-100 align-top">
               <th className={`${FIJA} bg-slate-100`} />
-              <th colSpan={5} />
+              <th colSpan={3} />
               {proveedores.map((p, i) => (
-                <th key={p.id} colSpan={2} className={`${BORDE} min-w-52 p-2 ${p.id === ganador ? "bg-emerald-100" : ""}`}>
+                <th key={p.id} colSpan={2} className={`${BORDE} min-w-64 p-2 ${p.id === ganador ? "bg-emerald-100" : ""}`}>
                   {p.licen ? (
                     <span className="block py-1.5 text-celeste">{p.nombre}</span>
                   ) : (
@@ -244,8 +276,6 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
               <th className={`${FIJA} px-3 py-1.5`}>Tareas</th>
               <th className="px-1">U</th>
               <th className="px-1 text-right">Cantidad</th>
-              <th className="px-1">Rubro</th>
-              <th className="px-1">SubObra</th>
               <th />
               {proveedores.map((p) => [
                 <th key={`${p.id}u`} className={`${BORDE} px-3 text-right`}>Precio unitario</th>,
@@ -258,7 +288,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
               const baratos = masBaratos(proveedores, (p) => t.precios[p.id]);
               return (
                 <tr key={t.id} className="align-top">
-                  <td className={`${FIJA} min-w-72 px-2 py-1`}>
+                  <td className={`${FIJA} min-w-72 px-3 py-2`}>
                     <CampoTarea
                       id={`tarea-${t.id}`}
                       valor={t.nombre}
@@ -270,22 +300,14 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                       onPegar={(filas) => pegar(t.id, filas)}
                     />
                   </td>
-                  <td className="px-1 py-1"><input value={t.unidad} onChange={(e) => cambiar(t.id, { unidad: e.target.value.toUpperCase() })} list="unidades-comp" disabled={bloqueada} className={`${CELDA} w-14`} aria-label="Unidad" /></td>
-                  <td className="px-1 py-1"><CampoNumero valor={t.cantidad} onCambio={(cantidad) => cambiar(t.id, { cantidad })} disabled={bloqueada} className={`${CELDA} w-18 text-right`} aria-label="Cantidad" /></td>
-                  {([["rubro", rubros, "Rubro"], ["subobra", subobras, "SubObra"]] as const).map(([campo, lista, texto]) => (
-                    <td key={campo} className="px-1 py-1">
-                      <select value={t[campo]} onChange={(e) => cambiar(t.id, { [campo]: e.target.value })} disabled={bloqueada} className={`${CELDA} w-28`} aria-label={texto}>
-                        <option value="">—</option>
-                        {opciones(lista, t[campo]).map((o) => <option key={o} value={o}>{o}</option>)}
-                      </select>
-                    </td>
-                  ))}
-                  <td className="px-1 py-2">{!bloqueada && <button type="button" onClick={() => setTareas((xs) => xs.filter((x) => x.id !== t.id))} title="Quitar tarea" aria-label="Quitar tarea" className="text-slate-500 hover:text-red-600">✕</button>}</td>
+                  <td className="px-1 py-1"><input value={t.unidad} onChange={(e) => cambiar(t.id, { unidad: e.target.value.toUpperCase() })} list="unidades-comp" disabled={bloqueada} className={`${CELDA} w-16`} aria-label="Unidad" /></td>
+                  <td className="px-1 py-1"><CampoNumero valor={t.cantidad} onCambio={(cantidad) => cambiar(t.id, { cantidad })} disabled={bloqueada} className={`${CELDA} w-20 text-right`} aria-label="Cantidad" /></td>
+                  <td className="px-2 py-4">{!bloqueada && <button type="button" onClick={() => setTareas((xs) => xs.filter((x) => x.id !== t.id))} title="Quitar tarea" aria-label="Quitar tarea" className="text-slate-500 hover:text-red-600">✕</button>}</td>
                   {proveedores.map((p) => [
-                    <td key={`${p.id}u`} className={`${BORDE} px-2 py-1`}>
+                    <td key={`${p.id}u`} className={`${BORDE} py-2 pl-3 pr-1`}>
                       <span className="flex items-center justify-end gap-1">
                         {p.licen && !bloqueada && <button type="button" onClick={() => setBuscandoPrecio(t.id)} disabled={!t.nombre.trim()} title="Buscar un precio de referencia" aria-label="Buscar un precio de referencia" className="disabled:opacity-30">💡</button>}
-                        <CampoNumero valor={t.precios[p.id] ?? null} onCambio={(n) => cambiarPrecio(t.id, p.id, n)} disabled={bloqueada} placeholder="—" aria-label={`Precio unitario de ${nombreProveedor(p, proveedores.indexOf(p))}`} className={`${CELDA} w-24 text-right ${baratos.has(p.id) ? "text-emerald-700" : ""}`} />
+                        <CampoNumero valor={t.precios[p.id] ?? null} formato={pesos} onCambio={(n) => cambiarPrecio(t.id, p.id, n)} disabled={bloqueada} placeholder="—" aria-label={`Precio unitario de ${nombreProveedor(p, proveedores.indexOf(p))}`} className={`${CELDA} w-32 text-right ${baratos.has(p.id) ? "text-emerald-700" : ""}`} />
                       </span>
                       {p.licen && (t.origen_licen || t.tarea_id || t.material_id || t.nombre.trim()) && (
                         <span className="mt-0.5 flex items-center justify-end gap-2 text-right text-[0.65rem] leading-tight text-slate-500">
@@ -294,7 +316,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                         </span>
                       )}
                     </td>,
-                    <td key={`${p.id}t`} className="whitespace-nowrap px-2 py-2.5 text-right">{t.precios[p.id] ? pesos(precioTotal(t, p.id)) : "—"}</td>,
+                    <td key={`${p.id}t`} className="whitespace-nowrap px-2.5 py-4 text-right">{t.precios[p.id] ? pesos(precioTotal(t, p.id)) : "—"}</td>,
                   ])}
                 </tr>
               );
@@ -302,28 +324,33 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
             {!bloqueada && (
               <tr>
                 <td className={`${FIJA} p-2`}><button type="button" onClick={agregar} className="btn-secondary px-3 py-1.5">+ Agregar tarea</button></td>
-                <td colSpan={5} />
+                <td colSpan={3} />
                 {proveedores.map((p) => <td key={p.id} colSpan={2} className={BORDE} />)}
               </tr>
             )}
           </tbody>
           <tbody className="divide-y divide-slate-200 border-t-2 border-slate-300">
             <tr>
-              <td className={`${FIJA} px-3`}>IVA (%)</td>
-              <td colSpan={5} />
+              <td className={`${FIJA} px-3`}>IVA</td>
+              <td colSpan={3} />
               {proveedores.map((p) => (
                 <td key={p.id} colSpan={2} className={`${BORDE} px-2 py-1`}>
-                  <CampoNumero valor={Math.round(p.iva * 10000) / 100} onCambio={(n) => cambiarProveedor(p.id, { iva: (n ?? 0) / 100 })} disabled={bloqueada} className={`${CELDA} text-right`} aria-label="IVA (%)" />
+                  <CampoNumero valor={Math.round(p.iva * 10000) / 100} formato={porcentaje} onCambio={(n) => cambiarProveedor(p.id, { iva: (n ?? 0) / 100 })} disabled={bloqueada} className={`${CELDA} text-right`} aria-label="IVA" />
                 </td>
               ))}
             </tr>
             {FILAS_CONDICIONES.map((f) => (
               <tr key={f.clave}>
                 <td className={`${FIJA} px-3`}>{f.texto}</td>
-                <td colSpan={5} />
+                <td colSpan={3} />
                 {proveedores.map((p) => (
                   <td key={p.id} colSpan={2} className={`${BORDE} px-2 py-1`}>
-                    <input value={p[f.clave]} onChange={(e) => cambiarProveedor(p.id, { [f.clave]: e.target.value })} disabled={bloqueada} className={`${CELDA} text-right`} aria-label={f.texto} />
+                    {f.clave === "anticipo" ? (
+                      // Lo que se escribió como texto cuando era un campo libre se sigue viendo hasta que se cargue un número
+                      <CampoNumero valor={numeroAnticipo(p.anticipo)} formato={porcentaje} onCambio={(n) => cambiarProveedor(p.id, { anticipo: n == null ? "" : String(n) })} placeholder={p.anticipo} disabled={bloqueada} className={`${CELDA} text-right`} aria-label={f.texto} />
+                    ) : (
+                      <input value={p[f.clave]} onChange={(e) => cambiarProveedor(p.id, { [f.clave]: e.target.value })} disabled={bloqueada} className={`${CELDA} text-right`} aria-label={f.texto} />
+                    )}
                   </td>
                 ))}
               </tr>
@@ -331,7 +358,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
             {([["TOTAL SIN IMPUESTOS", "neto"], [textoTotalConIva(proveedores), "total"]] as const).map(([texto, clave]) => (
               <tr key={clave} className="bg-slate-100 font-semibold">
                 <td className={`${FIJA} bg-slate-100 px-3 py-2`}>{texto}</td>
-                <td colSpan={5} />
+                <td colSpan={3} />
                 {proveedores.map((p) => {
                   const tot = totales.get(p.id)!;
                   return (
@@ -345,7 +372,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
             ))}
             <tr>
               <td className={`${FIJA} px-3 py-2 font-semibold`}>PROVEEDOR GANADOR</td>
-              <td colSpan={5} />
+              <td colSpan={3} />
               {proveedores.map((p, i) => (
                 <td key={p.id} colSpan={2} className={`${BORDE} px-3 py-2 text-center`}>
                   {!p.licen && (
@@ -354,6 +381,15 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                       {p.id === ganador ? "🏆 Ganador" : <span className="text-slate-500">Elegir<span className="sr-only"> a {nombreProveedor(p, i)}</span></span>}
                     </label>
                   )}
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <td className={`${FIJA} px-3 py-2 font-semibold`}>{COSTO_FINAL}</td>
+              <td colSpan={3} />
+              {proveedores.map((p) => (
+                <td key={p.id} colSpan={2} className={`${BORDE} px-2 py-1 ${p.id === ganador ? "bg-emerald-100" : ""}`}>
+                  {!p.licen && <CampoNumero valor={p.costo_final ?? null} formato={pesos} onCambio={(costo_final) => cambiarProveedor(p.id, { costo_final })} disabled={bloqueada} placeholder="$" className={`${CELDA} text-right font-semibold`} aria-label={COSTO_FINAL} />}
                 </td>
               ))}
             </tr>
@@ -366,7 +402,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
       <div className="card space-y-3">
         <div>
           <label className="label" htmlFor="c-obs">Observaciones</label>
-          <textarea id="c-obs" rows={3} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} disabled={bloqueada} className="input" placeholder="Descuentos, o por qué se eligió a este proveedor" />
+          <textarea id="c-obs" rows={8} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} disabled={bloqueada} className="input" placeholder="Descuentos, o por qué se eligió a este proveedor" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!cerrada ? (
@@ -391,15 +427,16 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
           madre={madre}
           onCerrar={() => setRevisando(false)}
           onRedaccion={(textos) => setTareas((xs) => xs.map((t) => (textos[t.id] ? { ...t, nombre: textos[t.id], nombre_original: t.nombre_original ?? t.nombre } : t)))}
-          onCoincidencias={(elegidas) =>
+          onCoincidencias={(elegidas) => {
             setTareas((xs) =>
               xs.map((t) => {
                 const m = elegidas[t.id];
                 if (!m) return t;
-                return { ...t, tarea_id: m.id, unidad: t.unidad || m.unidad, rubro: t.rubro || opcionParecida(m.rubro, rubros) || "", ...(misma(t, m.unidad) && m.precio ? conPrecioLicen(t, { precio: m.precio, origen: "Lista madre" }) : {}) };
+                return { ...t, tarea_id: m.id, unidad: t.unidad || m.unidad, ...(misma(t, m.unidad) && m.precio ? conPrecioLicen(t, { precio: m.precio, origen: "Lista madre" }) : {}) };
               }),
-            )
-          }
+            );
+            completarRubro(Object.values(elegidas).find((m) => m)?.rubro);
+          }}
         />
       )}
       {enBusqueda && (
