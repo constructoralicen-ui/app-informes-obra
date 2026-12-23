@@ -74,8 +74,8 @@ export function opcionesDe(campo: CampoClickUp | undefined) {
   return (campo?.type_config?.options ?? []).map(nombreOpcion).filter(Boolean);
 }
 
-export async function obtenerCampos(listId: string) {
-  const r = await llamar<{ fields: CampoClickUp[] }>(`/list/${listId}/field`);
+export async function obtenerCampos(listId: string, signal?: AbortSignal) {
+  const r = await llamar<{ fields: CampoClickUp[] }>(`/list/${listId}/field`, { signal });
   return r.fields;
 }
 

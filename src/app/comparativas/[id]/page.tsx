@@ -4,6 +4,7 @@ import { requerirSector, requerirSesion } from "@/lib/auth";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { driveActivo } from "@/lib/drive/conexion";
+import { opcionesVigentes } from "@/lib/desplegables";
 import { parsearOpciones } from "@/lib/guia";
 import { origenComparativa } from "@/lib/comparativas/calculo";
 import { cargarComparativa, cargarMaterialesConPrecio, cargarMemoria } from "@/lib/comparativas/datos";
@@ -22,28 +23,35 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
   const { id } = await params;
   if (await esCelular()) redirect(`/comparativas/${id}/ver`); // se arman solo en la web, como los presupuestos
   const { supabase, user } = await requerirSesion();
-  const [{ perfil }, datos, { data: puede }, rubros, materiales, memoria, ajustes, drive] = await Promise.all([
+  const consulta = cargarComparativa(supabase, id);
+  const ajustesGuardados = ajustesGuia(supabase);
+  const desplegables = Promise.all([consulta, ajustesGuardados]).then(([d, lista]) =>
+    opcionesVigentes(parsearOpciones(lista?.find((a) => a.clave === "opciones_guia")?.valor), d?.comparativa.obras?.clickup_list_id),
+  );
+  const [{ perfil }, datos, { data: puede }, rubros, materiales, memoria, ajustes, drive, guia] = await Promise.all([
     requerirSector("presupuestos"),
-    cargarComparativa(supabase, id),
+    consulta,
     supabase.rpc("comp_puede_editar", { c: id }),
     cargarMadre(supabase),
     cargarMaterialesConPrecio(supabase),
     cargarMemoria(supabase, id),
-    ajustesGuia(supabase),
+    ajustesGuardados,
     driveActivo("comparativa"),
+    desplegables,
   ]);
   if (!datos) notFound();
   if (!puede || !puedeEditar(perfil, "presupuestos")) redirect(`/comparativas/${id}/ver`);
   const { comparativa: c, tareas } = datos;
 
   const valor = (clave: string) => ajustes?.find((a) => a.clave === clave)?.valor as string | undefined;
-  const guia = parsearOpciones(valor("opciones_guia"));
   let enClickUp: string | undefined;
   try {
     enClickUp = (JSON.parse(valor("mapa_obras") ?? "{}") as Record<string, string>)[c.obras?.nombre ?? ""];
   } catch {}
   const nombresObra = [c.obras?.nombre, enClickUp].filter((x): x is string => !!x).map(claveTexto);
   const deLaObra = guia.subobras.filter((s) => s.obra && nombresObra.includes(claveTexto(s.obra)));
+  // Las que se agregaron en ClickUp después de la guía no dicen de qué obra son: se ofrecen en todas
+  const subobras = deLaObra.length ? [...deLaObra, ...guia.subobras.filter((s) => !s.obra)] : guia.subobras;
 
   return (
     <div className="space-y-4">
@@ -70,7 +78,7 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
           memoria={memoria}
           drive={drive}
           rubros={guia.rubros.length ? guia.rubros : rubros.map((r) => r.nombre)}
-          subobras={(deLaObra.length ? deLaObra : guia.subobras).map((s) => s.nombre)}
+          subobras={[...new Set(subobras.map((s) => s.nombre))]}
         />
       </SugerirPrecios>
     </div>

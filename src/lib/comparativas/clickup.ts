@@ -8,11 +8,10 @@ import {
   idPresupuesto,
   nombresDeTareas,
   normalizar,
-  obtenerCampos,
   opcionExacta,
-  opcionesDe,
   renombrarTareaClickUp,
 } from "@/lib/clickup";
+import { contratistasDeClickUp } from "@/lib/desplegables";
 import { pesos } from "@/lib/presupuestos/formato";
 import { opcionUnica } from "@/lib/presupuestos/parecidas";
 import type { Tarea } from "@/lib/tipos";
@@ -32,16 +31,13 @@ export async function listaDirectorio(supabase: SupabaseClient): Promise<string 
 }
 
 /** Nombres contra los que se compara cada tipo de alta. Tira error si no se puede leer ClickUp o falta configurarlo. */
-export async function nombresEnClickUp(admin: SupabaseClient, tipo: TipoAlta, listaObra: string | null): Promise<string[]> {
+export async function nombresEnClickUp(admin: SupabaseClient, tipo: TipoAlta, listaObra: string | null = null): Promise<string[]> {
   if (tipo === "proveedor") {
     const lista = await listaDirectorio(admin);
     if (!lista) throw new Error("falta vincular el directorio de proveedores en Administración > ClickUp");
     return nombresDeTareas(lista);
   }
-  if (!listaObra) throw new Error("la obra no tiene lista de ClickUp (se carga en Administración > Obras)");
-  const campo = campoContratista(await obtenerCampos(listaObra));
-  if (!campo) throw new Error("la lista de la obra no tiene un desplegable de contratistas");
-  return opcionesDe(campo);
+  return contratistasDeClickUp(listaObra);
 }
 
 export const estaEn = (nombre: string, nombres: string[]) => nombres.some((n) => normalizar(n) === normalizar(nombre));

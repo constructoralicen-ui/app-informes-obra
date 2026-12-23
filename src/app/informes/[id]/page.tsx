@@ -9,6 +9,7 @@ import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { AccionesInforme } from "@/components/AccionesInforme";
 import { TareasEditor } from "@/components/TareasEditor";
+import { opcionesVigentes } from "@/lib/desplegables";
 import { parsearOpciones } from "@/lib/guia";
 import { EliminarInforme } from "@/components/EliminarInforme";
 import { SugerirPrecios } from "@/components/presupuestos/SugerirPrecio";
@@ -30,19 +31,30 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
   const { id } = await params;
   const { presupuesto } = await searchParams;
   const { supabase, user } = await requerirSesion();
-  const [{ perfil }, { data: informe }, { data: archivos }, { data: tareas }, { data: perfiles }, { data: permisos }, guia, drive] = await Promise.all([
+  // Una sola consulta, que también dice de qué lista de ClickUp leer los desplegables mientras carga el resto
+  const consulta = supabase
+    .from("informes")
+    .select("*, obras(id, nombre, direccion, clickup_list_id), profiles(nombre, email)")
+    .eq("id", id)
+    .single()
+    .then((r) => r);
+  const guiaGuardada = ajustesGuia(supabase);
+  const desplegables = Promise.all([consulta, guiaGuardada]).then(([{ data }, ajustes]) =>
+    opcionesVigentes(
+      parsearOpciones(ajustes?.find((a) => a.clave === "opciones_guia")?.valor),
+      (data?.obras as { clickup_list_id: string | null } | null | undefined)?.clickup_list_id,
+    ),
+  );
+  const [{ perfil }, { data: informe }, { data: archivos }, { data: tareas }, { data: perfiles }, { data: permisos }, guia, drive, opcionesGuia] = await Promise.all([
     requerirUsuario(),
-    supabase
-      .from("informes")
-      .select("*, obras(id, nombre, direccion, clickup_list_id), profiles(nombre, email)")
-      .eq("id", id)
-      .single(),
+    consulta,
     supabase.from("archivos").select("*").eq("informe_id", id).order("created_at"),
     supabase.from("tareas").select("*").eq("informe_id", id).order("created_at").returns<Tarea[]>(),
     supabase.from("profiles").select("id, nombre, email"),
     supabase.from("obra_miembros").select("obra_id").eq("user_id", user.id).eq("permiso", "editor"),
-    ajustesGuia(supabase),
+    guiaGuardada,
     driveActivo("parte"),
+    desplegables,
   ]);
   if (!informe) notFound();
 
@@ -58,7 +70,6 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
   const editaSector = puedeEditar(perfil, sector);
   // Mismo criterio que puede_editar_informe en la base
   const puede = editaSector && (perfil.rol === "admin" || !!permisos?.some((m) => m.obra_id === obra.id));
-  const opcionesGuia = parsearOpciones(guia?.find((a) => a.clave === "opciones_guia")?.valor);
   let obraClickUp = obra.nombre;
   try {
     obraClickUp =

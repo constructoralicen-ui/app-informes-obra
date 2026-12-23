@@ -54,7 +54,7 @@ export function TareasEditor(props: {
     setTareas(props.tareasIniciales);
   }
 
-  // Listas desplegables (de la guía Excel). Subobras: solo las de esta obra, si la guía lo indica.
+  // Listas desplegables (de ClickUp). Subobras: las de esta obra según la guía, más las que la guía no conoce.
   const subobras = [
     ...new Set(
       props.opciones.subobras
