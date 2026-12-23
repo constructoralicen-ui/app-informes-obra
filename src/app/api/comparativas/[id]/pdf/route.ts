@@ -3,11 +3,10 @@ import { archivoComparativa } from "@/lib/comparativas/exportar";
 
 export const maxDuration = 60;
 
-/** Comparativa en PDF (?licen=no deja afuera la columna Precios Licen, para compartirla con un proveedor). */
-export async function GET(req: Request, ctx: RouteContext<"/api/comparativas/[id]/pdf">) {
+/** Comparativa en PDF. */
+export async function GET(_req: Request, ctx: RouteContext<"/api/comparativas/[id]/pdf">) {
   const { id } = await ctx.params;
-  const conLicen = new URL(req.url).searchParams.get("licen") !== "no";
-  const a = await archivoComparativa(await createClient(), id, "pdf", { conLicen });
+  const a = await archivoComparativa(await createClient(), id, "pdf");
   if (!a) return Response.json({ error: "No encontrado" }, { status: 404 });
   return new Response(new Uint8Array(a.contenido), {
     headers: {

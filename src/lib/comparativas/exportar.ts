@@ -36,18 +36,17 @@ export interface ArchivoComparativa {
 
 const MIME = { excel: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", pdf: "application/pdf" };
 
-/** Archivo de una comparativa (lee con los permisos del cliente), o null si no existe. conLicen: false deja afuera "Precios Licen". */
+/** Archivo de una comparativa (lee con los permisos del cliente), o null si no existe. */
 export async function archivoComparativa(
   supabase: SupabaseClient,
   id: string,
   formato: "excel" | "pdf",
-  { conLicen = true }: { conLicen?: boolean } = {},
 ): Promise<ArchivoComparativa | null> {
   const r = await cargarComparativa(supabase, id);
   if (!r) return null;
   const { comparativa: c } = r;
   const tareas = r.tareas.filter((t) => t.nombre.trim());
-  const cargados = proveedoresCargados(c.proveedores, tareas).filter((p) => conLicen || !p.licen);
+  const cargados = proveedoresCargados(c.proveedores, tareas);
   const d: DatosExportacion = {
     nombre: c.nombre,
     obra: c.obras?.nombre ?? null,
