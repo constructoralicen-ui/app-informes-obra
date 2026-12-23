@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cargarComparativa } from "@/lib/comparativas/datos";
 import { archivoComparativa } from "@/lib/comparativas/exportar";
-import { datosPdf } from "@/lib/niveles";
+import { datosPdf, ETIQUETA_NIVEL } from "@/lib/niveles";
 import { generarDocumento } from "@/lib/pdf-documento";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
 import { datosExportacion, presupuestoExcel } from "@/lib/presupuestos/exportar";
 import { presupuestoPdf } from "@/lib/presupuestos/pdf";
+import { tituloVisita } from "@/lib/titulos";
 import type { Formato, TipoDocumento } from "./tipos";
 
 export const MIME: Record<Formato, string> = {
@@ -22,6 +23,8 @@ export interface DocumentoDrive {
 interface Fuente {
   /** Tabla del documento. Quien puede leer la fila con sus permisos puede pedir el enlace de Drive. */
   tabla: string;
+  /** El id puede ser el de una tanda de la tabla informes. */
+  porTanda?: boolean;
   /** Ids de todo lo que se guarda en Drive. */
   listar: (db: SupabaseClient) => Promise<string[]>;
   /** Arma los archivos de hoy; null si el documento ya no existe o no corresponde guardarlo. */
@@ -74,6 +77,34 @@ export const FUENTES: Partial<Record<TipoDocumento, Fuente>> = {
       };
     },
   },
+  // Un PDF por visita, con todas sus fotos. El id es el de la tanda, o el del informe si es suelto (los más viejos)
+  informe: {
+    tabla: "informes",
+    porTanda: true,
+    listar: async (db) => {
+      const filas = await todasLasFilas<{ id: string; tanda_id: string | null }>((a, b) =>
+        db.from("informes").select("id, tanda_id").eq("tipo", "visita").eq("estado", "listo").order("id").range(a, b),
+      );
+      return [...new Set(filas.map((i) => i.tanda_id ?? i.id))];
+    },
+    generar: async (db, id) => {
+      const { data: notas, error } = await db
+        .from("informes")
+        .select("id, obra_id, created_at, tandas(titulo, created_at)")
+        .or(`tanda_id.eq.${id},id.eq.${id}`)
+        .eq("tipo", "visita")
+        .eq("estado", "listo")
+        .order("created_at");
+      if (error) throw new Error(error.message);
+      if (!notas.length) return null;
+      const informes = await datosPdf(db, notas.map((n) => n.id));
+      const tanda = notas[0].tandas as unknown as { titulo: string | null; created_at: string } | null;
+      const titulo = tanda ? (tanda.titulo ?? tituloVisita(informes[0].autor, tanda.created_at)) : informes[0].titulo;
+      const { obra, tipo } = informes[0];
+      const pdf = await generarDocumento({ tipo, ...(tanda ? { nivel: ETIQUETA_NIVEL.tanda } : {}), titulo, obra, informes });
+      return { obra: { id: notas[0].obra_id, nombre: obra }, archivos: [{ formato: "pdf", nombre: titulo, datos: Buffer.from(pdf) }] };
+    },
+  },
   parte: {
     tabla: "informes",
     listar: async (db) =>
@@ -90,3 +121,7 @@ export const FUENTES: Partial<Record<TipoDocumento, Fuente>> = {
 };
 
 export const TIPOS_ACTIVOS = Object.keys(FUENTES) as TipoDocumento[];
+
+/** Documento de Drive en el que sale un informe o parte: su PDF, o el de toda la visita. */
+export const documentoDe = (i: { id: string; tipo: string | null; tanda_id: string | null }): [TipoDocumento, string] =>
+  i.tipo === "semanal" ? ["parte", i.id] : ["informe", i.tanda_id ?? i.id];

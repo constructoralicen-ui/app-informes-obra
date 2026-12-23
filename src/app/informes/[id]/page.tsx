@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
 import { BotonDrive } from "@/components/drive/BotonDrive";
+import { documentoDe } from "@/lib/drive/documentos";
+import { originalesDe } from "@/lib/drive/medios";
 import { driveActivo } from "@/lib/drive/conexion";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
@@ -45,7 +47,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
       (data?.obras as { clickup_list_id: string | null } | null | undefined)?.clickup_list_id,
     ),
   );
-  const [{ perfil }, { data: informe }, { data: archivos }, { data: tareas }, { data: perfiles }, { data: permisos }, guia, drive, opcionesGuia] = await Promise.all([
+  const [{ perfil }, { data: informe }, { data: archivos }, { data: tareas }, { data: perfiles }, { data: permisos }, guia, drive, opcionesGuia, originales] = await Promise.all([
     requerirUsuario(),
     consulta,
     supabase.from("archivos").select("*").eq("informe_id", id).order("created_at"),
@@ -53,8 +55,9 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
     supabase.from("profiles").select("id, nombre, email"),
     supabase.from("obra_miembros").select("obra_id").eq("user_id", user.id).eq("permiso", "editor"),
     guiaGuardada,
-    driveActivo("parte"),
+    Promise.all([driveActivo("informe"), driveActivo("parte")]),
     desplegables,
+    originalesDe(id),
   ]);
   if (!informe) notFound();
 
@@ -64,6 +67,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
   const tipo = tipoDe(informe.tipo);
   const T = TIPOS[tipo];
   const semanal = tipo === "semanal";
+  const [tipoDrive, idDrive] = documentoDe(informe);
 
   const sector = sectorDe(tipo);
   if (!puedeVer(perfil, sector)) notFound();
@@ -79,6 +83,9 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
 
   const fotos = (archivos ?? []).filter((a) => a.tipo === "foto").map((a) => urlFoto(a.storage_path));
   const audios = (archivos ?? []).filter((a) => a.tipo === "audio");
+  // Los originales en Google los puede abrir solo la cuenta conectada (o con quien se comparta)
+  const enGoogle = perfil.rol === "admin" ? originales : new Map<string, { destino: string; enlace: string }>();
+  const fotosEnGoogle = (archivos ?? []).filter((a) => a.tipo === "foto").flatMap((a, i) => (enGoogle.has(a.id) ? [{ numero: i + 1, ...enGoogle.get(a.id)! }] : []));
 
   return (
     <div className="space-y-5">
@@ -111,7 +118,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
         semanal={semanal}
         pendientes={(tareas ?? []).filter((t) => t.incluir && !t.clickup_task_id).length}
         clickupUrl={informe.clickup_url ?? null}
-        drive={drive && semanal && informe.estado === "listo" ? <BotonDrive tipo="parte" id={id} /> : null}
+        drive={drive[semanal ? 1 : 0] && informe.estado === "listo" ? <BotonDrive tipo={tipoDrive} id={idDrive} /> : null}
         eliminar={
           perfil.rol === "admin" || (informe.autor_id === user.id && editaSector) ? (
             <EliminarInforme id={id} obraId={obra.id} volver enClickUp={!!informe.clickup_task_id} />
@@ -237,14 +244,24 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
         </section>
       )}
 
-      {(audios.length > 0 || informe.notas) && (
+      {(audios.length > 0 || informe.notas || fotosEnGoogle.length > 0) && (
         <details className="card no-print">
           <summary className="cursor-pointer font-semibold">Material original (transcripciones y notas)</summary>
           <div className="mt-3 space-y-3 text-sm text-slate-700">
             {informe.notas && <p><b>Notas:</b> {informe.notas}</p>}
             {audios.map((a, i) => (
-              <p key={a.id} className="whitespace-pre-line"><b>Audio {i + 1}:</b> {a.transcripcion ?? "(sin transcribir)"}</p>
+              <p key={a.id} className="whitespace-pre-line"><b>Audio {i + 1}:</b> {a.transcripcion ?? "(sin transcribir)"}
+                {enGoogle.has(a.id) && <> <a href={enGoogle.get(a.id)!.enlace} target="_blank" rel="noreferrer" className="font-semibold text-celeste hover:underline">Escuchar en Drive ↗</a></>}
+              </p>
             ))}
+            {fotosEnGoogle.length > 0 && (
+              <p className="flex flex-wrap gap-x-3 gap-y-1">
+                <b>{fotosEnGoogle[0].destino === "fotos" ? "Fotos originales en Google Fotos:" : "Fotos originales en Drive:"}</b>
+                {fotosEnGoogle.map((f) => (
+                  <a key={f.numero} href={f.enlace} target="_blank" rel="noreferrer" className="font-semibold text-celeste hover:underline">Foto {f.numero} ↗</a>
+                ))}
+              </p>
+            )}
           </div>
         </details>
       )}

@@ -30,6 +30,8 @@ export async function GET(req: NextRequest) {
       usuario_id: user.id,
       conectado_at: new Date().toISOString(),
       error: null,
+      // Sin la migración 031 no está la columna
+      ...(c.medios_desde ? { permisos: t.scope } : {}),
       // Con otra cuenta, las carpetas elegidas antes no sirven
       ...(cuenta && c.cuenta && cuenta !== c.cuenta ? { carpetas: {} } : {}),
     });

@@ -34,6 +34,9 @@ export function ClavesGoogle({ vuelta, cargadas }: { vuelta: string; cargadas: b
         <li>
           En ese mismo proyecto, <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noreferrer" className={enlace}>habilitá la API de Google Drive ↗</a>.
         </li>
+        <li>
+          También ahí, <a href="https://console.cloud.google.com/apis/library/photoslibrary.googleapis.com" target="_blank" rel="noreferrer" className={enlace}>habilitá la API de Google Fotos (Photos Library API) ↗</a>.
+        </li>
         <li>Pegá acá el ID y el secreto. No los mandes por chat ni por mail.</li>
       </ol>
       <form onSubmit={enviar} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">

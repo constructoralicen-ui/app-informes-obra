@@ -13,6 +13,10 @@ export interface Conexion {
   conectado_at: string | null;
   carpetas: Partial<Record<TipoDocumento, CarpetaDrive>>;
   error: string | null;
+  /** Permisos que aceptó la cuenta, separados por espacios. */
+  permisos?: string | null;
+  /** Falta si todavía no se ejecutó la migración 031. */
+  medios_desde?: string;
 }
 
 const VACIA: Conexion = {

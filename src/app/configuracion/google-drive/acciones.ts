@@ -6,6 +6,7 @@ import type { Resultado } from "@/app/acciones";
 import { guardarConexion, leerConexion, tokenDe } from "@/lib/drive/conexion";
 import { crearCarpeta, leerArchivo, listarCarpeta, MIME_CARPETA, revocar } from "@/lib/drive/google";
 import { guardarEnDrive, marcarPendientes, pendientesDeDrive } from "@/lib/drive/guardar";
+import { mediosPendientes, mudarInforme } from "@/lib/drive/medios";
 import { NOMBRE_TIPO, type CarpetaDrive, type TipoDocumento } from "@/lib/drive/tipos";
 
 const errorDe = (e: unknown) => (e instanceof Error ? e.message : "error desconocido");
@@ -121,4 +122,32 @@ export async function guardarPendientes(desde: string): Promise<Tanda> {
   }
   if (n >= lista.length) revalidatePath("/configuracion/google-drive");
   return { hechos, quedan: lista.length - n, errores };
+}
+
+/**
+ * Muda a Google una tanda de los originales que siguen en Supabase. La pantalla la llama hasta que no quede ninguno.
+ * Borra cada original después de comprobar que llegó: la inicia solo un administrador, con la cuenta a la vista.
+ */
+export async function mudarOriginales(desde: string): Promise<Tanda> {
+  await requerirAdmin();
+  const hasta = Date.now() + 25_000;
+  const errores: string[] = [];
+  let hechos = 0;
+  let quedan = 0;
+  try {
+    const c = await leerConexion();
+    if (!c?.refresh_token || !c.medios_desde) return { hechos, quedan, errores: ["Google no está conectado."] };
+    const faltan = async () => (await mediosPendientes(c)).listos.filter((p) => !p.intentado_at || Date.parse(p.intentado_at) < Date.parse(desde));
+    for (const id of new Set((await faltan()).map((p) => p.informe_id))) {
+      if (Date.now() > hasta) break;
+      const r = await mudarInforme(id, { hasta, cuales: (p) => !p.intentado_at || Date.parse(p.intentado_at) < Date.parse(desde) });
+      hechos += r.hechos;
+      errores.push(...r.errores);
+    }
+    quedan = (await faltan()).length;
+  } catch (e) {
+    errores.push(errorDe(e));
+  }
+  if (!quedan) revalidatePath("/configuracion/google-drive");
+  return { hechos, quedan, errores };
 }

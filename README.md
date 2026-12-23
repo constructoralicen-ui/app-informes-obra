@@ -105,13 +105,26 @@ Requiere `supabase/migraciones/030_google_drive.sql`. En *Configuración > Googl
 en Google (modo de uso personal: solo entra la cuenta que lo creó), pegar las claves, conectar la cuenta y elegir la carpeta de cada tipo
 de documento. No lleva variables de entorno: las claves quedan en `drive_conexion`, que solo lee el servidor.
 
-- Cada documento va a una subcarpeta con el nombre de su obra (presupuestos y comparativas en PDF y Excel, partes semanales en PDF; el PDF de las comparativas va sin Precios Licen). Se actualiza solo
+- Cada documento va a una subcarpeta con el nombre de su obra (presupuestos y comparativas en PDF y Excel; partes semanales y visitas en PDF, uno por visita con todas sus fotos). Se actualiza solo
   unos 15 segundos después del último cambio; lo que quede sin subir se ve y se sube desde esa pantalla.
 - La app manda: lo que se edita en Drive no vuelve a la app. Si editaron el archivo allá, esa versión se conserva como copia
   "(editado en Drive, fecha)" antes de actualizarlo. Si lo movieron o renombraron, se respeta. Al borrar en la app no se borra de Drive.
 - *Documentos* (`/documentos`, administradores) muestra esas carpetas; no deja ver nada fuera de ellas.
 - Para guardar otro tipo de documento: sumarlo a `FUENTES` en `src/lib/drive/documentos.ts`, llamar a `programarEnDrive(tipo, id)` después
   de cada cambio y poner `<BotonDrive tipo id />` si `driveActivo(tipo)`. La ruta que lo sube necesita las tipografías en `next.config.ts`.
+
+## Fotos y audios en Google
+
+Requiere además `supabase/migraciones/031_google_fotos.sql` y la Photos Library API habilitada en el mismo proyecto de Google. Los originales dejan de
+ocupar lugar en Supabase (`src/lib/drive/medios.ts`):
+
+- Fotos y audios de informes de visita: Drive, en *obra / Fotos y audios* dentro de la carpeta de informes. Audios de partes: Drive, en *obra / Audios*
+  dentro de la de partes. Fotos de partes: el álbum de la obra en Google Fotos (*Configuración > Google Fotos*).
+- El original se saca del bucket `evidencias` solo después de comprobarlo en Google (la huella md5 en Drive; las medidas en Google Fotos, que no da la
+  huella). En la misma ruta queda una copia chica de la foto (1200 px), que es la que leen las pantallas, el PDF, la IA y ClickUp. Los audios se borran
+  solo si ya están transcriptos.
+- Lo nuevo se muda solo al terminar de procesarse. Lo que ya estaba cargado lo muda un administrador con el botón de *Configuración > Google Drive*.
+- Google solo deja usar los álbumes que creó la app, y no permite borrar fotos desde ella. Al borrar un informe, lo que está en Google queda.
 
 ## Velocidad
 

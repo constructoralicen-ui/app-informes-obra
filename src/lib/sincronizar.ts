@@ -7,6 +7,8 @@ import {
   leerTareaClickUp,
   type WebhookGuardado,
 } from "@/lib/clickup";
+import { documentoDe } from "@/lib/drive/documentos";
+import { programarEnDrive } from "@/lib/drive/guardar";
 import type { Tarea } from "@/lib/tipos";
 
 /**
@@ -92,7 +94,7 @@ export async function firmaValida(cuerpo: string, firma: string | null) {
 /** Trae de ClickUp los datos actuales de una tarea y los guarda en la app. */
 export async function sincronizarDesdeClickUp(taskId: string, evento: string) {
   const admin = createAdminClient();
-  const { data: tarea } = await admin.from("tareas").select("id").eq("clickup_task_id", taskId).maybeSingle();
+  const { data: tarea } = await admin.from("tareas").select("id, informes(id, tipo, tanda_id)").eq("clickup_task_id", taskId).maybeSingle();
   const { data: informe } = tarea
     ? { data: null }
     : await admin.from("informes").select("id").eq("clickup_task_id", taskId).maybeSingle();
@@ -102,8 +104,12 @@ export async function sincronizarDesdeClickUp(taskId: string, evento: string) {
     return "ignorada";
   }
 
+  const enDrive = () =>
+    programarEnDrive(...documentoDe(tarea!.informes as unknown as Parameters<typeof documentoDe>[0]));
+
   if (evento === "taskDeleted") {
     if (tarea) await admin.from("tareas").update({ clickup_task_id: null, clickup_url: null, incluir: false }).eq("id", tarea.id);
+    if (tarea) enDrive();
     if (informe) await admin.from("informes").update({ clickup_task_id: null, clickup_url: null }).eq("id", informe.id);
     return "borrada";
   }
@@ -119,5 +125,6 @@ export async function sincronizarDesdeClickUp(taskId: string, evento: string) {
     datos.encargado_id = p?.id ?? null;
   }
   await admin.from("tareas").update(datos).eq("id", tarea!.id);
+  enDrive();
   return "tarea";
 }

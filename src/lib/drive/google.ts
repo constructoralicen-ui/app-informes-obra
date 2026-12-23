@@ -66,12 +66,12 @@ export interface Claves {
   client_secret: string;
 }
 
-export function urlAutorizacion(clientId: string, volver: string, estado: string) {
+export function urlAutorizacion(clientId: string, volver: string, estado: string, permisos: string[]) {
   const q = new URLSearchParams({
     client_id: clientId,
     redirect_uri: volver,
     response_type: "code",
-    scope: PERMISO,
+    scope: permisos.join(" "),
     access_type: "offline",
     prompt: "consent", // para que Google entregue siempre el permiso de larga duración
     state: estado,
