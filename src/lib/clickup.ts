@@ -176,6 +176,8 @@ export async function contextoLista(listId: string): Promise<ContextoLista> {
   return { campos, miembros };
 }
 
+export type ValorCampo = { id: string; value: unknown; value_options?: unknown };
+
 type ValoresCampos = {
   custom_fields: { id: string; value: unknown; value_options?: unknown }[];
   usuarios: { campoId: string; value: unknown }[];
@@ -323,6 +325,11 @@ export async function completarTareaClickUp(taskId: string, tarea: Tarea, extra:
   return { avisos };
 }
 
+/** Carga un campo personalizado en una tarea que ya existe. */
+export async function cargarCampo(taskId: string, { id, ...valor }: ValorCampo) {
+  await llamar(`/task/${taskId}/field/${id}`, { method: "POST", body: JSON.stringify(valor) });
+}
+
 /** Cambia el nombre de la tarea del informe en ClickUp. */
 export async function renombrarTareaClickUp(taskId: string, nombre: string) {
   await llamar(`/task/${taskId}`, { method: "PUT", body: JSON.stringify({ name: nombre }) });
@@ -436,10 +443,10 @@ export async function registrarWebhooks(endpoint: string, anteriores: WebhookGua
  */
 export async function crearTareaInforme(
   listId: string,
-  datos: { titulo: string; descripcion: string; obra: string; subobra: string | null; fecha: string; parent?: string | null; prioridad?: Prioridad | null; tipoId?: number | null },
+  datos: { titulo: string; descripcion: string; obra: string; subobra: string | null; fecha: string; parent?: string | null; prioridad?: Prioridad | null; tipoId?: number | null; camposExtra?: ValorCampo[] },
   contexto: ContextoLista,
 ) {
-  const custom_fields: { id: string; value: unknown; value_options?: unknown }[] = [];
+  const custom_fields: ValorCampo[] = [...(datos.camposExtra ?? [])];
   for (const [clave, texto] of [
     ["obra", datos.obra],
     ["subobra", datos.subobra ?? ""],
@@ -523,6 +530,18 @@ export async function nombreLista(listId: string): Promise<string | null> {
   if ([400, 401, 403, 404].includes(res.status)) return null;
   if (!res.ok) throw new Error(`ClickUp respondió ${res.status}`);
   return ((await res.json()) as { name: string }).name;
+}
+
+// ---------------- Presupuesto y pago de la comparativa ----------------
+
+/** Campos que hay que completar al enviar una comparativa, por su nombre en ClickUp. */
+export const CAMPOS_ENVIO = ["Presupuesto", "Pago"] as const;
+
+/** El campo que se llama así o, si no hay, uno que empiece igual ("PAGO 💰", "Pagos", "Presupuesto estado"). */
+export function campoLlamado(campos: CampoClickUp[], nombre: string) {
+  const n = normalizar(nombre);
+  const empieza = (texto: string) => texto.startsWith(`${n} `) || texto === `${n}s` || texto.startsWith(`${n}s `);
+  return campos.find((c) => normalizar(c.name) === n) ?? campos.find((c) => empieza(normalizar(c.name)));
 }
 
 // ---------------- Contratistas y directorio de proveedores ----------------

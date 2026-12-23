@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  CAMPOS_ENVIO,
   campoContratista,
+  campoLlamado,
+  cargarCampo,
   completarTareaClickUp,
   contextoLista,
   crearTareaClickUp,
@@ -8,10 +11,14 @@ import {
   idPresupuesto,
   nombresDeTareas,
   normalizar,
+  obtenerCampos,
   opcionExacta,
   renombrarTareaClickUp,
+  type CampoClickUp,
+  type ValorCampo,
 } from "@/lib/clickup";
 import { contratistasDeClickUp } from "@/lib/desplegables";
+import { camposFicha, leerFicha, valorAEscribir, type CampoFicha } from "@/lib/fichas";
 import { pesos } from "@/lib/presupuestos/formato";
 import { opcionUnica } from "@/lib/presupuestos/parecidas";
 import type { Tarea } from "@/lib/tipos";
@@ -85,11 +92,45 @@ export async function registrarAltas(admin: SupabaseClient, c: ComparativaDB, au
 
 export type ResultadoEnvio = { ok: boolean; mensaje: string; avisos: string[] };
 
+/** Lo que se completa antes de enviar: los campos Presupuesto y Pago de la lista de la obra. */
+export interface CamposEnvio {
+  campos: CampoFicha[];
+  /** Lo que ya tiene la tarea principal, si la comparativa se había enviado. */
+  valores: Record<string, string>;
+  /** Los que no se pueden cargar desde la app, y por qué. */
+  avisos: string[];
+}
+
+function camposDeEnvio(campos: CampoClickUp[]) {
+  const avisos: string[] = [];
+  const elegidos: { campo: CampoClickUp; ficha: CampoFicha }[] = [];
+  for (const nombre of CAMPOS_ENVIO) {
+    const campo = campoLlamado(campos, nombre);
+    if (!campo) {
+      avisos.push(`La lista de la obra no tiene un campo "${nombre}" en ClickUp.`);
+      continue;
+    }
+    const [ficha] = camposFicha([campo]);
+    if (ficha.editable) elegidos.push({ campo, ficha });
+    else avisos.push(`El campo "${campo.name}" es de un tipo que la app no puede cargar (${campo.type}): completalo en ClickUp.`);
+  }
+  return { elegidos, avisos };
+}
+
+/** Los campos para completar antes de enviar, con sus opciones leídas de ClickUp en el momento. */
+export async function camposParaEnviar(c: ComparativaDB): Promise<CamposEnvio> {
+  const lista = c.obras?.clickup_list_id;
+  if (!lista) throw new Error("Esta obra no tiene lista de ClickUp configurada. Cargala en Configuración > Obras con ClickUp.");
+  const [campos, ficha] = await Promise.all([obtenerCampos(lista), c.clickup_task_id ? leerFicha(c.clickup_task_id) : null]);
+  const { elegidos, avisos } = camposDeEnvio(campos);
+  return { campos: elegidos.map((e) => e.ficha), valores: Object.fromEntries(elegidos.map(({ campo }) => [campo.id, ficha?.valores[campo.id] ?? ""])), avisos };
+}
+
 /**
  * Sube la comparativa a ClickUp: una tarea "PRESUPUESTO …" con todas las tareas como subtareas, de tipo Presupuesto.
- * Las que ya estaban se actualizan. Usa el cliente admin: verificar permisos antes.
+ * `completados` son los valores de Presupuesto y Pago (por id de campo): obligatorios, y van solo en la tarea principal. Las que ya estaban se actualizan. Usa el cliente admin: verificar permisos antes.
  */
-export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB, tareas: TareaDB[], origen: string): Promise<ResultadoEnvio> {
+export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB, tareas: TareaDB[], origen: string, completados: Record<string, string>): Promise<ResultadoEnvio> {
   const falla = (mensaje: string): ResultadoEnvio => ({ ok: false, mensaje, avisos: [] });
   const lista = c.obras?.clickup_list_id;
   const ganador = c.proveedores.find((p) => p.id === c.ganador_id);
@@ -111,6 +152,14 @@ export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB,
       idPresupuesto(),
       admin.from("ajustes").select("valor").eq("clave", "mapa_obras").maybeSingle(),
     ]);
+    const { elegidos } = camposDeEnvio(contexto.campos);
+    const principales: ValorCampo[] = [];
+    for (const { campo } of elegidos) {
+      const texto = completados[campo.id]?.trim();
+      const v = texto ? valorAEscribir(campo, texto) : null;
+      if (!v) return falla(texto ? `Lo cargado en "${campo.name}" no es válido.` : `Falta completar "${campo.name}".`);
+      principales.push({ id: campo.id, ...v });
+    }
     if (tipoId == null) avisos.push('En ClickUp no existe el tipo de tarea "Presupuesto": quedaron como tareas comunes.');
     let obra = c.obras!.nombre;
     try {
@@ -119,9 +168,12 @@ export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB,
 
     const nombre = nombreEnClickUp(c.nombre);
     const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+    const errores: string[] = [];
     let padre = reservada[0].clickup_task_id as string | null;
     if (padre) {
       await renombrarTareaClickUp(padre, nombre);
+      for (const v of principales)
+        await cargarCampo(padre, v).catch((e) => errores.push(`"${contexto.campos.find((x) => x.id === v.id)?.name}": ${errorDe(e)}`));
     } else {
       const subobras = [...new Set(tareas.map((t) => t.subobra).filter(Boolean))];
       const tot = totalesDe(tareas, ganador);
@@ -129,7 +181,7 @@ export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB,
       const t = await crearTareaInforme(
         lista,
         {
-          titulo: nombre, obra, subobra: subobras.length === 1 ? subobras[0] : null, fecha: hoy, tipoId,
+          titulo: nombre, obra, subobra: subobras.length === 1 ? subobras[0] : null, fecha: hoy, tipoId, camposExtra: principales,
           descripcion: [
             `Proveedor ganador: ${ganador.nombre}`,
             `Total sin impuestos: ${pesos(tot.neto)}`,
@@ -148,7 +200,6 @@ export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB,
 
     const campo = campoContratista(contexto.campos);
     const contratista = campo ? opcionExacta(campo, ganador.nombre) : null;
-    const errores: string[] = [];
     const repetidos = new Set<string>();
     let creadas = 0;
     let actualizadas = 0;

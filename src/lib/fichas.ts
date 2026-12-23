@@ -64,7 +64,7 @@ function valorLeido(c: CampoConValor): string {
 }
 
 /** El valor en el formato que pide ClickUp, o null si no es válido para ese campo. */
-function valorAEscribir(campo: CampoClickUp, texto: string): { value: unknown; value_options?: unknown } | null {
+export function valorAEscribir(campo: CampoClickUp, texto: string): { value: unknown; value_options?: unknown } | null {
   const opciones = campo.type_config?.options ?? [];
   switch (campo.type) {
     case "drop_down":

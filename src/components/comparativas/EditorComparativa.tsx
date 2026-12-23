@@ -40,6 +40,7 @@ import { AccionesArchivo } from "./AccionesArchivo";
 import { CampoProveedor } from "./CampoProveedor";
 import { AnchosColumnas, BotonUnitarios, EncabezadoPrecios } from "./ColumnasPrecio";
 import { useColumnas } from "./useColumnas";
+import { EnviarClickUp } from "./EnviarClickUp";
 import { CampoTarea, OpcionesPrecio } from "./CampoTarea";
 import { Resultado } from "./Resultado";
 import { RevisarTareas } from "./RevisarTareas";
@@ -97,6 +98,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   const cambiarGeneral = (campo: General, valor: string) =>
     setTareas((xs) => (xs.length ? xs : [tareaVacia(general)]).map((t) => ({ ...t, [campo]: valor })));
   const [mensaje, setMensaje] = useState<Mensaje | null>(null);
+  const [enviando, setEnviando] = useState(false);
   const [revisando, setRevisando] = useState(false);
   const [buscandoPrecio, setBuscandoPrecio] = useState<string | null>(null);
   const [directorio, setDirectorio] = useState<string[]>([]);
@@ -237,11 +239,6 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
       {obras.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
     </select>
   );
-  const enviar = () => {
-    if (!confirm(`Se van a ${c.clickup_task_id ? "actualizar" : "crear"} ${escritas.length} tareas en ClickUp, dentro de "${nombreEnClickUp(nombre)}". ¿Seguimos?`)) return;
-    accion(() => enviarComparativaAClickUp(c.id));
-  };
-
   const estado = cerrada
     ? "Finalizada"
     : guardando
@@ -467,7 +464,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                   <span className="w-56">{selectorObra("c-obra-envio")}</span>
                 </label>
               )}
-              <button type="button" onClick={enviar} disabled={ocupado || !c.obra_id} className="btn-primary">{ocupado ? "Un momento…" : c.clickup_task_id ? "Actualizar en ClickUp" : "Enviar a ClickUp"}</button>
+              <button type="button" onClick={() => setEnviando(true)} disabled={ocupado || !c.obra_id} className="btn-primary">{ocupado ? "Un momento…" : c.clickup_task_id ? "Actualizar en ClickUp" : "Enviar a ClickUp"}</button>
               <button type="button" onClick={() => accion(() => reabrirComparativa(c.id))} disabled={ocupado} className="btn-secondary">Volver a editar</button>
               {c.clickup_url && <a href={c.clickup_url} target="_blank" rel="noreferrer" className="text-sm text-celeste hover:underline">Ver en ClickUp ↗</a>}
             </>
@@ -476,6 +473,18 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
         {mensaje && <Resultado {...mensaje} />}
       </div>
 
+      {enviando && (
+        <EnviarClickUp
+          id={c.id}
+          actualizar={!!c.clickup_task_id}
+          resumen={`Se ${escritas.length === 1 ? "va" : "van"} a ${c.clickup_task_id ? "actualizar" : "crear"} ${escritas.length} ${escritas.length === 1 ? "tarea" : "tareas"} dentro de "${nombreEnClickUp(nombre)}".`}
+          onCerrar={() => setEnviando(false)}
+          onEnviar={(campos) => {
+            setEnviando(false);
+            accion(() => enviarComparativaAClickUp(c.id, campos));
+          }}
+        />
+      )}
       {revisando && (
         <RevisarTareas
           tareas={escritas}
