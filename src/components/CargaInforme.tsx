@@ -41,7 +41,12 @@ function medioDeAudio(f: File): Medio {
   return { blob, url: URL.createObjectURL(blob), ext };
 }
 
-export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInforme }) {
+/** La base todavía pide la obra: falta la migración que permite cargar sin ella. */
+const mensajeDe = (e: { code?: string; message: string }) =>
+  e.code === "23502" || e.code === "42501" ? "Todavía no se puede cargar sin obra: falta ejecutar la migración 033 en Supabase. Elegí una obra." : e.message;
+
+/** `obraId` null: se carga sin obra. `borrador` cambia el nombre con que se guarda lo pendiente (por defecto, uno por obra). */
+export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: { obraId: string | null; tipo: TipoInforme; borrador?: string }) {
   const router = useRouter();
   const [recuadros, setRecuadros] = useState<Recuadro[]>([]);
   const [general, setGeneral] = useState<Recuadro>(GENERAL_VACIO);
@@ -61,7 +66,7 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
   });
 
   // Lo cargado y sin enviar queda guardado en el celular (si se cierra la app o se tilda, no se pierde)
-  const clave = `carga-${obraId}-${tipo}`;
+  const clave = `carga-${borrador}-${tipo}`;
   const cargado = useRef(false);
   useEffect(() => {
     leerCarga<{ recuadros: RecuadroG[]; general: RecuadroG }>(clave).then((b) => {
@@ -118,7 +123,7 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
       .insert({ obra_id: obraId, autor_id: autor, notas: notas || null, tipo, tanda_id: tanda?.id ?? null, tanda_orden: tanda?.orden ?? null })
       .select("id")
       .single();
-    if (e1 || !informe) throw new Error(e1?.message ?? "No se pudo crear el informe");
+    if (e1 || !informe) throw new Error(e1 ? (obraId ? e1.message : mensajeDe(e1)) : "No se pudo crear el informe");
 
     const archivos: { tipo: "foto" | "audio"; medio: Medio; nombre: string }[] = [];
     conFotos.forEach((r, i) => {
@@ -132,7 +137,7 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
 
     for (const [i, a] of archivos.entries()) {
       avance?.(i + 1, archivos.length);
-      const path = `${obraId}/${informe.id}/${a.nombre}`;
+      const path = `${obraId ?? autor}/${informe.id}/${a.nombre}`;
       const mime = a.medio.blob.type || "application/octet-stream";
       const { error: e2 } = await supabase.storage.from("evidencias").upload(path, a.medio.blob, { contentType: mime });
       if (e2) {
@@ -157,6 +162,7 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
     if (tipo === "visita") {
       const tandaId = crypto.randomUUID();
       const { error: et } = await supabase.from("tandas").insert({ id: tandaId, obra_id: obraId });
+      if (et && !obraId && mensajeDe(et) !== et.message) return setError(mensajeDe(et));
       if (et) return setError(`No se pudo empezar la carga (${et.message}). Revisá la señal y probá de nuevo.`);
       const trabajos = [
         ...conFoto.map((r, i) => ({ fotos: [r], gen: null, notas: r.texto.trim(), orden: i + 1, id: r.id })),
@@ -188,7 +194,7 @@ export function CargaInforme({ obraId, tipo }: { obraId: string; tipo: TipoInfor
         return setError(`No se pudieron subir ${fallas.length} de ${trabajos.length} (${fallas[0]}). Quedaron guardados acá: revisá la señal y tocá Generar de nuevo.`);
       }
       await guardarCarga(clave, null);
-      return router.push(`/obras/${obraId}`);
+      return router.push(obraId ? `/obras/${obraId}` : "/obras?tipo=visita");
     }
 
     // Parte semanal: todo junto en un solo parte. Los textos de cada recuadro van como notas, con los números de sus fotos.

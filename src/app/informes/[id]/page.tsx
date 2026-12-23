@@ -9,6 +9,7 @@ import { originalesDe } from "@/lib/drive/medios";
 import { driveActivo } from "@/lib/drive/conexion";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
+import { AsignarObra } from "@/components/AsignarObra";
 import { AccionesInforme } from "@/components/AccionesInforme";
 import { TareasEditor } from "@/components/TareasEditor";
 import { opcionesVigentes } from "@/lib/desplegables";
@@ -21,7 +22,7 @@ import { urlFoto } from "@/lib/fotos";
 import { puedeEditar, puedeVer, sectorDe } from "@/lib/permisos";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
-export const maxDuration = 120; // guardar en Drive puede tardar
+export const maxDuration = 300; // guardar en Drive o mandar toda una visita a ClickUp puede tardar
 
 const SEVERIDAD: Record<string, string> = {
   info: "border-sky-200 bg-sky-50",
@@ -61,7 +62,8 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
   ]);
   if (!informe) notFound();
 
-  const obra = informe.obras as { id: string; nombre: string; direccion: string | null; clickup_list_id: string | null };
+  const obra = informe.obras as { id: string; nombre: string; direccion: string | null; clickup_list_id: string | null } | null;
+  const { data: obrasActivas } = obra ? { data: null } : await supabase.from("obras").select("id, nombre").eq("activa", true).order("nombre");
   const autor = informe.profiles as { nombre: string | null; email: string };
   const c = informe.contenido as ContenidoInforme | null;
   const tipo = tipoDe(informe.tipo);
@@ -73,12 +75,13 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
   if (!puedeVer(perfil, sector)) notFound();
   const editaSector = puedeEditar(perfil, sector);
   // Mismo criterio que puede_editar_informe en la base
-  const puede = editaSector && (perfil.rol === "admin" || !!permisos?.some((m) => m.obra_id === obra.id));
-  let obraClickUp = obra.nombre;
+  const puede = editaSector && (perfil.rol === "admin" || !!(obra ? permisos?.some((m) => m.obra_id === obra.id) : informe.autor_id === user.id));
+  const nombreObra = obra?.nombre ?? "";
+  let obraClickUp = nombreObra;
   try {
     obraClickUp =
-      (JSON.parse(guia?.find((a) => a.clave === "mapa_obras")?.valor ?? "{}") as Record<string, string>)[obra.nombre] ??
-      obra.nombre;
+      (JSON.parse(guia?.find((a) => a.clave === "mapa_obras")?.valor ?? "{}") as Record<string, string>)[nombreObra] ??
+      nombreObra;
   } catch {}
 
   const fotos = (archivos ?? []).filter((a) => a.tipo === "foto").map((a) => urlFoto(a.storage_path));
@@ -90,7 +93,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
   return (
     <div className="space-y-5">
       <div className="no-print">
-        <Link href={`/obras/${obra.id}`} className="text-sm text-slate-500 hover:underline">← {obra.nombre}</Link>
+        <Link href={obra ? `/obras/${obra.id}` : `/obras?tipo=${tipo}`} className="text-sm text-slate-500 hover:underline">← {obra?.nombre ?? T.plural}</Link>
       </div>
 
       <header className={`card bg-gradient-to-br text-white ${T.header}`}>
@@ -99,7 +102,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
             <p className={`text-xs uppercase tracking-widest ${semanal ? "text-teal-300" : "text-orange-300"}`}>{T.nombre}</p>
             <h1 className="mt-1 text-2xl font-bold">{informe.titulo ?? c?.titulo ?? "Informe sin procesar"}</h1>
             <p className="mt-1 text-sm text-white/70">
-              {obra.nombre}{obra.direccion ? ` · ${obra.direccion}` : ""}
+              {obra?.nombre ?? "Sin obra"}{obra?.direccion ? ` · ${obra.direccion}` : ""}
             </p>
             <p className="text-sm text-white/70">
               {new Date(informe.created_at).toLocaleString("es-AR", { dateStyle: "long", timeStyle: "short" })} ·{" "}
@@ -110,18 +113,21 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
         </div>
       </header>
 
+      {!obra && puede && <AsignarObra informeId={id} obras={(obrasActivas ?? []).filter((o) => perfil.rol === "admin" || permisos?.some((m) => m.obra_id === o.id))} semanal={semanal} esperando={informe.estado === "procesando"} />}
+
       <AccionesInforme
         informeId={id}
         estado={informe.estado}
         puedeEditar={puede}
-        tieneLista={!!obra.clickup_list_id}
+        sinObra={!obra}
+        tieneLista={!!obra?.clickup_list_id}
         semanal={semanal}
         pendientes={(tareas ?? []).filter((t) => t.incluir && !t.clickup_task_id).length}
         clickupUrl={informe.clickup_url ?? null}
         drive={drive[semanal ? 1 : 0] && informe.estado === "listo" ? <BotonDrive tipo={tipoDrive} id={idDrive} /> : null}
         eliminar={
           perfil.rol === "admin" || (informe.autor_id === user.id && editaSector) ? (
-            <EliminarInforme id={id} obraId={obra.id} volver enClickUp={!!informe.clickup_task_id} />
+            <EliminarInforme id={id} obraId={obra?.id ?? null} volver enClickUp={!!informe.clickup_task_id} />
           ) : null
         }
       />
@@ -205,11 +211,11 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
             <p className="no-print text-sm text-slate-500">Tocá {semanal ? "un trabajo" : "una tarea"} para {puede ? "editar sus datos" : "ver el detalle"} o sugerir un precio.</p>
           )}
         </div>
-        <SugerirPrecios sector={semanal ? "parte" : "informe"} origen={[informe.titulo ?? T.nombre, obra.nombre].filter(Boolean).join(" · ")}>
+        <SugerirPrecios sector={semanal ? "parte" : "informe"} origen={[informe.titulo ?? T.nombre, nombreObra].filter(Boolean).join(" · ")}>
         <TareasEditor
           informeId={id}
-          obraId={obra.id}
-          obraNombre={obra.nombre}
+          obraId={obra?.id ?? null}
+          obraNombre={obra?.nombre ?? "Sin obra"}
           tareasIniciales={tareas ?? []}
           perfiles={(perfiles ?? []).map((p) => ({ id: p.id, nombre: p.nombre ?? p.email, email: p.email ?? "" }))}
           opciones={opcionesGuia}
@@ -228,7 +234,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
           <PresupuestosInforme
             supabase={supabase}
             informeId={id}
-            obra={obra.nombre}
+            obra={nombreObra}
             puedeEditar={puede && puedeEditar(perfil, "presupuestos")}
             abierto={typeof presupuesto === "string" ? presupuesto : undefined}
           />

@@ -26,6 +26,11 @@ export async function procesarYEnviar(id: string, origen: string) {
   if (data?.tipo === "semanal") return { procesado: r, clickup: null };
   const lista = (data?.obras as unknown as { clickup_list_id: string | null } | null)?.clickup_list_id;
   if (!lista || !process.env.CLICKUP_API_TOKEN || !r.tareas) return { procesado: r, clickup: null };
+  return { procesado: r, clickup: await enviarSolo(id, origen) };
+}
+
+/** Envía a ClickUp sin que nadie lo pida; si falla, el problema queda anotado en el informe. */
+async function enviarSolo(id: string, origen: string) {
   let ck: ResultadoClickUp;
   try {
     ck = await enviarAClickUp(id, origen);
@@ -33,8 +38,25 @@ export async function procesarYEnviar(id: string, origen: string) {
     ck = { status: 500, error: e instanceof Error ? e.message : "error" };
   }
   const problema = ck.error ?? (ck.errores?.length ? ck.errores.join(" | ") : null);
-  if (problema) await admin.from("informes").update({ error: `ClickUp: ${problema}` }).eq("id", id);
-  return { procesado: r, clickup: ck };
+  if (problema) await createAdminClient().from("informes").update({ error: `ClickUp: ${problema}` }).eq("id", id);
+  return ck;
+}
+
+/** Los informes que recién reciben su obra van a ClickUp como si se hubieran cargado con ella. */
+export async function enviarConObraNueva(ids: string[], origen: string) {
+  if (!process.env.CLICKUP_API_TOKEN) return;
+  const { data } = await createAdminClient()
+    .from("informes")
+    .select("id, obras(clickup_list_id), tareas(count)")
+    .in("id", ids)
+    .eq("tipo", "visita")
+    .eq("estado", "listo")
+    .is("clickup_task_id", null)
+    .order("tanda_orden");
+  for (const i of data ?? []) {
+    const lista = (i.obras as unknown as { clickup_list_id: string | null } | null)?.clickup_list_id;
+    if (lista && (i.tareas as unknown as { count: number }[])[0]?.count) await enviarSolo(i.id, origen);
+  }
 }
 
 /** Transcribe audios, arma el informe y las tareas con IA. Usa el cliente admin: verificar permisos antes. */
@@ -279,8 +301,9 @@ export async function enviarAClickUp(id: string, origen: string): Promise<Result
   if (!informe) return { status: 404, error: "Informe no encontrado" };
   if (informe.tipo === "semanal") return { status: 400, error: "Los partes semanales no se envían a ClickUp." };
 
-  const obra = informe.obras as unknown as { nombre: string; clickup_list_id: string | null };
-  if (!obra?.clickup_list_id) {
+  const obra = informe.obras as unknown as { nombre: string; clickup_list_id: string | null } | null;
+  if (!obra) return { status: 400, error: "Primero elegí la obra del informe." };
+  if (!obra.clickup_list_id) {
     return { status: 400, error: "Esta obra no tiene lista de ClickUp configurada. Cargala en Configuración > Obras con ClickUp." };
   }
 

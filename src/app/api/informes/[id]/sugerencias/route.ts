@@ -13,7 +13,7 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/informes/[id]/
   const supabase = await createClient();
   const { data: sesion } = await supabase.auth.getUser();
   if (!sesion.user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
-  const { data: informe } = await supabase.from("informes").select("obra_id, tipo").eq("id", id).maybeSingle();
+  const { data: informe } = await supabase.from("informes").select("id, obra_id, tipo").eq("id", id).maybeSingle();
   if (!informe) return NextResponse.json({ error: "Informe no encontrado" }, { status: 404 });
   const { perfil } = await sesionActual();
   if (!puedeEditar(perfil, "presupuestos") || !(await puedeEditarInforme(informe))) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });

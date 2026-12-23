@@ -40,7 +40,7 @@ export interface ContenidoInforme {
 export interface Tarea {
   id: string;
   informe_id: string;
-  obra_id: string;
+  obra_id: string | null;
   titulo: string;
   /** Lo que se dijo en el audio o la nota, textual (migración 024). */
   texto_original?: string | null;

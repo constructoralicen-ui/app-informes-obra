@@ -66,7 +66,8 @@ const leerAlbumes = async (db: SupabaseClient) => {
 
 const leerPendientes = (db: SupabaseClient, informe?: string) =>
   todasLasFilas<Pendiente>((a, b) => {
-    const q = db.from("google_medios_pendientes").select("*");
+    // Lo que todavía no tiene obra espera: su carpeta y su álbum dependen de ella
+    const q = db.from("google_medios_pendientes").select("*").not("obra_id", "is", null);
     return (informe ? q.eq("informe_id", informe) : q).order("created_at").order("archivo_id").range(a, b);
   });
 

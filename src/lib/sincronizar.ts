@@ -30,7 +30,7 @@ export async function sincronizarHaciaClickUp(
     .eq("id", informeId)
     .single();
   if (!informe) return { actualizadas: 0, avisos };
-  const obra = informe.obras as unknown as { nombre: string; clickup_list_id: string | null };
+  const obra = informe.obras as unknown as { nombre: string; clickup_list_id: string | null } | null;
 
   const { data: tareas } = await admin
     .from("tareas")

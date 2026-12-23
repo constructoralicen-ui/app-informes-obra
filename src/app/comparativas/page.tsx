@@ -2,12 +2,13 @@ import { requerirSector, requerirSesion } from "@/lib/auth";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { faltaMigracion } from "@/lib/comparativas/datos";
-import { COLUMNAS_LISTA, ListaComparativas, type FilaComparativa } from "@/components/comparativas/ListaComparativas";
+import { COLUMNAS_LISTA, ComparativasPorRubro, type FilaComparativa } from "@/components/comparativas/ListaComparativas";
+import { BotonNuevo } from "@/components/BotonNuevo";
 import { NuevaComparativa } from "@/components/comparativas/NuevaComparativa";
 
 const SIN_OBRA = "Sin obra";
 
-/** Repositorio de comparativas, por obra. */
+/** Repositorio de comparativas, por obra y rubro. */
 export default async function ComparativasPage() {
   const { supabase, user } = await requerirSesion();
   const [{ perfil }, { data, error }, { data: obras }, { data: permisos }, celular] = await Promise.all([
@@ -33,12 +34,12 @@ export default async function ComparativasPage() {
 
   return (
     <div className="space-y-6">
+      {arma && !error && <BotonNuevo texto="Nueva comparativa"><NuevaComparativa obras={obrasEditables} /></BotonNuevo>}
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-celeste">Comparativas</p>
         <h1 className="text-2xl font-bold">Comparativas de proveedores</h1>
       </div>
       {error && <p className="card text-sm text-amber-800">{faltaMigracion(error) ? "Falta ejecutar la migración 026 en Supabase." : error.message}</p>}
-      {arma && <NuevaComparativa obras={obrasEditables} />}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Guardadas</h2>
         {!grupos.length && <p className="card text-sm text-slate-500">Todavía no hay comparativas.</p>}
@@ -49,7 +50,7 @@ export default async function ComparativasPage() {
               <span className="min-w-0 flex-1 break-words text-lg font-semibold">{obra}</span>
               <span className="shrink-0 text-xs text-white/70">{lista.length} {lista.length === 1 ? "comparativa" : "comparativas"}</span>
             </summary>
-            <div className="ml-2 sm:ml-4"><ListaComparativas lista={lista} editable={editable} /></div>
+            <div className="ml-2 sm:ml-4"><ComparativasPorRubro lista={lista} editable={editable} /></div>
           </details>
         ))}
       </section>
