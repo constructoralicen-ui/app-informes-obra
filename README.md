@@ -74,7 +74,10 @@ Al back entran los administradores y los usuarios con el sector *Precios* en edi
   Excel que todavía trae el dato anterior, se mantiene lo editado en la app; si trae otro distinto, manda el Excel.
 - **Tareas nuevas**: las que proponen los usuarios; el administrador las aprueba (se suman a la madre) o las rechaza.
 - **Ajustes e indicadores**: carga mensual de UOCRA (el CAC se completa solo desde iKiwi, y el ICC y el IPC desde el INDEC); promedio recomendado separado para materiales
-  y mano de obra; ajuste de precios con historial y opción de deshacer el último.
+  y mano de obra; ajuste de precios con historial y opción de deshacer el último. Funciona como la macro del Excel (requiere
+  `027_ajuste_desde_preciario.sql`): el de materiales se aplica al preciario y pasa a las tareas vinculadas (`material_del_preciario`,
+  las que tienen fórmula en el Excel) sin ajustarlas otra vez; las de precio propio se ajustan directo; la mano de obra va aparte.
+  Una tarea vinculada se recalcula sola al cambiar un material o un consumo, y deja de estarlo si se le escribe un precio a mano.
 - **Front** (`/presupuestos`, todos los usuarios; requiere también `011_presupuestos_front.sql`): presupuestos por obra
   de la app, obra nueva o sin nombre; armado con rubros desplegables y checkbox por tarea, cantidades, subtotales,
   incidencia, IVA y vista materiales / mano de obra / ambos; listado de materiales; tareas nuevas que van al back;

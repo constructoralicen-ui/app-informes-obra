@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requerirBackPresupuestos as requerirAdmin, requerirSesion } from "@/lib/auth";
-import { guardarRubro, guardarTarea } from "./acciones";
+import { guardarRubro, guardarTarea, usarPrecioDelPreciario } from "./acciones";
 import { EditarBase } from "@/components/presupuestos/EditarBase";
 import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
@@ -16,7 +16,11 @@ interface Tarea {
   precio_material: number;
   precio_mano_obra: number;
   activa: boolean;
+  /** Migración 027: el precio de materiales se calcula con el preciario. */
+  material_del_preciario?: boolean;
 }
+
+interface Consumo { tarea_id: string; consumo: number; desperdicio: number; pres_materiales: { precio: number | null } | null }
 
 export default async function PlanillaMadrePage({ searchParams }: PageProps<"/presupuestos/admin">) {
   const { supabase } = await requerirSesion();
@@ -24,18 +28,29 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
   const q = String(sp.q ?? "").trim();
   const verInactivas = sp.inactivas === "1";
 
-  const [, tareas, { data: rubros }] = await Promise.all([
+  const [, tareas, { data: rubros }, consumos] = await Promise.all([
     requerirAdmin(),
     todasLasFilas<Tarea>((a, b) =>
       supabase
         .from("pres_tareas")
-        .select("id, rubro_id, subtitulo, nombre, unidad, precio_material, precio_mano_obra, activa")
+        .select("*")
         .order("orden")
         .order("id")
         .range(a, b),
     ),
     supabase.from("pres_rubros").select("*").order("orden").returns<Rubro[]>(),
+    todasLasFilas<Consumo>((a, b) =>
+      supabase.from("pres_consumos").select("tarea_id, consumo, desperdicio, pres_materiales(precio)").order("id").range(a, b),
+    ),
   ]);
+
+  // Lo que cuestan los materiales de cada tarea según el preciario
+  const costo = new Map<string, number>();
+  const incompletas = new Set<string>(); // con algún material sin precio: el costo queda corto
+  for (const c of consumos) {
+    costo.set(c.tarea_id, (costo.get(c.tarea_id) ?? 0) + Number(c.consumo) * (1 + Number(c.desperdicio)) * Number(c.pres_materiales?.precio ?? 0));
+    if (!Number(c.pres_materiales?.precio)) incompletas.add(c.tarea_id);
+  }
 
   const buscado = claveTexto(q);
   const visibles = tareas.filter(
@@ -55,6 +70,7 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
               {sinPrecio > 0 && <span className="text-amber-600"> · {sinPrecio} sin precio</span>}
             </p>
             <p className="text-sm text-slate-500">Los precios de materiales y de mano de obra están <b>sin IVA</b>. El IVA se suma al final de cada presupuesto.</p>
+            <p className="text-sm text-slate-500">En las tareas que dicen <b>Del preciario</b>, el precio de materiales cambia solo cuando cambia el preciario.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href="/importar" className="btn-secondary">⬆ Importar Excel</Link>
@@ -98,7 +114,7 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
                       {titulo && <p className="mt-3 px-1 text-xs font-bold uppercase tracking-wide text-slate-500">{titulo}</p>}
                       {/* La clave cambia al guardar, así los campos toman los precios convertidos */}
                       <form
-                        key={`${t.unidad}|${t.precio_material}|${t.precio_mano_obra}`}
+                        key={`${t.unidad}|${t.precio_material}|${t.precio_mano_obra}|${t.material_del_preciario}`}
                         action={guardarTarea}
                         className={`grid grid-cols-2 items-center gap-2 rounded-xl p-1 hover:bg-slate-50 lg:grid-cols-[1fr_5rem_8rem_8rem_7rem_5.5rem] ${t.activa ? "" : "opacity-50"}`}
                       >
@@ -108,7 +124,18 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/pr
                         <input name="nombre" defaultValue={t.nombre} className="input col-span-2 lg:col-span-1" aria-label="Tarea" />
                         <input type="hidden" name="unidad" value={t.unidad} />
                         <EditarBase tipo="tarea" id={t.id} className="input">{t.unidad}</EditarBase>
-                        <input name="precio_material" defaultValue={numeroCampo(t.precio_material)} inputMode="decimal" className="input" aria-label="Precio materiales sin IVA" />
+                        <div>
+                          <input name="precio_material" defaultValue={numeroCampo(t.precio_material)} inputMode="decimal" className="input" aria-label="Precio materiales sin IVA" />
+                          {t.material_del_preciario != null && costo.has(t.id) && (t.material_del_preciario ? (
+                            <span className="px-1 text-xs text-slate-500" title="Se calcula con el preciario y los materiales de la tarea. Si escribís otro precio, queda el tuyo.">Del preciario</span>
+                          ) : incompletas.has(t.id) ? (
+                            <span className="px-1 text-xs text-slate-500" title="Alguno de sus materiales no tiene precio en el preciario.">Precio propio</span>
+                          ) : (
+                            <button formAction={usarPrecioDelPreciario} className="px-1 text-left text-xs text-celeste hover:underline" title="Tiene un precio propio. Tocá para calcularlo con el preciario.">
+                              Usar preciario: {pesos(costo.get(t.id))}
+                            </button>
+                          ))}
+                        </div>
                         <input name="precio_mano_obra" defaultValue={numeroCampo(t.precio_mano_obra)} inputMode="decimal" className="input" aria-label="Precio mano de obra sin IVA" />
                         <span className="text-right text-sm text-slate-700">{pesos(Number(t.precio_material) + Number(t.precio_mano_obra))}</span>
                         <div className="flex gap-1">
