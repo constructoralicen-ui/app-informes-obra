@@ -3,19 +3,23 @@ import { notFound } from "next/navigation";
 import { requerirSector, requerirSesion } from "@/lib/auth";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
+import { driveActivo } from "@/lib/drive/conexion";
 import { cargarComparativa } from "@/lib/comparativas/datos";
 import { AccionesArchivo } from "@/components/comparativas/AccionesArchivo";
 import { VistaComparativa } from "@/components/comparativas/VistaComparativa";
+
+export const maxDuration = 120; // guardar en Drive puede tardar
 
 /** Comparativa en modo lectura. Desde el celular es la única forma de abrirla. */
 export default async function VerComparativaPage({ params }: PageProps<"/comparativas/[id]/ver">) {
   const { id } = await params;
   const { supabase } = await requerirSesion();
-  const [{ perfil }, datos, { data: puede }, celular] = await Promise.all([
+  const [{ perfil }, datos, { data: puede }, celular, drive] = await Promise.all([
     requerirSector("presupuestos"),
     cargarComparativa(supabase, id),
     supabase.rpc("comp_puede_editar", { c: id }),
     esCelular(),
+    driveActivo("comparativa"),
   ]);
   if (!datos) notFound();
   const { comparativa: c, tareas } = datos;
@@ -29,7 +33,7 @@ export default async function VerComparativaPage({ params }: PageProps<"/compara
       </div>
       <div className="no-print flex flex-wrap items-center gap-2">
         {puede && !celular && puedeEditar(perfil, "presupuestos") && <Link href={`/comparativas/${id}`} className="btn-primary">{c.estado === "finalizada" ? "Abrir" : "✏️ Editar"}</Link>}
-        <AccionesArchivo id={id} />
+        <AccionesArchivo id={id} drive={drive} />
         {c.clickup_url && <a href={c.clickup_url} target="_blank" rel="noreferrer" className="text-sm text-celeste hover:underline">Ver en ClickUp ↗</a>}
       </div>
       <VistaComparativa comparativa={c} tareas={tareas} />

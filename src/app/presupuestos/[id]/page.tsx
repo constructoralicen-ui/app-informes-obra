@@ -6,17 +6,21 @@ import { esCelular } from "@/lib/dispositivo";
 import { cargarConsumos, cargarMadre, cargarPresupuesto } from "@/lib/presupuestos/datos";
 import { nombrePresupuesto, obraDe } from "@/lib/presupuestos/calculo";
 import { ajustesGuia, datosPedido } from "@/lib/presupuestos/datosPedido";
+import { BotonDrive } from "@/components/drive/BotonDrive";
+import { driveActivo } from "@/lib/drive/conexion";
 import { EdicionBase } from "@/components/presupuestos/EditarBase";
 import { EditorPresupuesto } from "@/components/presupuestos/EditorPresupuesto";
 import { SugerirPrecios } from "@/components/presupuestos/SugerirPrecio";
 import { BotonConfirmar } from "@/components/presupuestos/BotonConfirmar";
 import { duplicarPresupuesto, eliminarPresupuesto } from "../acciones";
 
+export const maxDuration = 120; // guardar en Drive puede tardar
+
 export default async function PresupuestoPage({ params }: PageProps<"/presupuestos/[id]">) {
   const { id } = await params;
   if (await esCelular()) redirect(`/presupuestos/${id}/ver`); // los presupuestos se arman solo en la web
   const { supabase, user } = await requerirSesion();
-  const [{ perfil }, datos, rubros, consumos, { data: obras }, { data: puede }] = await Promise.all([
+  const [{ perfil }, datos, rubros, consumos, { data: obras }, { data: puede }, , drive] = await Promise.all([
     requerirSector("presupuestos"),
     cargarPresupuesto(supabase, id),
     cargarMadre(supabase),
@@ -24,6 +28,7 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
     supabase.from("obras").select("id, nombre").eq("activa", true).order("nombre"),
     supabase.rpc("pres_puede_editar", { p: id }),
     ajustesGuia(supabase), // la usa datosPedido
+    driveActivo("presupuesto"),
   ]);
   if (!datos) notFound();
   const { presupuesto: p, items } = datos;
@@ -40,6 +45,7 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
         {p.informe_id && <Link href={`/informes/${p.informe_id}?presupuesto=${id}#presupuestos`} className="text-celeste hover:underline">Ver el informe</Link>}
         <div className="ml-auto flex gap-2">
           <Link href={`/presupuestos/${id}/ver`} className="btn-secondary px-3 py-1.5 text-xs">👁 Ver</Link>
+          {drive && <BotonDrive tipo="presupuesto" id={id} className="btn-secondary px-3 py-1.5 text-xs" />}
           {arma && (
             <form action={duplicarPresupuesto}>
               <input type="hidden" name="id" value={id} />

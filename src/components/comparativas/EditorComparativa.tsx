@@ -42,6 +42,8 @@ interface Props {
   memoria: PrecioMemoria[];
   rubros: string[];
   subobras: string[];
+  /** Si las comparativas se guardan en Google Drive. */
+  drive: boolean;
 }
 
 type Mensaje = { ok: boolean; mensaje: string; avisos: string[] };
@@ -56,7 +58,7 @@ const tareaVacia = (anterior?: TareaComparada): TareaComparada => ({
 const CELDA = "input px-2 py-1.5";
 const BORDE = "border-l border-slate-300";
 
-export function EditorComparativa({ comparativa: c, tareasIniciales, madre, materiales, memoria, rubros, subobras }: Props) {
+export function EditorComparativa({ comparativa: c, tareasIniciales, madre, materiales, memoria, rubros, subobras, drive }: Props) {
   const [nombre, setNombre] = useState(c.nombre);
   const [fecha, setFecha] = useState(c.fecha);
   const [proveedores, setProveedores] = useState<Proveedor[]>(c.proveedores);
@@ -216,7 +218,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
         <span className={`text-sm ${guardado.error && pendiente ? "text-red-600" : cerrada ? "text-emerald-700" : "text-slate-500"}`}>{estado}</span>
         {!cerrada && <button type="button" onClick={() => setRevisando(true)} disabled={bloqueada || !escritas.length} className="btn-secondary">✨ Mejorar redacción y buscar coincidencias</button>}
         {!cerrada && <button type="button" onClick={agregarProveedor} disabled={bloqueada} className="btn-secondary">+ Agregar proveedor</button>}
-        <div className="ml-auto"><AccionesArchivo id={c.id} bloqueado={pendiente || guardando || ocupado} /></div>
+        <div className="ml-auto"><AccionesArchivo id={c.id} drive={drive} bloqueado={pendiente || guardando || ocupado} /></div>
       </div>
 
       <div className="card overflow-x-auto p-0">

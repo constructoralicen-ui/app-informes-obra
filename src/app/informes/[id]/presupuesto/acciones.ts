@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { guardarCambios } from "@/app/acciones";
 import { puedeEditarInforme, requerirUsuario } from "@/lib/auth";
 import { puedeEditar } from "@/lib/permisos";
+import { programarEnDrive } from "@/lib/drive/guardar";
 import { parsearOpciones } from "@/lib/guia";
 import { enviarAClickUp } from "@/lib/procesar";
 import { claveUnidad, opcionParecida } from "@/lib/presupuestos/parecidas";
@@ -151,6 +152,7 @@ export async function confirmarPresupuesto(
     })),
   );
   if (eItems) return deshacer(eItems.message);
+  programarEnDrive("presupuesto", nuevo.id);
 
   // ---------- Informe y ClickUp ----------
   // Desde acá el presupuesto ya está guardado: lo que falle se avisa, no lo deshace

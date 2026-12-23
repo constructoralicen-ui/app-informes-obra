@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { requerirSector, requerirSesion } from "@/lib/auth";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
+import { driveActivo } from "@/lib/drive/conexion";
 import { parsearOpciones } from "@/lib/guia";
 import { origenComparativa } from "@/lib/comparativas/calculo";
 import { cargarComparativa, cargarMaterialesConPrecio, cargarMemoria } from "@/lib/comparativas/datos";
@@ -21,7 +22,7 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
   const { id } = await params;
   if (await esCelular()) redirect(`/comparativas/${id}/ver`); // se arman solo en la web, como los presupuestos
   const { supabase, user } = await requerirSesion();
-  const [{ perfil }, datos, { data: puede }, rubros, materiales, memoria, ajustes] = await Promise.all([
+  const [{ perfil }, datos, { data: puede }, rubros, materiales, memoria, ajustes, drive] = await Promise.all([
     requerirSector("presupuestos"),
     cargarComparativa(supabase, id),
     supabase.rpc("comp_puede_editar", { c: id }),
@@ -29,6 +30,7 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
     cargarMaterialesConPrecio(supabase),
     cargarMemoria(supabase, id),
     ajustesGuia(supabase),
+    driveActivo("comparativa"),
   ]);
   if (!datos) notFound();
   if (!puede || !puedeEditar(perfil, "presupuestos")) redirect(`/comparativas/${id}/ver`);
@@ -66,6 +68,7 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
           madre={rubros.flatMap((r) => r.tareas.map((t) => ({ id: t.id, nombre: t.nombre, unidad: t.unidad, rubro: r.nombre, precio: t.precio_material + t.precio_mano_obra })))}
           materiales={materiales}
           memoria={memoria}
+          drive={drive}
           rubros={guia.rubros.length ? guia.rubros : rubros.map((r) => r.nombre)}
           subobras={(deLaObra.length ? deLaObra : guia.subobras).map((s) => s.nombre)}
         />

@@ -11,6 +11,7 @@ export function AccionesInforme(props: {
   tieneLista: boolean;
   pendientes: number;
   clickupUrl: string | null;
+  drive?: React.ReactNode;
   eliminar?: React.ReactNode;
   semanal?: boolean;
 }) {
@@ -57,6 +58,7 @@ export function AccionesInforme(props: {
           <a href={props.clickupUrl} target="_blank" className="btn-secondary">Ver en ClickUp ↗</a>
         )}
         <CompartirPdf informeId={props.informeId} />
+        {props.drive}
         {props.puedeEditar && (
           <button className="btn-secondary" disabled={!!ocupado} onClick={() => llamar("procesar")}>
             {ocupado === "procesar" ? "Procesando (puede tardar)..." : props.estado === "listo" ? "Regenerar con IA" : "Procesar con IA"}

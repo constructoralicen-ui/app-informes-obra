@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
+import { BotonDrive } from "@/components/drive/BotonDrive";
+import { driveActivo } from "@/lib/drive/conexion";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { AccionesInforme } from "@/components/AccionesInforme";
@@ -16,6 +18,8 @@ import { urlFoto } from "@/lib/fotos";
 import { puedeEditar, puedeVer, sectorDe } from "@/lib/permisos";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
+export const maxDuration = 120; // guardar en Drive puede tardar
+
 const SEVERIDAD: Record<string, string> = {
   info: "border-sky-200 bg-sky-50",
   atencion: "border-amber-200 bg-amber-50",
@@ -26,7 +30,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
   const { id } = await params;
   const { presupuesto } = await searchParams;
   const { supabase, user } = await requerirSesion();
-  const [{ perfil }, { data: informe }, { data: archivos }, { data: tareas }, { data: perfiles }, { data: permisos }, guia] = await Promise.all([
+  const [{ perfil }, { data: informe }, { data: archivos }, { data: tareas }, { data: perfiles }, { data: permisos }, guia, drive] = await Promise.all([
     requerirUsuario(),
     supabase
       .from("informes")
@@ -38,6 +42,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
     supabase.from("profiles").select("id, nombre, email"),
     supabase.from("obra_miembros").select("obra_id").eq("user_id", user.id).eq("permiso", "editor"),
     ajustesGuia(supabase),
+    driveActivo("parte"),
   ]);
   if (!informe) notFound();
 
@@ -95,6 +100,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
         semanal={semanal}
         pendientes={(tareas ?? []).filter((t) => t.incluir && !t.clickup_task_id).length}
         clickupUrl={informe.clickup_url ?? null}
+        drive={drive && semanal && informe.estado === "listo" ? <BotonDrive tipo="parte" id={id} /> : null}
         eliminar={
           perfil.rol === "admin" || (informe.autor_id === user.id && editaSector) ? (
             <EliminarInforme id={id} obraId={obra.id} volver enClickUp={!!informe.clickup_task_id} />

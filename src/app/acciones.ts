@@ -10,6 +10,7 @@ import { archivoDeOtraPestana } from "@/lib/reconocerArchivo";
 import { leerGuia } from "@/lib/guia";
 import { headers } from "next/headers";
 import { idDeLista, nombreLista, registrarWebhooks, type WebhookGuardado } from "@/lib/clickup";
+import { programarEnDrive } from "@/lib/drive/guardar";
 import { sincronizarHaciaClickUp } from "@/lib/sincronizar";
 
 // ---------- Obras (admin) ----------
@@ -277,6 +278,7 @@ export async function guardarCambios(
     const { error } = await supabase.from("tareas").update(t.cambios).eq("id", t.id).eq("informe_id", informeId);
     if (error) throw new Error(error.message);
   }
+  if (informe.tipo === "semanal") programarEnDrive("parte", informeId);
   const fotosNuevas: Record<string, number[]> = {};
   for (const t of datos.tareas) {
     if (!t.cambios.fotos) continue;
@@ -331,7 +333,8 @@ export async function agregarTarea(informeId: string, obraId: string) {
 
 export async function borrarTarea(id: string) {
   const { supabase } = await requerirUsuario();
-  await supabase.from("tareas").delete().eq("id", id).is("clickup_task_id", null);
+  const { data } = await supabase.from("tareas").delete().eq("id", id).is("clickup_task_id", null).select("informe_id, informes(tipo)").maybeSingle();
+  if ((data?.informes as unknown as { tipo: string } | null)?.tipo === "semanal") programarEnDrive("parte", data!.informe_id);
 }
 
 export async function borrarInforme(id: string, obraId: string): Promise<{ ok: boolean; mensaje: string }> {

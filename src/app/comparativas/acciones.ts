@@ -7,6 +7,7 @@ import { requerirSector, requerirUsuario } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
+import { programarEnDrive } from "@/lib/drive/guardar";
 import { nombresDeTareas } from "@/lib/clickup";
 import { origenComparativa, PRECIOS_LICEN, proveedorNuevo, type Proveedor, type TareaComparada } from "@/lib/comparativas/calculo";
 import { cargarComparativa, faltaMigracion, type ComparativaDB } from "@/lib/comparativas/datos";
@@ -81,7 +82,9 @@ export async function guardarComparativa(id: string, d: DatosComparativa): Promi
       precios: Object.fromEntries(Object.entries(t.precios).filter(([p, v]) => ids.has(p) && numero(v) != null)),
     })),
   });
-  return error ? { ok: false, mensaje: error.message } : { ok: true, guardado: new Date().toISOString() };
+  if (error) return { ok: false, mensaje: error.message };
+  programarEnDrive("comparativa", id);
+  return { ok: true, guardado: new Date().toISOString() };
 }
 
 export async function eliminarComparativa(formData: FormData) {

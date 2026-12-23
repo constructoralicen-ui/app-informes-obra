@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { CompartirPdf } from "@/components/CompartirPdf";
+import { BotonDrive } from "@/components/drive/BotonDrive";
 
 /** Descargar en Excel o PDF y compartir. "Precios Licen" es interno: se puede dejar afuera antes de mandarla a un proveedor. */
-export function AccionesArchivo({ id, bloqueado = false }: { id: string; bloqueado?: boolean }) {
+export function AccionesArchivo({ id, bloqueado = false, drive = false }: { id: string; bloqueado?: boolean; drive?: boolean }) {
   const [conLicen, setConLicen] = useState(true);
   const consulta = conLicen ? "" : "?licen=no";
   return (
@@ -15,6 +16,7 @@ export function AccionesArchivo({ id, bloqueado = false }: { id: string; bloquea
       </label>
       <CompartirPdf url={`/api/comparativas/${id}/pdf${consulta}`} />
       <a href={`/api/comparativas/${id}/excel${consulta}`} download className="btn-secondary">⬇ Descargar Excel</a>
+      {drive && <BotonDrive tipo="comparativa" id={id} />}
     </div>
   );
 }

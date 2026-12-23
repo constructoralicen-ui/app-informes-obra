@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { puedeEditarInforme } from "@/lib/auth";
+import { programarEnDrive } from "@/lib/drive/guardar";
 import { procesarYEnviar } from "@/lib/procesar";
 
 export const maxDuration = 300;
@@ -22,14 +23,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!informe) return NextResponse.json({ error: "Informe no encontrado" }, { status: 404 });
   if (!(await puedeEditarInforme(informe))) return NextResponse.json({ error: "Sin permiso para editar" }, { status: 403 });
 
+  const enDrive = () => informe.tipo === "semanal" && programarEnDrive("parte", id);
   const origen = new URL(req.url).origin;
   if (new URL(req.url).searchParams.get("fondo") === "1") {
     await createAdminClient().from("informes").update({ estado: "procesando", error: null }).eq("id", id);
-    after(() => procesarYEnviar(id, origen).then(() => undefined));
+    after(() => procesarYEnviar(id, origen).then((r) => void (r.procesado.ok && enDrive())));
     return NextResponse.json({ ok: true, enFondo: true }, { status: 202 });
   }
 
   const r = await procesarYEnviar(id, origen);
+  if (r.procesado.ok) enDrive();
   if (!r.procesado.ok) return NextResponse.json({ error: r.procesado.error }, { status: 500 });
   return NextResponse.json({ ok: true, tareas: r.procesado.tareas, clickup: r.clickup });
 }
