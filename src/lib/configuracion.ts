@@ -34,6 +34,12 @@ const GRUPOS: { nombre: string; icono: string; secciones: Seccion[] }[] = [
     ],
   },
   {
+    nombre: "Proveedores",
+    secciones: [
+      { href: "/configuracion/proveedores", texto: "Directorio de proveedores", detalle: "Datos de cada proveedor, los mismos que en ClickUp" },
+    ],
+  },
+  {
     nombre: "Obras y usuarios",
     icono: "🏗️",
     secciones: [

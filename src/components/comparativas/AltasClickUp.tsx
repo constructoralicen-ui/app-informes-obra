@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { requerirBackPresupuestos } from "@/lib/auth";
-import { camposEditables, obtenerCampos, opcionesDe } from "@/lib/clickup";
+import { obtenerCampos } from "@/lib/clickup";
 import { faltaMigracion } from "@/lib/comparativas/datos";
 import { listaDirectorio, type TipoAlta } from "@/lib/comparativas/clickup";
-import { Altas, type Alta, type CampoFicha } from "./Altas";
+import { camposFicha, type CampoFicha } from "@/lib/fichas";
+import { Altas, type Alta } from "./Altas";
 
 interface AltaDB {
   id: string;
@@ -45,7 +46,7 @@ export async function AltasClickUp() {
   let problema: string | null = null;
   if (altas("proveedor").length && lista) {
     try {
-      campos = camposEditables(await obtenerCampos(lista)).map((c) => ({ id: c.id, nombre: c.name, tipo: c.type, opciones: opcionesDe(c) }));
+      campos = camposFicha(await obtenerCampos(lista));
     } catch {
       problema = "ClickUp no respondió: por ahora solo se puede cargar el nombre.";
     }

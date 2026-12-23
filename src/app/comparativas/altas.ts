@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { requerirAdmin, requerirBackPresupuestos } from "@/lib/auth";
-import { crearFicha, idDeLista, nombreLista, normalizar } from "@/lib/clickup";
+import { idDeLista, nombreLista, normalizar } from "@/lib/clickup";
 import { CLAVE_DIRECTORIO, estaEn, listaDirectorio, nombresEnClickUp, type TipoAlta } from "@/lib/comparativas/clickup";
+import { crearFicha } from "@/lib/fichas";
 import { opcionUnica } from "@/lib/presupuestos/parecidas";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -74,7 +75,7 @@ export async function descartarAlta(id: string): Promise<Resultado> {
   return { ok: true, mensaje: "Descartado." };
 }
 
-/** Sube un proveedor nuevo al directorio de ClickUp con los datos cargados (id del campo → texto). */
+/** Sube un proveedor nuevo al directorio de ClickUp con los datos cargados (id del campo → valor). */
 export async function subirProveedor(id: string, nombre: string, valores: Record<string, string>): Promise<Resultado> {
   const { supabase } = await requerirBackPresupuestos();
   const limpio = nombre.trim();
@@ -96,7 +97,7 @@ export async function subirProveedor(id: string, nombre: string, valores: Record
     refrescar();
     return {
       ok: true,
-      mensaje: `${limpio} ya está en el directorio de ClickUp.${t.sinCargar.length ? ` No se pudieron cargar estos datos (revisá el formato o la opción): ${t.sinCargar.join(", ")}.` : ""}`,
+      mensaje: `${limpio} ya está en el directorio de ClickUp.${t.problemas.length ? ` No se pudieron cargar estos datos (revisá el formato o la opción): ${t.problemas.join(", ")}.` : ""}`,
     };
   } catch (e) {
     await supabase.from("comp_altas_clickup").update({ estado: "pendiente", resuelta_at: null }).eq("id", id);
