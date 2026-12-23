@@ -240,7 +240,7 @@ export function Directorio() {
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="text-xs uppercase tracking-wide text-slate-500">
-                  <th className="sticky left-0 top-0 z-20 shadow-[1px_0_0_var(--color-slate-300)] bg-slate-100 px-4 py-2.5">Proveedor</th>
+                  <th className="sticky left-0 top-0 z-20 after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-slate-400 bg-slate-100 px-4 py-2.5">Proveedor</th>
                   {columnas.map((c) => <th key={c.id} className="sticky top-0 z-10 whitespace-nowrap bg-slate-100 px-4 py-2.5">{c.nombre}</th>)}
                 </tr>
               </thead>
@@ -255,7 +255,7 @@ export function Directorio() {
                   )}
                   {filas.map((f) => (
                     <tr key={f.id} className="align-top">
-                      <th scope="row" className="sticky left-0 z-[5] whitespace-nowrap shadow-[1px_0_0_var(--color-slate-300)] bg-panel px-4 py-2.5">
+                      <th scope="row" className="sticky left-0 z-[5] whitespace-nowrap after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-slate-400 bg-panel px-4 py-2.5">
                         <button type="button" onClick={() => abrir(f)} title="Editar" className="text-left font-semibold hover:text-celeste hover:underline">{f.nombre} <span aria-hidden className="font-normal text-slate-500">✎</span></button>
                       </th>
                       {columnas.map((c) => <td key={c.id} className="max-w-72 px-4 py-2.5"><Valor campo={c} valor={f.valores[c.id]} /></td>)}
