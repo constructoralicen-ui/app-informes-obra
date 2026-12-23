@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { guardarCambios } from "@/app/acciones";
 import { puedeEditarInforme, requerirUsuario } from "@/lib/auth";
 import { puedeEditar } from "@/lib/permisos";
+import { documentoDe } from "@/lib/drive/documentos";
 import { programarEnDrive } from "@/lib/drive/guardar";
 import { opcionesVigentes } from "@/lib/desplegables";
 import { parsearOpciones } from "@/lib/guia";
@@ -55,7 +56,7 @@ export async function confirmarPresupuesto(
   const { supabase, user, perfil } = await requerirUsuario();
   const { data: informe } = await supabase
     .from("informes")
-    .select("id, titulo, tipo, obra_id, clickup_task_id, obras(nombre, clickup_list_id), profiles(nombre, email)")
+    .select("id, titulo, tipo, obra_id, tanda_id, clickup_task_id, obras(nombre, clickup_list_id), profiles(nombre, email)")
     .eq("id", informeId)
     .maybeSingle();
   if (!informe) return { ok: false, mensaje: "No encontré el informe." };
@@ -200,7 +201,8 @@ export async function confirmarPresupuesto(
       })),
     );
     if (e) avisos.push(`No se pudieron agregar las tareas nuevas al informe: ${e.message}`);
-    else if (informe.clickup_task_id) {
+    else programarEnDrive(...documentoDe(informe));
+    if (!e && informe.clickup_task_id) {
       // El informe ya está en ClickUp: las agregadas van también
       const h = await headers();
       const origen = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;

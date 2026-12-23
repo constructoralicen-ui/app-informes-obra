@@ -10,6 +10,7 @@ import { archivoDeOtraPestana } from "@/lib/reconocerArchivo";
 import { leerGuia } from "@/lib/guia";
 import { headers } from "next/headers";
 import { idDeLista, nombreLista, registrarWebhooks, type WebhookGuardado } from "@/lib/clickup";
+import { documentoDe } from "@/lib/drive/documentos";
 import { programarEnDrive } from "@/lib/drive/guardar";
 import { sincronizarHaciaClickUp } from "@/lib/sincronizar";
 
@@ -260,7 +261,7 @@ export async function guardarCambios(
 ) {
   const { supabase } = await requerirUsuario();
   // Con el cliente del usuario: RLS confirma que puede ver el informe, y verificamos que pueda editarlo
-  const { data: informe } = await supabase.from("informes").select("obra_id, tipo").eq("id", informeId).maybeSingle();
+  const { data: informe } = await supabase.from("informes").select("id, obra_id, tipo, tanda_id").eq("id", informeId).maybeSingle();
   if (!informe) throw new Error("Informe no encontrado");
   if (!(await puedeEditarInforme(informe))) throw new Error("No tenés permiso para editar este informe");
   if (datos.titulo !== undefined) {
@@ -278,7 +279,7 @@ export async function guardarCambios(
     const { error } = await supabase.from("tareas").update(t.cambios).eq("id", t.id).eq("informe_id", informeId);
     if (error) throw new Error(error.message);
   }
-  if (informe.tipo === "semanal") programarEnDrive("parte", informeId);
+  programarEnDrive(...documentoDe(informe));
   const fotosNuevas: Record<string, number[]> = {};
   for (const t of datos.tareas) {
     if (!t.cambios.fotos) continue;
@@ -333,18 +334,20 @@ export async function agregarTarea(informeId: string, obraId: string) {
 
 export async function borrarTarea(id: string) {
   const { supabase } = await requerirUsuario();
-  const { data } = await supabase.from("tareas").delete().eq("id", id).is("clickup_task_id", null).select("informe_id, informes(tipo)").maybeSingle();
-  if ((data?.informes as unknown as { tipo: string } | null)?.tipo === "semanal") programarEnDrive("parte", data!.informe_id);
+  const { data } = await supabase.from("tareas").delete().eq("id", id).is("clickup_task_id", null).select("informes(id, tipo, tanda_id)").maybeSingle();
+  if (data) programarEnDrive(...documentoDe(data.informes as unknown as Parameters<typeof documentoDe>[0]));
 }
 
 export async function borrarInforme(id: string, obraId: string): Promise<{ ok: boolean; mensaje: string }> {
   const { supabase } = await requerirUsuario();
   const { data: archivos } = await supabase.from("archivos").select("storage_path").eq("informe_id", id);
   // RLS: solo el admin o quien lo cargó pueden borrarlo
-  const { data: borrados, error } = await supabase.from("informes").delete().eq("id", id).select("id");
+  const { data: borrados, error } = await supabase.from("informes").delete().eq("id", id).select("id, tipo, tanda_id");
   if (error) return { ok: false, mensaje: `No se pudo eliminar: ${error.message}` };
   if (!borrados?.length) return { ok: false, mensaje: "Solo el administrador o quien cargó el informe lo puede eliminar." };
   if (archivos?.length) await createAdminClient().storage.from("evidencias").remove(archivos.map((a) => a.storage_path));
+  // El PDF de la visita sale sin la nota eliminada; el que ya está en Drive no se borra
+  if (borrados[0].tanda_id) programarEnDrive(...documentoDe(borrados[0]));
   revalidatePath(`/obras/${obraId}`);
   revalidatePath("/obras");
   return { ok: true, mensaje: "Eliminado" };

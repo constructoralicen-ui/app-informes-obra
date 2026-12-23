@@ -7,8 +7,10 @@ const nextConfig: NextConfig = {
     "/api/obras/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
     "/api/presupuestos/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
     "/api/comparativas/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
-    // Las acciones de estas pantallas (y el procesamiento de partes) arman el PDF para guardarlo en Google Drive
+    // Las acciones de estas pantallas (y el procesamiento de informes y los avisos de ClickUp) arman el PDF para guardarlo en Google Drive
     "/api/informes/[id]/procesar": ["./src/lib/pdf-fuentes/**"],
+    "/api/clickup/webhook": ["./src/lib/pdf-fuentes/**"],
+    "/obras/**": ["./src/lib/pdf-fuentes/**"],
     "/configuracion/**": ["./src/lib/pdf-fuentes/**"],
     "/presupuestos/**": ["./src/lib/pdf-fuentes/**"],
     "/comparativas/**": ["./src/lib/pdf-fuentes/**"],

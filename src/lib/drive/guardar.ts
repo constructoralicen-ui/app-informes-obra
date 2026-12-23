@@ -8,7 +8,7 @@ import type { EnlaceDrive, Formato, TipoDocumento } from "./tipos";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const ESPERA = 15_000;
-const TURNO = 3 * 60_000;
+export const TURNO = 3 * 60_000;
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const errorDe = (e: unknown) => (e instanceof Error ? e.message : "error desconocido");
 const ahora = () => new Date().toISOString();
@@ -59,7 +59,7 @@ export function programarEnDrive(tipo: TipoDocumento, id: string) {
 }
 
 /** Reserva el documento para que no lo suban dos a la vez. */
-async function tomarTurno(db: SupabaseClient, tipo: TipoDocumento, id: string) {
+export async function tomarTurno(db: SupabaseClient, tipo: TipoDocumento | "medios", id: string) {
   await db.from("drive_documentos").upsert({ tipo, documento_id: id }, { onConflict: "tipo,documento_id", ignoreDuplicates: true });
   for (let n = 0; n < 30; n++) {
     const { data, error } = await db
@@ -156,7 +156,7 @@ async function subirDocumento(db: SupabaseClient, c: Conexion, raiz: string, tip
 }
 
 /** Subcarpeta de la obra: la que ya se usó, una que tenga ese nombre, o una nueva. */
-async function carpetaDeObra(db: SupabaseClient, token: string, raiz: string, tipo: TipoDocumento, obra: DocumentoDrive["obra"]): Promise<string> {
+export async function carpetaDeObra(db: SupabaseClient, token: string, raiz: string, tipo: TipoDocumento | "medios", obra: DocumentoDrive["obra"]): Promise<string> {
   const nombre = obra?.nombre.trim() || "Sin obra";
   const clave = { tipo, raiz_id: raiz, obra: obra?.id ?? `nombre:${nombre}` };
   const anotada = async () =>

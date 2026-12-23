@@ -1,9 +1,10 @@
-export type TipoDocumento = "presupuesto" | "comparativa" | "parte";
+export type TipoDocumento = "presupuesto" | "comparativa" | "informe" | "parte";
 export type Formato = "pdf" | "xlsx";
 
 export const NOMBRE_TIPO: Record<TipoDocumento, string> = {
   presupuesto: "Presupuestos",
   comparativa: "Comparativas",
+  informe: "Informes de visita",
   parte: "Partes semanales",
 };
 
