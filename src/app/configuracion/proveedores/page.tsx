@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Directorio } from "@/components/proveedores/Directorio";
 import { requerirBackPresupuestos } from "@/lib/auth";
 import { listaDirectorio } from "@/lib/comparativas/clickup";
-import { leerFichas } from "@/lib/fichas";
+
+export const maxDuration = 60; // agregar un proveedor revisa antes que no esté en todo el directorio
 
 export default async function ProveedoresPage() {
   const { supabase, perfil } = await requerirBackPresupuestos();
@@ -14,10 +15,5 @@ export default async function ProveedoresPage() {
         {perfil.rol === "admin" ? <Link href="/configuracion/clickup" className="text-celeste hover:underline">Vincularla en ClickUp</Link> : "La vincula el administrador, en Configuración > ClickUp."}
       </p>
     );
-  const datos = await leerFichas(lista).catch((e) => {
-    console.error("No se pudo leer el directorio de proveedores", e);
-    return null;
-  });
-  if (!datos) return <p className="card text-sm text-amber-800">ClickUp no respondió y no se pudo traer el directorio. Recargá la página en un momento.</p>;
-  return <Directorio {...datos} />;
+  return <Directorio />;
 }

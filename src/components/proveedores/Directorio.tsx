@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { agregarProveedor, guardarProveedor, type ResultadoFicha } from "@/app/configuracion/proveedores/acciones";
 import { Aviso } from "@/components/admin/Aviso";
 import { CamposFicha, valoresDe } from "@/components/CamposFicha";
 import { Ventana } from "@/components/presupuestos/Ventana";
-import type { Cambio, CampoFicha, Ficha } from "@/lib/fichas";
+import type { Cambio, CampoFicha, Ficha, PaginaFichas } from "@/lib/fichas";
 
 const sinAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const porNombre = (a: Ficha, b: Ficha) => a.nombre.localeCompare(b.nombre, "es");
@@ -36,32 +35,87 @@ function Valor({ campo, valor }: { campo: CampoFicha; valor: string | undefined 
   return enlace ? <a href={enlace} target={campo.tipo === "url" ? "_blank" : undefined} rel="noreferrer" className={`text-celeste hover:underline ${campo.tipo === "phone" ? "whitespace-nowrap" : "break-words"}`}>{texto}</a> : <span className="whitespace-pre-line break-words">{texto}</span>;
 }
 
-/** Directorio de proveedores: se lee de ClickUp al entrar y al volver a la pestaña, y lo que se guarda va directo a ClickUp. */
-export function Directorio({ campos, fichas: leidas }: { campos: CampoFicha[]; fichas: Ficha[] }) {
-  const router = useRouter();
-  const [fichas, setFichas] = useState(leidas);
-  const [anteriores, setAnteriores] = useState(leidas);
-  if (anteriores !== leidas) {
-    setAnteriores(leidas);
-    setFichas(leidas);
+const A_LA_VEZ = 4;
+/** Filas que se dibujan de una vez: con miles, el navegador se traba. */
+const TANDA = 100;
+
+async function pedirPagina(pagina: number): Promise<PaginaFichas> {
+  for (let intento = 1; ; intento++) {
+    const r = await fetch(`/api/proveedores?pagina=${pagina}`).catch(() => null);
+    if (r?.ok) return r.json();
+    if (intento === 3 || r?.status === 403) throw new Error("sin respuesta");
+    await new Promise((listo) => setTimeout(listo, intento * 2000));
   }
-  const [buscar, setBuscar] = useState("");
-  const [abierta, setAbierta] = useState<Ficha | "nueva" | null>(null);
-  const [resultado, setResultado] = useState<ResultadoFicha | null>(null);
-  const [actualizando, actualizar] = useTransition();
-  const ultima = useRef(0);
+}
+
+/** Lee el directorio de ClickUp por partes, así lo primero aparece enseguida aunque sean miles. */
+function useDirectorio() {
+  const [campos, setCampos] = useState<CampoFicha[]>([]);
+  const [fichas, setFichas] = useState<Ficha[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [fallo, setFallo] = useState(false);
+  const estado = useRef({ enCurso: false, completo: false, terminada: 0, paginas: 0 });
+  // Lo guardado mientras se está leyendo: la lectura puede traer todavía el dato viejo
+  const guardadas = useRef(new Map<string, Ficha>());
+
+  const cargar = useCallback(async () => {
+    const e = estado.current;
+    if (e.enCurso) return;
+    e.enCurso = true;
+    guardadas.current.clear();
+    setCargando(true);
+    setFallo(false);
+    const leidas = new Map<string, Ficha>();
+    const mostrar = () => setFichas([...new Map([...leidas, ...guardadas.current]).values()].sort(porNombre));
+    try {
+      const primera = await pedirPagina(0);
+      setCampos(primera.campos ?? []);
+      primera.fichas.forEach((f) => leidas.set(f.id, f));
+      let paginas = 1;
+      for (let fin = primera.ultima; !fin; paginas += A_LA_VEZ) {
+        // Si ya había una lista completa en pantalla, se reemplaza recién al final
+        if (!e.completo) mostrar();
+        const partes = await Promise.all(Array.from({ length: A_LA_VEZ }, (_, i) => pedirPagina(paginas + i)));
+        partes.forEach((p) => p.fichas.forEach((f) => leidas.set(f.id, f)));
+        fin = partes.some((p) => p.ultima);
+      }
+      mostrar();
+      e.completo = true;
+      e.paginas = Math.ceil(leidas.size / 100);
+    } catch {
+      setFallo(true);
+    }
+    e.enCurso = false;
+    e.terminada = Date.now();
+    setCargando(false);
+  }, []);
 
   useEffect(() => {
-    ultima.current = Date.now();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- la lectura arranca al entrar
+    void cargar();
     const alVolver = () => {
-      // Quien viene de editar en ClickUp ve el cambio sin recargar
-      if (document.visibilityState !== "visible" || Date.now() - ultima.current < 10_000) return;
-      ultima.current = Date.now();
-      actualizar(() => router.refresh());
+      // Quien viene de editar en ClickUp ve el cambio sin recargar. Una lista larga se relee más espaciado.
+      const e = estado.current;
+      if (document.visibilityState === "visible" && Date.now() - e.terminada > Math.max(10_000, e.paginas * 4000)) void cargar();
     };
     document.addEventListener("visibilitychange", alVolver);
     return () => document.removeEventListener("visibilitychange", alVolver);
-  }, [router]);
+  }, [cargar]);
+
+  const poner = (ficha: Ficha) => {
+    guardadas.current.set(ficha.id, ficha);
+    setFichas((antes) => [...antes.filter((f) => f.id !== ficha.id), ficha].sort(porNombre));
+  };
+  return { campos, fichas, cargando, fallo, cargar, poner };
+}
+
+/** Directorio de proveedores: se lee de ClickUp al entrar y al volver a la pestaña, y lo que se guarda va directo a ClickUp. */
+export function Directorio() {
+  const { campos, fichas, cargando, fallo, cargar, poner } = useDirectorio();
+  const [buscar, setBuscar] = useState("");
+  const [limite, setLimite] = useState(TANDA);
+  const [abierta, setAbierta] = useState<Ficha | "nueva" | null>(null);
+  const [resultado, setResultado] = useState<ResultadoFicha | null>(null);
 
   // Las columnas vacías en todos los proveedores no se muestran; se completan al editar
   const columnas = useMemo(() => campos.filter((c) => fichas.some((f) => textoDe(c, f.valores[c.id]))), [campos, fichas]);
@@ -74,13 +128,14 @@ export function Directorio({ campos, fichas: leidas }: { campos: CampoFicha[]; f
     });
   }, [buscar, campos, fichas]);
 
+  const enPantalla = visibles.slice(0, limite);
+
   const abrir = (f: Ficha | "nueva") => {
     setResultado(null);
     setAbierta(f);
   };
   const alGuardar = (r: ResultadoFicha) => {
-    const { ficha } = r;
-    if (ficha) setFichas((antes) => [...antes.filter((f) => f.id !== ficha.id), ficha].sort(porNombre));
+    if (r.ficha) poner(r.ficha);
     if (r.ok) {
       setResultado(r);
       setAbierta(null);
@@ -90,18 +145,30 @@ export function Directorio({ campos, fichas: leidas }: { campos: CampoFicha[]; f
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <input type="search" value={buscar} onChange={(e) => setBuscar(e.target.value)} className="input min-w-52 flex-1" placeholder="Buscar por nombre, rubro, teléfono…" aria-label="Buscar proveedor" />
-        <button type="button" className="btn-secondary" disabled={actualizando} onClick={() => actualizar(() => router.refresh())}>{actualizando ? "Actualizando…" : "Actualizar"}</button>
-        <button type="button" className="btn-primary" onClick={() => abrir("nueva")}>+ Proveedor</button>
+        <input type="search" value={buscar} onChange={(e) => { setBuscar(e.target.value); setLimite(TANDA); }} className="input min-w-52 flex-1" placeholder="Buscar por nombre, rubro, teléfono…" aria-label="Buscar proveedor" />
+        <button type="button" className="btn-secondary" disabled={cargando} onClick={() => void cargar()}>{cargando ? "Actualizando…" : "Actualizar"}</button>
+        <button type="button" className="btn-primary" disabled={!campos.length && cargando} onClick={() => abrir("nueva")}>+ Proveedor</button>
       </div>
-      <p className="text-sm text-slate-500">
-        {visibles.length === fichas.length ? fichas.length : `${visibles.length} de ${fichas.length}`} {fichas.length === 1 ? "proveedor" : "proveedores"}. Son los mismos datos
-        que en ClickUp: lo que cambies acá se cambia allá, y al revés.
-      </p>
+      {fichas.length > 0 && (
+        <p className="text-sm text-slate-500">
+          {visibles.length === fichas.length ? fichas.length : `${visibles.length} de ${fichas.length}`} {fichas.length === 1 ? "proveedor" : "proveedores"}
+          {cargando ? ", leyendo ClickUp…" : fallo ? "." : ". Son los mismos datos que en ClickUp: lo que cambies acá se cambia allá, y al revés."}
+        </p>
+      )}
+      {fallo && (
+        <p role="alert" className="card text-sm text-amber-800">
+          ClickUp no respondió{fichas.length ? " y puede que la lista esté incompleta o desactualizada" : " y no se pudo traer el directorio"}.{" "}
+          <button type="button" onClick={() => void cargar()} className="font-semibold underline">Probar de nuevo</button>
+        </p>
+      )}
       {resultado && <Aviso {...resultado} />}
 
       {!visibles.length ? (
-        <p className="card text-sm text-slate-500">{fichas.length ? "Ningún proveedor coincide con la búsqueda." : "El directorio está vacío."}</p>
+        (fichas.length > 0 || !fallo) && (
+          <p className="card text-sm text-slate-500">
+            {cargando ? "Leyendo los proveedores de ClickUp…" : fichas.length ? "Ningún proveedor coincide con la búsqueda." : "El directorio está vacío."}
+          </p>
+        )
       ) : (
         <>
           <div className="card hidden max-h-[70vh] overflow-auto p-0 md:block">
@@ -113,7 +180,7 @@ export function Directorio({ campos, fichas: leidas }: { campos: CampoFicha[]; f
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {visibles.map((f) => (
+                {enPantalla.map((f) => (
                   <tr key={f.id} className="align-top">
                     <th scope="row" className="sticky left-0 min-w-44 max-w-64 bg-panel px-4 py-2.5">
                       <button type="button" onClick={() => abrir(f)} title="Editar" className="break-words text-left font-semibold hover:text-celeste hover:underline">{f.nombre} <span aria-hidden className="font-normal text-slate-500">✎</span></button>
@@ -125,7 +192,7 @@ export function Directorio({ campos, fichas: leidas }: { campos: CampoFicha[]; f
             </table>
           </div>
           <ul className="space-y-2 md:hidden">
-            {visibles.map((f) => (
+            {enPantalla.map((f) => (
               <li key={f.id} className="card space-y-2 p-4 text-sm">
                 <div className="flex items-start justify-between gap-3">
                   <p className="min-w-0 break-words font-semibold">{f.nombre}</p>
@@ -142,6 +209,9 @@ export function Directorio({ campos, fichas: leidas }: { campos: CampoFicha[]; f
               </li>
             ))}
           </ul>
+          {visibles.length > limite && (
+            <button type="button" className="btn-secondary w-full" onClick={() => setLimite((n) => n + TANDA)}>Mostrar más ({visibles.length - limite} sin mostrar)</button>
+          )}
         </>
       )}
 
