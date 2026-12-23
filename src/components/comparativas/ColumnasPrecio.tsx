@@ -23,16 +23,16 @@ export function EncabezadoPrecios({ columnas: c, id, nombre }: { columnas: Colum
     return (
       <th className="border-l border-slate-300 px-3 py-2 text-right">
         <button type="button" onClick={() => c.mostrar(id)} aria-expanded={false} aria-label={`Mostrar el precio unitario de ${nombre}`} title="Mostrar el precio unitario" className={`${boton} text-celeste`}>▸ Unitario</button>
-        <span className="block">Precio total</span>
+        <span className="block">Total s/IVA</span>
       </th>
     );
   return (
     <>
       <th className="border-l border-slate-300 px-3 py-2 text-right align-bottom">
         <button type="button" onClick={() => c.ocultar(id)} aria-expanded aria-label={`Ocultar el precio unitario de ${nombre}`} title="Ocultar el precio unitario" className={`${boton} text-celeste`}>◂ Ocultar</button>
-        <span className="block">Precio unitario</span>
+        <span className="block">P. unit. s/IVA</span>
       </th>
-      <th className="px-3 py-2 text-right align-bottom">Precio total</th>
+      <th className="px-3 py-2 text-right align-bottom">Total s/IVA</th>
     </>
   );
 }

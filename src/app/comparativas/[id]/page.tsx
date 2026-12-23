@@ -8,6 +8,7 @@ import { contratistasParaElegir, opcionesVigentes } from "@/lib/desplegables";
 import { parsearOpciones } from "@/lib/guia";
 import { origenComparativa } from "@/lib/comparativas/calculo";
 import { cargarComparativa, cargarMaterialesConPrecio, cargarMemoria } from "@/lib/comparativas/datos";
+import { precioParaComparar } from "@/lib/comparativas/sugerencias";
 import { cargarMadre } from "@/lib/presupuestos/datos";
 import { ajustesGuia } from "@/lib/presupuestos/datosPedido";
 import { claveTexto } from "@/lib/presupuestos/texto";
@@ -76,7 +77,7 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
         <EditorComparativa
           comparativa={c}
           tareasIniciales={tareas}
-          madre={rubros.flatMap((r) => r.tareas.map((t) => ({ id: t.id, nombre: t.nombre, unidad: t.unidad, rubro: r.nombre, precio: t.precio_material + t.precio_mano_obra })))}
+          madre={rubros.flatMap((r) => r.tareas.map((t) => ({ id: t.id, nombre: t.nombre, unidad: t.unidad, rubro: r.nombre, ...precioParaComparar(t) })))}
           materiales={materiales}
           memoria={memoria}
           drive={drive}

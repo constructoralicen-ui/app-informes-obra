@@ -112,7 +112,7 @@ export function RevisarTareas({ tareas: iniciales, madre, onRedaccion, onCoincid
         <>
           <p className="text-sm text-slate-600">
             {conOpciones.length
-              ? "La tarea elegida pone su precio en Precios Licen. Las que queden sin coincidencia pasan a Tareas Nuevas al finalizar."
+              ? "La tarea elegida pone su mano de obra (o el material, si es solo una provisión) en Precios Licen, sin IVA. Las que queden sin coincidencia pasan a Tareas Nuevas al finalizar."
               : sinVincular.length
                 ? "Ninguna coincide con la lista madre: al finalizar la comparativa pasan a Tareas Nuevas."
                 : "Todas las tareas ya están vinculadas con la lista madre o el preciario."}
@@ -131,9 +131,10 @@ export function RevisarTareas({ tareas: iniciales, madre, onRedaccion, onCoincid
                       <input type="radio" name={`m-${t.id}`} checked={(elegidas[t.id] ?? "") === id} onChange={() => setElegidas((e) => ({ ...e, [t.id]: id }))} className="mt-1 accent-[#1ab6ce]" />
                       <span className="flex-1">
                         {m ? m.nombre : "Ninguna: es una tarea nueva"}
+                        {m && <span className={`block text-xs ${m.precio == null ? "text-amber-700" : "text-slate-500"}`}>{m.origen}</span>}
                         {otraUnidad && <span className="block text-xs text-amber-700">Está en {m.unidad}: se vincula, pero sin traer el precio.</span>}
                       </span>
-                      {m && <span className="whitespace-nowrap">{pesos(m.precio)} <span className="text-xs text-slate-500">/ {m.unidad}</span></span>}
+                      {m && <span className="whitespace-nowrap">{m.precio == null ? "Sin precio" : pesos(m.precio)} <span className="text-xs text-slate-500">/ {m.unidad}</span></span>}
                     </label>
                   );
                 })}
