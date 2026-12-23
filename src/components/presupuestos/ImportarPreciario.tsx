@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, startTransition } from "react";
-import { importarPreciarioExcel, type ResultadoPreciario } from "@/app/presupuestos/admin/acciones";
+import { importarPreciarioExcel, type ResultadoPreciario } from "@/app/configuracion/precios/acciones";
 import { ErrorImportacion } from "@/components/importar/ErrorImportacion";
 import type { ResumenPreciario } from "@/lib/presupuestos/preciario";
 

@@ -3,13 +3,19 @@
 import { useState } from "react";
 import Link from "next/link";
 
-/** Menú tipo hamburguesa para el celular, con todas las opciones. */
-export function MenuMovil({ esAdmin, obras, presupuestos, backPresupuestos }: { esAdmin: boolean; obras: boolean; presupuestos: boolean; backPresupuestos: boolean }) {
+/** Menú tipo hamburguesa para el celular y la tablet, con todas las opciones. */
+export function MenuMovil({ esAdmin, obras, presupuestos, configuracion, nombre }: {
+  esAdmin: boolean;
+  obras: boolean;
+  presupuestos: boolean;
+  configuracion: boolean;
+  nombre: string;
+}) {
   const [abierto, setAbierto] = useState(false);
   const cerrar = () => setAbierto(false);
   const item = "block rounded-lg px-3 py-3 text-base text-slate-800 hover:bg-slate-100";
   return (
-    <div className="sm:hidden">
+    <div className="lg:hidden">
       <button
         className="grid h-10 w-10 place-items-center rounded-lg text-slate-800 hover:bg-slate-100"
         onClick={() => setAbierto((a) => !a)}
@@ -34,11 +40,10 @@ export function MenuMovil({ esAdmin, obras, presupuestos, backPresupuestos }: { 
             {obras && <Link href="/obras" className={item} onClick={cerrar}>🏗️ Obras</Link>}
             {presupuestos && <Link href="/presupuestos" className={item} onClick={cerrar}>🧾 Presupuestos</Link>}
             {presupuestos && <Link href="/comparativas" className={item} onClick={cerrar}>⚖️ Comparativas</Link>}
+            {esAdmin && <Link href="/documentos" className={item} onClick={cerrar}>📁 Documentos</Link>}
+            {configuracion && <Link href="/configuracion" className={item} onClick={cerrar}>⚙️ Configuración</Link>}
+            <p className="border-t border-slate-200 px-3 pb-1 pt-3 text-sm text-slate-500">👤 {nombre}</p>
             <Link href="/seguridad" className={item} onClick={cerrar}>🔒 Ingreso con huella o PIN</Link>
-            {esAdmin && <Link href="/admin" className={item} onClick={cerrar}>🛠️ Administración</Link>}
-            {esAdmin && <Link href="/drive" className={item} onClick={cerrar}>📁 Google Drive</Link>}
-            {backPresupuestos && <Link href="/presupuestos/admin" className={item} onClick={cerrar}>🧮 Back de presupuestos</Link>}
-            {backPresupuestos && <Link href="/importar" className={item} onClick={cerrar}>📥 Importar archivos</Link>}
             <form action="/logout" method="post">
               <button className={`${item} w-full text-left text-red-600`}>↩ Salir</button>
             </form>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { desconectarDrive, guardarClaves, guardarPendientes } from "@/app/admin/drive/acciones";
+import { desconectarDrive, guardarClaves, guardarPendientes } from "@/app/configuracion/google-drive/acciones";
 import type { Resultado } from "@/app/acciones";
 import { Aviso } from "@/components/admin/Aviso";
 import { Copiar } from "./Copiar";

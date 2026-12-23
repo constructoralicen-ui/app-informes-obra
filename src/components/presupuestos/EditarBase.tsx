@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
-import { cambiarRubroUnidad, datosParaEditar, type DatosBase, type RubroBase, type TipoBase } from "@/app/presupuestos/admin/acciones-base";
+import { cambiarRubroUnidad, datosParaEditar, type DatosBase, type RubroBase, type TipoBase } from "@/app/configuracion/precios/acciones-base";
 import { leerNumero } from "@/lib/presupuestos/busqueda";
 import { pesos, UNIDADES } from "@/lib/presupuestos/formato";
 import { UNIDADES_MATERIAL } from "@/lib/presupuestos/rubrosMateriales";

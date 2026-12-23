@@ -1,0 +1,67 @@
+import type { Pendientes } from "@/lib/pendientes";
+
+export interface Seccion {
+  href: string;
+  texto: string;
+  /** Título de la pantalla, si no alcanza con el nombre del menú. */
+  titulo?: string;
+  detalle: string;
+  /** Solo para administradores; el resto también es para quienes tienen Precios en edición. */
+  admin?: boolean;
+  /** Qué pendientes se muestran al lado del nombre. */
+  aviso?: keyof Pendientes;
+}
+
+/** El menú de Configuración. Una pantalla nueva se suma acá. */
+const GRUPOS: { nombre: string; secciones: Seccion[] }[] = [
+  {
+    nombre: "Por aprobar",
+    secciones: [
+      { href: "/configuracion/aprobar/tareas-nuevas", texto: "Tareas nuevas", detalle: "Tareas que no estaban en la planilla madre", aviso: "tareas" },
+      { href: "/configuracion/aprobar/precios-sugeridos", texto: "Precios sugeridos", detalle: "Precios que propusieron los usuarios", aviso: "precios" },
+      { href: "/configuracion/aprobar/altas-clickup", texto: "Contratistas y proveedores", titulo: "Contratistas y proveedores nuevos", detalle: "Los de las comparativas que no están en ClickUp", aviso: "altas" },
+    ],
+  },
+  {
+    nombre: "Precios",
+    secciones: [
+      { href: "/configuracion/precios/planilla-madre", texto: "Planilla madre", detalle: "Rubros y tareas, con sus precios" },
+      { href: "/configuracion/precios/preciario", texto: "Preciario de materiales", detalle: "Precio de cada material" },
+      { href: "/configuracion/precios/materiales", texto: "Materiales por tarea", detalle: "Cuánto material lleva cada tarea" },
+      { href: "/configuracion/precios/ajuste", texto: "Ajuste mensual e índices", detalle: "UOCRA, CAC, ICC e IPC, y el ajuste del mes" },
+    ],
+  },
+  {
+    nombre: "Obras y usuarios",
+    secciones: [
+      { href: "/configuracion/obras", texto: "Obras", detalle: "Crear obras y vincularlas con ClickUp", admin: true },
+      { href: "/configuracion/usuarios", texto: "Usuarios y permisos", detalle: "Qué sectores y obras usa cada uno", admin: true },
+    ],
+  },
+  {
+    nombre: "Importar archivos",
+    secciones: [
+      { href: "/configuracion/importar/planilla-madre", texto: "Planilla madre", titulo: "Importar planilla madre", detalle: "Rubros, tareas, consumos y precios" },
+      { href: "/configuracion/importar/preciario", texto: "Preciario de materiales", titulo: "Importar preciario de materiales", detalle: "Solo precios de materiales" },
+      { href: "/configuracion/importar/guia", texto: "Guía de lenguaje de obra", titulo: "Importar guía de lenguaje de obra", detalle: "Cómo se habla en obra, para la IA", admin: true },
+    ],
+  },
+  {
+    nombre: "Conexiones",
+    secciones: [
+      { href: "/configuracion/clickup", texto: "ClickUp", detalle: "Sincronización y directorio de proveedores", admin: true },
+      { href: "/configuracion/google-drive", texto: "Google Drive", detalle: "Cuenta y carpetas donde se guardan los documentos", admin: true },
+    ],
+  },
+  {
+    nombre: "Sistema",
+    secciones: [
+      { href: "/configuracion/ia", texto: "Indicaciones para la IA", detalle: "Cómo querés que cargue las tareas", admin: true },
+      { href: "/configuracion/consumo", texto: "Consumo y espacio", detalle: "Uso de la IA y espacio ocupado", admin: true },
+    ],
+  },
+];
+
+export const gruposConfiguracion = (esAdmin: boolean) =>
+  GRUPOS.map((g) => ({ ...g, secciones: g.secciones.filter((s) => esAdmin || !s.admin) })).filter((g) => g.secciones.length);
+export type GrupoConfiguracion = ReturnType<typeof gruposConfiguracion>[number];

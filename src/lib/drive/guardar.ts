@@ -85,7 +85,7 @@ export async function guardarEnDrive(tipo: TipoDocumento, id: string): Promise<{
   try {
     const c = await leerConexion();
     const raiz = c?.carpetas[tipo];
-    if (!c?.refresh_token || !raiz) return { ok: false, mensaje: "Falta elegir la carpeta de Google Drive en Administración > Google Drive." };
+    if (!c?.refresh_token || !raiz) return { ok: false, mensaje: "Falta elegir la carpeta de Google Drive en Configuración > Google Drive." };
     await tomarTurno(db, tipo, id);
     turno = true;
     const inicio = ahora(); // lo que cambie desde acá queda pendiente

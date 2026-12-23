@@ -30,7 +30,7 @@ export default async function ObrasPage({ searchParams }: PageProps<"/obras">) {
       {!obras?.length && (
         <div className="card text-slate-600">
           {perfil.rol === "admin" ? (
-            <>Todavía no hay obras. <Link className="text-orange-600 underline" href="/admin">Creá la primera</Link>.</>
+            <>Todavía no hay obras. <Link className="text-orange-600 underline" href="/configuracion/obras">Creá la primera</Link>.</>
           ) : (
             "Todavía no tenés obras asignadas. Pedile al administrador que te sume."
           )}

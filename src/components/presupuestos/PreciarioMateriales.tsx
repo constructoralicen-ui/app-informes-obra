@@ -8,7 +8,7 @@ import {
   crearRubroMaterial,
   eliminarMaterial,
   guardarMaterial,
-} from "@/app/presupuestos/admin/acciones-materiales";
+} from "@/app/configuracion/precios/acciones-materiales";
 import { coincide, leerNumero } from "@/lib/presupuestos/busqueda";
 import { numeroCampo, pesos } from "@/lib/presupuestos/formato";
 import { sacarIva, sumarIva } from "@/lib/presupuestos/iva";
@@ -37,7 +37,7 @@ type Abierta =
   | { tipo: "agrupar" | "rubro" }
   | null;
 
-const FILA = "grid grid-cols-2 items-start gap-2 lg:grid-cols-[5rem_minmax(14rem,1fr)_5.5rem_8rem_11rem_12rem_9.5rem]";
+const FILA = "grid grid-cols-2 items-start gap-2 min-[1340px]:grid-cols-[4.5rem_minmax(12rem,1fr)_minmax(5rem,5.5rem)_minmax(7.5rem,8rem)_minmax(9rem,11rem)_minmax(10rem,12rem)_minmax(8.5rem,9.5rem)]";
 const SIN_RUBRO = "sin-rubro";
 
 /** Preciario agrupado por rubro de compra, con buscador en vivo. */
@@ -68,7 +68,6 @@ export function PreciarioMateriales({ materiales, rubros, tareas }: { materiales
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Preciario de materiales</h2>
           <p className="text-sm text-slate-500">
             {materiales.length} materiales{sinPrecio > 0 && <span className="text-amber-600"> · {sinPrecio} sin precio</span>}. Lo que
             cambies acá se ve en toda la app y en los Excel que descargues.
@@ -77,7 +76,7 @@ export function PreciarioMateriales({ materiales, rubros, tareas }: { materiales
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setVentana({ tipo: "rubro" })} className="btn-secondary">+ Rubro</button>
-          <Link href="/importar/preciario" className="btn-secondary">⬆ Importar Excel</Link>
+          <Link href="/configuracion/importar/preciario" className="btn-secondary">⬆ Importar Excel</Link>
           <a href="/api/presupuestos/preciario/excel" className="btn-secondary">⬇ Descargar Excel</a>
         </div>
       </div>
@@ -130,7 +129,7 @@ export function PreciarioMateriales({ materiales, rubros, tareas }: { materiales
             </button>
             {abierto && (
               <div className="space-y-1 border-t border-slate-200 p-3">
-                <div className={`${FILA} hidden px-1 text-xs font-semibold uppercase text-slate-500 lg:grid`}>
+                <div className={`${FILA} hidden px-1 text-xs font-semibold uppercase text-slate-500 min-[1340px]:grid`}>
                   <span>Código</span><span>Material</span><span>Unidad</span><span>Precio sin IVA</span><span>Proveedor</span><span>Rubro</span><span />
                 </div>
                 {suyos.map((m) => (
@@ -219,7 +218,7 @@ function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: 
     <form onSubmit={(e) => { e.preventDefault(); guardar(); }} className={`rounded-xl p-1 hover:bg-slate-50 ${ocupado ? "opacity-60" : ""}`}>
       <div className={FILA}>
         <span className="pt-2 text-sm text-celeste">{m.codigo ?? "—"}</span>
-        <input value={d.nombre} onChange={(e) => poner({ nombre: e.target.value })} className="input order-first col-span-2 lg:order-none lg:col-span-1" aria-label="Material" title={d.nombre} />
+        <input value={d.nombre} onChange={(e) => poner({ nombre: e.target.value })} className="input order-first col-span-2 min-[1340px]:order-none min-[1340px]:col-span-1" aria-label="Material" title={d.nombre} />
         <EditarBase tipo="material" id={m.id} className={`input ${unidadInvalida(m.unidad) ? "border-amber-500" : ""}`}>{m.unidad}</EditarBase>
         <PrecioSinIva
           valor={d.precio}
@@ -231,7 +230,7 @@ function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: 
         />
         <input value={d.proveedor} onChange={(e) => poner({ proveedor: e.target.value })} className="input" placeholder="Proveedor" aria-label="Proveedor" />
         <SelectorRubro valor={d.rubro_id} rubros={rubros} onCambio={(rubro_id) => poner({ rubro_id })} />
-        <div className="col-span-2 flex justify-end gap-1 lg:col-span-1">
+        <div className="col-span-2 flex justify-end gap-1 min-[1340px]:col-span-1">
           {cambiado ? (
             <>
               <button disabled={ocupado} className="btn-primary px-3 py-1.5">Guardar</button>
@@ -247,7 +246,7 @@ function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: 
         </div>
       </div>
       {(m.presentacion || m.fecha_precio) && (
-        <p className="px-1 pt-0.5 text-xs text-slate-500 lg:ml-22">{[m.presentacion, m.fecha_precio && `Precio de ${m.fecha_precio}`].filter(Boolean).join(" · ")}</p>
+        <p className="px-1 pt-0.5 text-xs text-slate-500 min-[1340px]:ml-22">{[m.presentacion, m.fecha_precio && `Precio de ${m.fecha_precio}`].filter(Boolean).join(" · ")}</p>
       )}
       {error && <p className="px-1 pt-1 text-sm text-red-700">{error}</p>}
     </form>
@@ -276,12 +275,12 @@ function NuevoMaterial({ rubros, materiales, onCreado }: { rubros: RubroMaterial
     <form onSubmit={(e) => { e.preventDefault(); crear(); }} className="card border-dashed p-3">
       <div className={FILA}>
         <span className="text-sm font-semibold text-slate-500">Nuevo</span>
-        <input value={d.nombre} onChange={(e) => poner({ nombre: e.target.value })} required className="input order-first col-span-2 lg:order-none lg:col-span-1" placeholder="Material, medida, marca…" aria-label="Nuevo material" />
+        <input value={d.nombre} onChange={(e) => poner({ nombre: e.target.value })} required className="input order-first col-span-2 min-[1340px]:order-none min-[1340px]:col-span-1" placeholder="Material, medida, marca…" aria-label="Nuevo material" />
         <input value={d.unidad} onChange={(e) => poner({ unidad: e.target.value })} required list="unidades-pr" className="input" placeholder="Unidad" aria-label="Unidad del nuevo material" />
         <PrecioSinIva valor={d.precio} onCambio={(precio) => poner({ precio })} editado placeholder="$ Sin IVA" aria-label="Precio sin IVA del nuevo material" />
         <input value={d.proveedor} onChange={(e) => poner({ proveedor: e.target.value })} className="input" placeholder="Proveedor" aria-label="Proveedor del nuevo material" />
         <SelectorRubro valor={rubro} rubros={rubros} onCambio={(rubro_id) => poner({ rubro_id })} />
-        <button disabled={ocupado} className="btn-primary col-span-2 py-2 lg:col-span-1">{ocupado ? "Agregando…" : "+ Agregar"}</button>
+        <button disabled={ocupado} className="btn-primary col-span-2 py-2 min-[1340px]:col-span-1">{ocupado ? "Agregando…" : "+ Agregar"}</button>
       </div>
       {error && <p className="pt-1 text-sm text-red-700">{error}</p>}
     </form>

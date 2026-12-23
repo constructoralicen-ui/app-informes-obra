@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { Resultado } from "@/app/presupuestos/admin/acciones-materiales";
+import type { Resultado } from "@/app/configuracion/precios/acciones-materiales";
 
 /** Vuelve a pendiente una tarea nueva o un precio sugerido que se había rechazado. */
 export function BotonReabrir({ id, accion }: { id: string; accion: (f: FormData) => Promise<Resultado> }) {

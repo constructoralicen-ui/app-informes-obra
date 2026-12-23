@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, startTransition } from "react";
-import { importarMadre, type ResultadoImportacion } from "@/app/presupuestos/admin/acciones";
+import { importarMadre, type ResultadoImportacion } from "@/app/configuracion/precios/acciones";
 import { ErrorImportacion } from "@/components/importar/ErrorImportacion";
 import { DetallePreciario } from "./ImportarPreciario";
 

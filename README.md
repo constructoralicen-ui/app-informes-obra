@@ -34,7 +34,7 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
    El primer usuario queda como administrador. Después conviene desactivar los registros abiertos en
    Supabase (*Authentication > Sign In / Providers > Allow new users to sign up*), ya que los demás
    usuarios los crea el administrador desde la app.
-5. En *Ajustes > Administración*, por pestañas: crear las obras (con su ID de lista de ClickUp), crear usuarios y asignarlos.
+5. En *Configuración*: crear las obras (con su ID de lista de ClickUp), crear usuarios y asignarlos.
 
 ### Dónde encontrar cada ID de ClickUp
 
@@ -42,17 +42,22 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
 - **ID de usuario**: en ClickUp, *Settings > People*, o pedirlo con la API (`GET /api/v2/team`).
 - **Token**: *Settings > Apps > API Token* (empieza con `pk_`).
 
-## Importar archivos
+## Configuración
 
-*Ajustes > Importar archivos* (`/importar`) reúne los Excel que la app usa como base de datos, con una pestaña para cada uno:
-planilla madre, preciario de materiales y guía de lenguaje de obra (esta última, solo para administradores). Si se sube un
-archivo en la pestaña de otro, la app lo reconoce por el nombre de sus hojas (`src/lib/reconocerArchivo.ts`), no importa nada y
-lleva a la pestaña que corresponde.
+`/configuracion` reúne todo lo que se configura, con un menú fijo a la izquierda (desplegable en el celular): por aprobar, precios, obras y
+usuarios, importar archivos, conexiones y sistema. El menú está en `src/lib/configuracion.ts`: una pantalla nueva se suma ahí. Entran los
+administradores y los usuarios con el sector *Precios* en edición, que ven solo por aprobar, precios e importar. Lo pendiente de aprobar
+(`src/lib/pendientes.ts`) se muestra con un número en el menú y en el inicio. Las direcciones anteriores (`/admin`, `/presupuestos/admin`,
+`/importar`, `/drive`) redirigen desde `next.config.ts`.
 
-## Presupuestos (back de administración)
+*Importar archivos* tiene una pantalla para cada Excel que la app usa como base de datos: planilla madre, preciario de materiales y guía de
+lenguaje de obra (esta última, solo para administradores). Si se sube un archivo en la pantalla de otro, la app lo reconoce por el nombre de
+sus hojas (`src/lib/reconocerArchivo.ts`), no importa nada y lleva a la que corresponde.
+
+## Presupuestos
 
 Módulo aparte para armar presupuestos de obra a partir de una planilla madre de rubros, tareas y precios.
-Al back entran los administradores y los usuarios con el sector *Precios* en edición, desde *Ajustes > Back de presupuestos* (`/presupuestos/admin`).
+Los precios se administran en *Configuración > Precios* y lo que proponen los usuarios se aprueba en *Configuración > Por aprobar*.
 
 - **Instalación**: ejecutar `supabase/migraciones/010_presupuestos.sql` en el SQL Editor de Supabase.
   Todas las tablas llevan el prefijo `pres_`.
@@ -78,14 +83,14 @@ Al back entran los administradores y los usuarios con el sector *Precios* en edi
 - **Precios sugeridos** (requiere `024_sugerencias_precio.sql`): cualquier usuario sugiere otro precio de materiales o de mano de obra desde
   un presupuesto o desde las tareas de un informe o parte; recién cambia al aprobarlo acá. Para sumarlo a otra pantalla: envolverla en
   `<SugerirPrecios sector origen>` y usar `<BotonSugerir tipo id>` o `<BotonSugerir texto>`.
-- **Ajustes e indicadores**: carga mensual de UOCRA (el CAC se completa solo desde iKiwi, y el ICC y el IPC desde el INDEC); promedio recomendado separado para materiales
+- **Ajuste mensual e índices**: carga mensual de UOCRA (el CAC se completa solo desde iKiwi, y el ICC y el IPC desde el INDEC); promedio recomendado separado para materiales
   y mano de obra; ajuste de precios con historial y opción de deshacer el último. Funciona como la macro del Excel (requiere
   `027_ajuste_desde_preciario.sql`): el de materiales se aplica al preciario y pasa a las tareas vinculadas (`material_del_preciario`,
   las que tienen fórmula en el Excel) sin ajustarlas otra vez; las de precio propio se ajustan directo; la mano de obra va aparte.
   Una tarea vinculada se recalcula sola al cambiar un material o un consumo, y deja de estarlo si se le escribe un precio a mano.
 - **Front** (`/presupuestos`, todos los usuarios; requiere también `011_presupuestos_front.sql`): presupuestos por obra
   de la app, obra nueva o sin nombre; armado con rubros desplegables y checkbox por tarea, cantidades, subtotales,
-  incidencia, IVA y vista materiales / mano de obra / ambos; listado de materiales; tareas nuevas que van al back;
+  incidencia, IVA y vista materiales / mano de obra / ambos; listado de materiales; tareas nuevas que van a *Configuración > Tareas nuevas*;
   consulta de precios (`/presupuestos/precios`); exportación a PDF y Excel. Cada ítem guarda el precio del día.
 
 - **Desde un informe de visita** (requiere `016_presupuesto_desde_informe.sql`): genera un presupuesto con su listado de
@@ -96,7 +101,7 @@ Al back entran los administradores y los usuarios con el sector *Precios* en edi
 
 ## Google Drive
 
-Requiere `supabase/migraciones/030_google_drive.sql`. En *Ajustes > Administración > Google Drive* están los pasos para crear el acceso
+Requiere `supabase/migraciones/030_google_drive.sql`. En *Configuración > Google Drive* están los pasos para crear el acceso
 en Google (modo de uso personal: solo entra la cuenta que lo creó), pegar las claves, conectar la cuenta y elegir la carpeta de cada tipo
 de documento. No lleva variables de entorno: las claves quedan en `drive_conexion`, que solo lee el servidor.
 
@@ -104,7 +109,7 @@ de documento. No lleva variables de entorno: las claves quedan en `drive_conexio
   unos 15 segundos después del último cambio; lo que quede sin subir se ve y se sube desde esa pantalla.
 - La app manda: lo que se edita en Drive no vuelve a la app. Si editaron el archivo allá, esa versión se conserva como copia
   "(editado en Drive, fecha)" antes de actualizarlo. Si lo movieron o renombraron, se respeta. Al borrar en la app no se borra de Drive.
-- *Ajustes > Google Drive* (`/drive`, administradores) muestra esas carpetas; no deja ver nada fuera de ellas.
+- *Documentos* (`/documentos`, administradores) muestra esas carpetas; no deja ver nada fuera de ellas.
 - Para guardar otro tipo de documento: sumarlo a `FUENTES` en `src/lib/drive/documentos.ts`, llamar a `programarEnDrive(tipo, id)` después
   de cada cambio y poner `<BotonDrive tipo id />` si `driveActivo(tipo)`. La ruta que lo sube necesita las tipografías en `next.config.ts`.
 

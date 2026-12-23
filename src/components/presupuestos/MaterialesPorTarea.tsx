@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { eliminarConsumo, guardarConsumo, guardarMaterial, renombrarMaterial } from "@/app/presupuestos/admin/acciones-materiales";
+import { eliminarConsumo, guardarConsumo, guardarMaterial, renombrarMaterial } from "@/app/configuracion/precios/acciones-materiales";
 import { coincide, leerNumero } from "@/lib/presupuestos/busqueda";
 import { numeroCampo } from "@/lib/presupuestos/formato";
 import { rubroSugerido, UNIDADES_MATERIAL, unidadInvalida, type RubroMaterial } from "@/lib/presupuestos/rubrosMateriales";
@@ -19,7 +19,7 @@ export interface ConsumoTarea {
 interface Tarea { id: string; nombre: string; unidad: string; subtitulo: string | null }
 interface Rubro { id: string; codigo: string; nombre: string; tareas: Tarea[] }
 
-const FILA = "grid grid-cols-2 items-center gap-2 md:grid-cols-[minmax(12rem,1fr)_5.5rem_7rem_6rem_minmax(8rem,14rem)_6.5rem]";
+const FILA = "grid grid-cols-2 items-center gap-2 min-[1360px]:grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_4.5rem_7rem_6rem] 2xl:grid-cols-[minmax(12rem,1fr)_5.5rem_6rem_6rem_minmax(8rem,14rem)_6.5rem]";
 
 /** Consumos de material de cada tarea. A la izquierda las tareas por rubro, igual que al armar un presupuesto. */
 export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateriales }: {
@@ -55,7 +55,7 @@ export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateria
   const suyos = porTarea.get(tareaId) ?? [];
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[24rem_1fr]">
+    <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] 2xl:grid-cols-[24rem_minmax(0,1fr)]">
       <aside className="space-y-3 lg:sticky lg:top-20 lg:self-start">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Buscar tarea o rubro…" className="input" aria-label="Buscar tarea o rubro" />
         <label className="flex items-center gap-2 text-sm text-slate-600">
@@ -77,7 +77,7 @@ export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateria
                 >
                   <span className={`text-xs transition-transform ${abierto ? "rotate-90" : ""}`}>▶</span>
                   <span className="text-celeste">{r.codigo}</span>
-                  <span className="flex-1">{r.nombre}</span>
+                  <span className="min-w-0 flex-1 break-words">{r.nombre}</span>
                   {n > 0 && <span className="rounded-full bg-celeste px-1.5 text-xs text-fondo" title="Tareas con materiales">{n}</span>}
                 </button>
                 {abierto && (
@@ -122,7 +122,7 @@ export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateria
               <p className="text-sm text-slate-500">Consumo por cada {elegida.unidad} de la tarea. Si cambiás el nombre de un material, cambia en toda la app.</p>
             </div>
             <div className="card space-y-2 p-3">
-              <div className={`${FILA} hidden px-1 text-xs font-semibold uppercase text-slate-500 md:grid`}>
+              <div className={`${FILA} hidden px-1 text-xs font-semibold uppercase text-slate-500 min-[1360px]:grid`}>
                 <span>Material</span><span>Unidad</span><span>Consumo</span><span>Desperd. %</span><span>Observaciones</span><span />
               </div>
               {!suyos.length && <p className="px-1 text-sm text-slate-500">Esta tarea todavía no tiene materiales.</p>}
@@ -182,12 +182,12 @@ function FilaConsumo({ c, m, usos }: { c: ConsumoTarea; m: MaterialOpcion; usos:
   return (
     <form onSubmit={(e) => { e.preventDefault(); guardar(); }} className={ocupado ? "opacity-60" : ""}>
       <div className={FILA}>
-        <input value={d.nombre} onChange={(e) => poner({ nombre: e.target.value })} className="input col-span-2 md:col-span-1" aria-label="Material" title={`${m.codigo ? `${m.codigo} · ` : ""}${d.nombre}`} />
+        <input value={d.nombre} onChange={(e) => poner({ nombre: e.target.value })} className="input col-span-2 min-[1360px]:col-span-1" aria-label="Material" title={`${m.codigo ? `${m.codigo} · ` : ""}${d.nombre}`} />
         <EditarBase tipo="material" id={m.id} className={`input ${unidadInvalida(m.unidad) ? "border-amber-500" : ""}`}>{m.unidad}</EditarBase>
         <input value={d.consumo} onChange={(e) => poner({ consumo: e.target.value })} inputMode="decimal" className="input" aria-label="Consumo" />
         <input value={d.desperdicio} onChange={(e) => poner({ desperdicio: e.target.value })} inputMode="decimal" className="input" aria-label="Desperdicio %" />
         <input value={d.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} className="input" placeholder="Observaciones" aria-label="Observaciones" title={d.observaciones} />
-        <div className="col-span-2 flex justify-end gap-1 md:col-span-1">
+        <div className="col-span-2 flex justify-end gap-1 min-[1360px]:col-span-1">
           {(cambiaMaterial || cambiaConsumo) && <button disabled={ocupado} className="btn-primary px-3 py-1.5">Guardar</button>}
           <button type="button" onClick={quitar} disabled={ocupado} className="btn-secondary px-2 py-1.5 text-red-600" title="Quitar de esta tarea">✕</button>
         </div>

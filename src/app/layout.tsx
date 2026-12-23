@@ -8,7 +8,7 @@ import { puedeVer, puedeVerObras } from "@/lib/permisos";
 import { RegistrarSW } from "@/components/RegistrarSW";
 import { InstalarApp } from "@/components/InstalarApp";
 import { MenuMovil } from "@/components/MenuMovil";
-import { MenuAjustes } from "@/components/MenuAjustes";
+import { MenuUsuario } from "@/components/MenuUsuario";
 import "./globals.css";
 
 const roboto = Roboto({ variable: "--font-roboto", subsets: ["latin"], weight: ["300", "400", "500", "700"] });
@@ -30,7 +30,8 @@ async function Encabezado() {
   const esAdmin = perfil?.rol === "admin";
   const obras = puedeVerObras(perfil);
   const presupuestos = puedeVer(perfil, "presupuestos");
-  const backPresupuestos = puedeBackPresupuestos(perfil);
+  const configuracion = puedeBackPresupuestos(perfil);
+  const nombre = perfil?.nombre ?? perfil?.email ?? "Mi usuario";
   const link = "text-slate-600 hover:text-slate-900";
 
   return (
@@ -41,15 +42,17 @@ async function Encabezado() {
           <img src="/logo-licen.svg" alt="Licen" className="h-7 w-auto" />
         </Link>
         <div className="ml-auto flex items-center gap-4">
-          <div className="hidden items-center gap-5 sm:flex">
+          <div className="hidden items-center gap-5 lg:flex">
             <Link href="/" className={link}>Inicio</Link>
             {obras && <Link href="/obras" className={link}>Obras</Link>}
             {presupuestos && <Link href="/presupuestos" className={link}>Presupuestos</Link>}
             {presupuestos && <Link href="/comparativas" className={link}>Comparativas</Link>}
-            <MenuAjustes esAdmin={esAdmin} backPresupuestos={backPresupuestos} />
+            {esAdmin && <Link href="/documentos" className={link}>Documentos</Link>}
+            {configuracion && <Link href="/configuracion" className={link}>Configuración</Link>}
+            <MenuUsuario nombre={nombre} />
           </div>
           <InstalarApp />
-          <MenuMovil esAdmin={esAdmin} obras={obras} presupuestos={presupuestos} backPresupuestos={backPresupuestos} />
+          <MenuMovil esAdmin={esAdmin} obras={obras} presupuestos={presupuestos} configuracion={configuracion} nombre={nombre} />
         </div>
       </nav>
     </header>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { elegirCarpeta, nuevaCarpeta, verCarpetas } from "@/app/admin/drive/acciones";
+import { elegirCarpeta, nuevaCarpeta, verCarpetas } from "@/app/configuracion/google-drive/acciones";
 import type { Resultado } from "@/app/acciones";
 import { Aviso } from "@/components/admin/Aviso";
 import { Ventana } from "@/components/presupuestos/Ventana";

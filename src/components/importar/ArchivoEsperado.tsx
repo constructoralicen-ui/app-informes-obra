@@ -1,6 +1,5 @@
-/** Qué archivo va en la pestaña: cómo reconocerlo, qué actualiza y cuándo se subió por última vez. */
-export function ArchivoEsperado({ titulo, resumen, contiene, actualiza, ultima, modelo }: {
-  titulo: string;
+/** Qué archivo va en esta pantalla: cómo reconocerlo, qué actualiza y cuándo se subió por última vez. */
+export function ArchivoEsperado({ resumen, contiene, actualiza, ultima, modelo }: {
   resumen: string;
   contiene: { nombre: string; detalle: string }[];
   actualiza: string;
@@ -11,10 +10,7 @@ export function ArchivoEsperado({ titulo, resumen, contiene, actualiza, ultima, 
   return (
     <section className="card space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 basis-72">
-          <h2 className="text-lg font-semibold">{titulo}</h2>
-          <p className="text-sm text-slate-600">{resumen}</p>
-        </div>
+        <p className="min-w-0 flex-1 basis-72 text-sm text-slate-600">{resumen}</p>
         {modelo && <a href={modelo} className="btn-secondary">⬇ Descargar el actual</a>}
       </div>
       <div className="grid gap-4 text-sm lg:grid-cols-2">

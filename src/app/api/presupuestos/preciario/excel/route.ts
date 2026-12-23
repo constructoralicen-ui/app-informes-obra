@@ -5,7 +5,7 @@ import { agregarHojaPreciario } from "@/lib/presupuestos/hojaPreciario";
 /** Preciario de materiales en Excel, con el mismo formato que se importa. */
 export async function GET() {
   const { supabase, perfil } = await sesionActual();
-  if (!puedeBackPresupuestos(perfil)) return Response.json({ error: "No tenés permiso para el back de presupuestos" }, { status: 403 });
+  if (!puedeBackPresupuestos(perfil)) return Response.json({ error: "No tenés permiso para modificar los precios" }, { status: 403 });
   const wb = new ExcelJS.Workbook();
   await agregarHojaPreciario(wb, supabase);
   const buffer = await wb.xlsx.writeBuffer();

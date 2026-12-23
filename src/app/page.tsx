@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import Link from "next/link";
-import { requerirUsuario } from "@/lib/auth";
+import { puedeBackPresupuestos, requerirUsuario } from "@/lib/auth";
 import { puedeVerEnlace } from "@/lib/permisos";
 import { IlustracionObra } from "@/components/IlustracionObra";
+import { PorAprobar } from "@/components/PorAprobar";
 
 interface Acceso {
   href: string;
@@ -64,7 +66,7 @@ const GRUPOS: { titulo: string; grilla: string; accesos: Acceso[] }[] = [
   },
 ];
 
-/** Página de inicio: solo accesos, sin consultas, para que abra enseguida. */
+/** Página de inicio: accesos sin consultas, para que abra enseguida. Lo pendiente de aprobar aparece cuando llega. */
 export default async function Inicio() {
   const { perfil } = await requerirUsuario();
   const grupos = GRUPOS.map((g) => ({ ...g, accesos: g.accesos.filter((a) => puedeVerEnlace(perfil, a.href)) })).filter((g) => g.accesos.length);
@@ -80,6 +82,8 @@ export default async function Inicio() {
           <p className="mt-2 text-white/85">{grupos.length ? "¿Qué querés hacer?" : "Todavía no tenés sectores habilitados. Pedile al administrador que te dé acceso."}</p>
         </div>
       </section>
+
+      {puedeBackPresupuestos(perfil) && <Suspense><PorAprobar /></Suspense>}
 
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-6">
         {grupos.map((g) => (

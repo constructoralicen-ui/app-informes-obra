@@ -34,7 +34,7 @@ export async function listaDirectorio(supabase: SupabaseClient): Promise<string 
 export async function nombresEnClickUp(admin: SupabaseClient, tipo: TipoAlta, listaObra: string | null = null): Promise<string[]> {
   if (tipo === "proveedor") {
     const lista = await listaDirectorio(admin);
-    if (!lista) throw new Error("falta vincular el directorio de proveedores en Administración > ClickUp");
+    if (!lista) throw new Error("falta vincular el directorio de proveedores en Configuración > ClickUp");
     return nombresDeTareas(lista);
   }
   return contratistasDeClickUp(listaObra);
@@ -44,7 +44,7 @@ export const estaEn = (nombre: string, nombres: string[]) => nombres.some((n) =>
 
 /**
  * Compara el ganador con los contratistas de ClickUp y todos los proveedores con el directorio. Los que faltan
- * (o los que no se pudieron comparar) quedan en Tareas Nuevas. Usa el cliente admin: verificar permisos antes.
+ * (o los que no se pudieron comparar) quedan en Configuración > Contratistas y proveedores. Usa el cliente admin: verificar permisos antes.
  */
 export async function registrarAltas(admin: SupabaseClient, c: ComparativaDB, autorId: string): Promise<string[]> {
   const nombres = c.proveedores.filter((p) => !p.licen && p.nombre.trim()).map((p) => p.nombre.trim());
@@ -74,7 +74,7 @@ export async function registrarAltas(admin: SupabaseClient, c: ComparativaDB, au
       })),
     );
     if (error) throw new Error(error.message);
-    if (existentes) avisos.push(`${tipo === "contratista" ? "Contratista nuevo" : nuevos.length > 1 ? "Proveedores nuevos" : "Proveedor nuevo"}, en Tareas Nuevas para agregar a ClickUp: ${nuevos.map(([, n]) => n).join(", ")}.`);
+    if (existentes) avisos.push(`${tipo === "contratista" ? "Contratista nuevo" : nuevos.length > 1 ? "Proveedores nuevos" : "Proveedor nuevo"}, en Configuración > Contratistas y proveedores para agregar a ClickUp: ${nuevos.map(([, n]) => n).join(", ")}.`);
   };
 
   const fallo = (e: unknown) => avisos.push(`No se pudo anotar qué falta agregar a ClickUp: ${errorDe(e)}`);
@@ -94,7 +94,7 @@ export async function enviarComparativa(admin: SupabaseClient, c: ComparativaDB,
   const lista = c.obras?.clickup_list_id;
   const ganador = c.proveedores.find((p) => p.id === c.ganador_id);
   if (c.estado !== "finalizada" || !ganador) return falla("Primero finalizá la comparativa con su proveedor ganador.");
-  if (!lista) return falla("Esta obra no tiene lista de ClickUp configurada. Cargala en Administración > Obras.");
+  if (!lista) return falla("Esta obra no tiene lista de ClickUp configurada. Cargala en Configuración > Obras.");
 
   // Reserva el envío: dos a la vez duplicarían las tareas. Si uno quedó cortado, se libera a los 5 minutos.
   const reservar = () => admin.from("comp_comparativas").update({ clickup_enviando_at: new Date().toISOString() }).eq("id", c.id);

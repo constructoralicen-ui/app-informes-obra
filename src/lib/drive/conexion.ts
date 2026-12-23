@@ -64,7 +64,7 @@ export async function tokenDe(c: Conexion): Promise<string> {
     return guardado.token;
   } catch (e) {
     if (e instanceof ErrorDrive && ["invalid_grant", "invalid_client", "unauthorized_client"].includes(e.motivo)) {
-      const mensaje = "Google cortó la conexión. Volvé a conectar la cuenta en Administración > Google Drive.";
+      const mensaje = "Google cortó la conexión. Volvé a conectar la cuenta en Configuración > Google Drive.";
       await guardarConexion({ error: mensaje });
       throw new Error(mensaje);
     }

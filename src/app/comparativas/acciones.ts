@@ -227,5 +227,5 @@ function refrescar(c: ComparativaDB) {
   revalidatePath(`/comparativas/${c.id}`, "layout");
   revalidatePath("/comparativas");
   if (c.obra_id) revalidatePath(`/obras/${c.obra_id}`);
-  revalidatePath("/presupuestos/admin", "layout");
+  revalidatePath("/configuracion", "layout");
 }

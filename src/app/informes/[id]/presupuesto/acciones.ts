@@ -98,7 +98,7 @@ export async function confirmarPresupuesto(
     return { ok: false, mensaje };
   };
 
-  // Una tarea de la madre con otro texto u otra unidad es una tarea nueva para aprobar en el back
+  // Una tarea de la madre con otro texto u otra unidad es una tarea nueva para aprobar en Configuración
   const armadas = filas.map((f) => {
     const m = madre?.find((x) => x.id === f.madre_id) ?? null;
     const mismaUnidad = !!m && claveUnidad(m.unidad) === claveUnidad(f.unidad);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { aplicarAjuste, type ResultadoAjuste } from "@/app/presupuestos/admin/acciones";
+import { aplicarAjuste, type ResultadoAjuste } from "@/app/configuracion/precios/acciones";
 
 export interface Recomendado {
   /** Porcentaje para mostrar ("1,21 %") y para el campo ("1,21"). */
