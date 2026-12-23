@@ -18,6 +18,8 @@ export function ElegirCarpeta({ tipo, actual, puede }: { tipo: TipoDocumento; ac
   const [error, setError] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [ocupado, iniciar] = useTransition();
+  // Un corte de conexión se avisa en la ventana, sin tirar la pantalla
+  const avisar = (): { ok: false; mensaje: string } => ({ ok: false, mensaje: "No se pudo consultar Google Drive. Revisá la conexión y probá de nuevo." });
   const aca = camino[camino.length - 1];
 
   const ir = (nuevo: CarpetaDrive[]) => {
@@ -25,7 +27,7 @@ export function ElegirCarpeta({ tipo, actual, puede }: { tipo: TipoDocumento; ac
     setCarpetas(null);
     setError(null);
     iniciar(async () => {
-      const r = await verCarpetas(nuevo[nuevo.length - 1].id);
+      const r = await verCarpetas(nuevo[nuevo.length - 1].id).catch(avisar);
       if (r.ok) setCarpetas(r.carpetas);
       else setError(r.mensaje);
     });
@@ -34,7 +36,7 @@ export function ElegirCarpeta({ tipo, actual, puede }: { tipo: TipoDocumento; ac
   const crear = () =>
     iniciar(async () => {
       setError(null);
-      const r = await nuevaCarpeta(aca.id, nombre);
+      const r = await nuevaCarpeta(aca.id, nombre).catch(avisar);
       if (!r.ok) return setError(r.mensaje);
       setNombre("");
       ir([...camino, r.carpeta]);
@@ -42,7 +44,7 @@ export function ElegirCarpeta({ tipo, actual, puede }: { tipo: TipoDocumento; ac
 
   const elegir = (id: string | null) =>
     iniciar(async () => {
-      const r = await elegirCarpeta(tipo, id);
+      const r = await elegirCarpeta(tipo, id).catch(avisar);
       if (!r.ok && abierto) return setError(r.mensaje);
       setResultado(r);
       setAbierto(false);

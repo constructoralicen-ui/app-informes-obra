@@ -7,9 +7,7 @@ import { guardarConexion, leerConexion, tokenDe } from "@/lib/drive/conexion";
 import { crearCarpeta, leerArchivo, listarCarpeta, MIME_CARPETA, revocar } from "@/lib/drive/google";
 import { guardarEnDrive, marcarPendientes, pendientesDeDrive } from "@/lib/drive/guardar";
 import { mediosPendientes, mudarInforme } from "@/lib/drive/medios";
-import { NOMBRE_TIPO, type CarpetaDrive, type TipoDocumento } from "@/lib/drive/tipos";
-
-const errorDe = (e: unknown) => (e instanceof Error ? e.message : "error desconocido");
+import { errorDe, NOMBRE_TIPO, type CarpetaDrive, type TipoDocumento } from "@/lib/drive/tipos";
 
 /** Guarda el ID y el secreto que da Google al crear el acceso. */
 export async function guardarClaves(formData: FormData): Promise<Resultado> {
@@ -64,11 +62,12 @@ export async function verCarpetas(padre: string): Promise<ListaCarpetas> {
   }
 }
 
+/** Crea una carpeta. Si ahí ya hay una con ese nombre, devuelve esa: reintentar no la duplica. */
 export async function nuevaCarpeta(padre: string, nombre: string): Promise<{ ok: true; carpeta: CarpetaDrive } | { ok: false; mensaje: string }> {
   if (!nombre.trim()) return { ok: false, mensaje: "Escribí el nombre de la carpeta." };
   try {
     const { token } = await miDrive();
-    const r = await crearCarpeta(token, padre, nombre.trim());
+    const r = (await listarCarpeta(token, padre, { soloCarpetas: true, nombre: nombre.trim() }))[0] ?? (await crearCarpeta(token, padre, nombre.trim()));
     return { ok: true, carpeta: { id: r.id, nombre: r.name } };
   } catch (e) {
     return { ok: false, mensaje: errorDe(e) };
@@ -107,7 +106,12 @@ export async function guardarPendientes(desde: string): Promise<Tanda> {
   const inicio = Date.now();
   const c = await leerConexion();
   if (!c?.refresh_token) return { hechos: 0, quedan: 0, errores: ["Google Drive no está conectado."] };
-  const lista = (await pendientesDeDrive(c)).filter((p) => !p.intentado || Date.parse(p.intentado) < Date.parse(desde));
+  let lista: Awaited<ReturnType<typeof pendientesDeDrive>>;
+  try {
+    lista = (await pendientesDeDrive(c)).filter((p) => !p.intentado || Date.parse(p.intentado) < Date.parse(desde));
+  } catch (e) {
+    return { hechos: 0, quedan: 0, errores: [errorDe(e)] };
+  }
   const errores: string[] = [];
   let hechos = 0;
   let n = 0;

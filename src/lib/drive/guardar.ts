@@ -4,13 +4,12 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { leerConexion, tokenDe, type Conexion } from "./conexion";
 import { FUENTES, MIME, TIPOS_ACTIVOS, type DocumentoDrive } from "./documentos";
 import { copiarArchivo, crearCarpeta, ErrorDrive, leerArchivo, listarCarpeta, reservarId, subirArchivo } from "./google";
-import type { EnlaceDrive, Formato, TipoDocumento } from "./tipos";
+import { errorDe, type EnlaceDrive, type Formato, type TipoDocumento } from "./tipos";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const ESPERA = 15_000;
 export const TURNO = 3 * 60_000;
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const errorDe = (e: unknown) => (e instanceof Error ? e.message : "error desconocido");
 const ahora = () => new Date().toISOString();
 
 interface FilaDocumento {
