@@ -7,6 +7,7 @@ import { leerConexion, tokenDe, type Conexion } from "./conexion";
 import { agregarAlAlbum, leerFoto, permiteFotos, subirFoto } from "./fotos";
 import { leerArchivo, reservarId, subirArchivo } from "./google";
 import { carpetaDeObra, tomarTurno, TURNO } from "./guardar";
+import { errorDe } from "./tipos";
 
 /*
  * Los originales de fotos y audios van a Google: los de los informes a Drive y las fotos de los partes a Google Fotos.
@@ -19,7 +20,6 @@ const BUCKET = "evidencias";
 const LADO = 1200;
 const TANDA = 8;
 const ESPERA = 20_000;
-const errorDe = (e: unknown) => (e instanceof Error ? e.message : "error desconocido");
 const ahora = () => new Date().toISOString();
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

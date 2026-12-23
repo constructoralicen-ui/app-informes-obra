@@ -5,6 +5,7 @@ import { TIPOS_ACTIVOS } from "@/lib/drive/documentos";
 import { permiteFotos } from "@/lib/drive/fotos";
 import { pendientesDeDrive } from "@/lib/drive/guardar";
 import { mediosPendientes } from "@/lib/drive/medios";
+import { errorDe } from "@/lib/drive/tipos";
 import { fechaHora } from "@/lib/titulos";
 import { Aviso } from "@/components/admin/Aviso";
 import { ClavesGoogle, Desconectar, GuardarPendientes } from "@/components/drive/ConexionDrive";
@@ -43,17 +44,26 @@ export default async function AdminDrivePage({ searchParams }: PageProps<"/confi
   const claves = !!c.client_id && !!c.client_secret;
   const mensaje = typeof aviso === "string" ? AVISOS[aviso] : undefined;
   const algunaCarpeta = TIPOS_ACTIVOS.some((t) => c.carpetas[t]);
-  const pendientes = conectado && algunaCarpeta ? await pendientesDeDrive(c) : [];
-  const medios = conectado && c.medios_desde ? await mediosPendientes(c) : null;
+  // Si no se puede contar lo que falta, la pantalla se muestra igual y dice por qué
+  const problemas: string[] = [];
+  const intentar = <T,>(p: Promise<T>) =>
+    p.catch((e): null => {
+      console.error("Google Drive", e);
+      problemas.push(errorDe(e));
+      return null;
+    });
+  const pendientes = conectado && algunaCarpeta ? await intentar(pendientesDeDrive(c)) : [];
+  const medios = conectado && c.medios_desde ? await intentar(mediosPendientes(c)) : null;
   const sinAlbum = medios?.esperan.filter((p) => p.destino === "fotos").length ?? 0;
   const sinCarpeta = (medios?.esperan.length ?? 0) - sinAlbum;
   const fallasMedios = [...new Set(medios?.listos.map((p) => p.error).filter((e): e is string => !!e))];
-  const fallas = [...new Set(pendientes.map((p) => p.error).filter((e): e is string => !!e))];
+  const fallas = [...new Set((pendientes ?? []).map((p) => p.error).filter((e): e is string => !!e))];
 
   return (
     <section className="space-y-3">
       {intro}
       {mensaje && <Aviso {...mensaje} />}
+      {[...new Set(problemas)].map((m) => <Aviso key={m} ok={false} mensaje={m} />)}
       {c.error && <Aviso ok={false} mensaje={c.error} />}
 
       <div className="card space-y-3">
@@ -104,7 +114,7 @@ export default async function AdminDrivePage({ searchParams }: PageProps<"/confi
         <Aviso ok={false} mensaje="Falta el permiso de Google Fotos. Habilitá la API de Google Fotos (paso 3), tocá Volver a conectar y aceptá los permisos." />
       )}
 
-      {conectado && algunaCarpeta && (
+      {conectado && algunaCarpeta && pendientes && (
         <div className="card space-y-3">
           <h3 className="font-semibold">Guardado</h3>
           <p className="text-sm text-slate-600">

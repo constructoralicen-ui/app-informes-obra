@@ -42,7 +42,8 @@ export const FUENTES: Partial<Record<TipoDocumento, Fuente>> = {
     tabla: "pres_presupuestos",
     listar: async (db) => ids(await todasLasFilas<{ id: string }>((a, b) => db.from("pres_presupuestos").select("id").order("id").range(a, b))),
     generar: async (db, id) => {
-      const { data: p } = await db.from("pres_presupuestos").select("*").eq("id", id).maybeSingle();
+      const { data: p, error } = await db.from("pres_presupuestos").select("*").eq("id", id).maybeSingle();
+      if (error) throw new Error(error.message);
       if (!p) return null;
       const d = await datosExportacion(db, id, "ambos", p.tipo === "materiales");
       if (!d) return null;

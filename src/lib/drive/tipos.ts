@@ -8,6 +8,13 @@ export const NOMBRE_TIPO: Record<TipoDocumento, string> = {
   parte: "Partes semanales",
 };
 
+/** Mensaje de un error para mostrar en pantalla. */
+export function errorDe(e: unknown) {
+  const m = e instanceof Error ? e.message : "error desconocido";
+  const tabla = m.match(/permission denied for (?:table|view) (\w+)/)?.[1];
+  return tabla ? `La app no tiene permiso para leer ${tabla} en Supabase: falta ejecutar la migración 032_permisos_drive.sql.` : m;
+}
+
 export interface CarpetaDrive {
   id: string;
   nombre: string;

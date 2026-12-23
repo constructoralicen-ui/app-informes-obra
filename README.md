@@ -101,7 +101,8 @@ Los precios se administran en *Configuración > Precios* y lo que proponen los u
 
 ## Google Drive
 
-Requiere `supabase/migraciones/030_google_drive.sql`. En *Configuración > Google Drive* están los pasos para crear el acceso
+Requiere `supabase/migraciones/030_google_drive.sql` y `032_permisos_drive.sql` (en esta base las tablas nuevas no le dan permiso solas a
+`service_role`: si el servidor va a leer una con el cliente de administrador, la migración tiene que darlo). En *Configuración > Google Drive* están los pasos para crear el acceso
 en Google (modo de uso personal: solo entra la cuenta que lo creó), pegar las claves, conectar la cuenta y elegir la carpeta de cada tipo
 de documento. No lleva variables de entorno: las claves quedan en `drive_conexion`, que solo lee el servidor.
 
