@@ -251,7 +251,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   const FIJA = "sticky left-0 z-10 bg-panel";
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-guardado-automatico>
       <div className="card grid gap-3 md:grid-cols-2 xl:grid-cols-[2fr_1fr_1.2fr_1.2fr_10rem]">
         <div>
           <label className="label" htmlFor="c-nombre">Comparativa</label>
