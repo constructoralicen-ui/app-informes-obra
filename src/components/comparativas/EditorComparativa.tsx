@@ -32,7 +32,7 @@ import {
 } from "@/lib/comparativas/calculo";
 import type { ComparativaDB } from "@/lib/comparativas/datos";
 import { buscadorPrecios, type MaterialConPrecio, type PrecioMemoria, type SugerenciaPrecio, type TareaConPrecio } from "@/lib/comparativas/sugerencias";
-import { buscadorProveedores, type ProveedorConRubro } from "@/lib/directorio";
+import { buscadorProveedores, type ProveedorConRubro, type RubrosAsignados } from "@/lib/directorio";
 import { leerNumero } from "@/lib/presupuestos/busqueda";
 import { pesos } from "@/lib/presupuestos/formato";
 import { claveUnidad, opcionParecida } from "@/lib/presupuestos/parecidas";
@@ -104,7 +104,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   const [enviando, setEnviando] = useState(false);
   const [revisando, setRevisando] = useState(false);
   const [buscandoPrecio, setBuscandoPrecio] = useState<string | null>(null);
-  const [directorio, setDirectorio] = useState<ProveedorConRubro[]>([]);
+  const [{ directorio, asignados }, setProveedoresConocidos] = useState<{ directorio: ProveedorConRubro[]; asignados: RubrosAsignados }>({ directorio: [], asignados: {} });
   const [guardando, iniciarGuardado] = useTransition();
   const [ocupado, iniciarAccion] = useTransition();
   /** Se intentó finalizar con condiciones sin completar: se marcan en rojo. */
@@ -115,7 +115,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   useEffect(() => {
     if (cerrada) return;
     const corte = new AbortController();
-    fetch("/api/proveedores/rubros", { signal: corte.signal }).then((r) => (r.ok ? r.json() : [])).then(setDirectorio, () => {});
+    fetch("/api/proveedores/rubros", { signal: corte.signal }).then((r) => (r.ok ? r.json() : null)).then((r) => r && setProveedoresConocidos(r), () => {});
     return () => corte.abort();
   }, [cerrada]);
 
@@ -217,7 +217,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
     for (const n of [...directorio.map((d) => d.nombre), ...memoria.map((m) => m.proveedor ?? "")]) if (n.trim() && !nombres.has(n.trim().toLowerCase())) nombres.set(n.trim().toLowerCase(), n.trim());
     return [...nombres.values()].sort((a, b) => a.localeCompare(b, "es"));
   }, [directorio, memoria]);
-  const buscarProveedor = useMemo(() => buscadorProveedores(contratistas, directorio, conocidos), [contratistas, directorio, conocidos]);
+  const buscarProveedor = useMemo(() => buscadorProveedores(contratistas, directorio, asignados, conocidos), [contratistas, directorio, asignados, conocidos]);
 
   // ---------- Cálculos ----------
   const faltan = exigir ? condicionesQueFaltan(proveedores, tareas) : [];
