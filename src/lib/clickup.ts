@@ -564,7 +564,7 @@ export async function paginaDeTareas<T extends { name: string }>(listId: string,
     `/list/${listId}/task?page=${pagina}&include_closed=true&subtasks=true`,
     { signal: AbortSignal.timeout(45_000) },
   );
-  return { tareas: r.tasks, ultima: r.last_page || r.tasks.length < 100 };
+  return { tareas: r.tasks, ultima: !r.tasks.length || (r.last_page ?? r.tasks.length < 100) };
 }
 
 /** Todas las tareas de una lista. Pide varias páginas a la vez: de a una, una lista larga tarda minutos. */

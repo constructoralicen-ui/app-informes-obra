@@ -17,10 +17,12 @@ import {
   type CampoClickUp,
   type ValorCampo,
 } from "@/lib/clickup";
+import { leerContratistas } from "@/lib/contratistas";
 import { contratistasDeClickUp } from "@/lib/desplegables";
 import { camposFicha, leerFicha, valorAEscribir, type CampoFicha } from "@/lib/fichas";
 import { pesos } from "@/lib/presupuestos/formato";
 import { opcionUnica } from "@/lib/presupuestos/parecidas";
+import { claveTexto } from "@/lib/presupuestos/texto";
 import type { Tarea } from "@/lib/tipos";
 import { nombreEnClickUp, observacionesDe, precioTotal, totalesDe } from "./calculo";
 import type { ComparativaDB, TareaDB } from "./datos";
@@ -86,7 +88,10 @@ export async function registrarAltas(admin: SupabaseClient, c: ComparativaDB, au
 
   const fallo = (e: unknown) => avisos.push(`No se pudo anotar qué falta agregar a ClickUp: ${errorDe(e)}`);
   if (ganador) await registrar("contratista", [ganador]).catch(fallo);
-  if (nombres.length) await registrar("proveedor", nombres).catch(fallo);
+  // Un contratista vinculado ya está en el directorio, aunque ahí figure con otro nombre
+  const { vinculos } = await leerContratistas(admin).catch(() => ({ vinculos: {} as Record<string, string> }));
+  const sinVincular = nombres.filter((n) => !vinculos[claveTexto(n)]);
+  if (sinVincular.length) await registrar("proveedor", sinVincular).catch(fallo);
   return avisos;
 }
 
