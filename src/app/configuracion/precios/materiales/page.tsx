@@ -4,8 +4,8 @@ import type { MaterialOpcion } from "@/components/presupuestos/ElegirMaterial";
 import { cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
 import type { RubroMaterial } from "@/lib/presupuestos/rubrosMateriales";
 
-export default async function MaterialesPorTareaPage() {
-  const { supabase } = await requerirAdmin();
+export default async function MaterialesPorTareaPage({ searchParams }: { searchParams: Promise<{ tarea?: string }> }) {
+  const [{ supabase }, { tarea }] = await Promise.all([requerirAdmin(), searchParams]);
   const [rubros, consumos, materiales, { data: rubrosMateriales }] = await Promise.all([
     cargarMadre(supabase),
     todasLasFilas<ConsumoTarea>((a, b) =>
@@ -30,6 +30,7 @@ export default async function MaterialesPorTareaPage() {
       consumos={consumos}
       materiales={materiales}
       rubrosMateriales={rubrosMateriales ?? []}
+      abrir={tarea}
     />
   );
 }
