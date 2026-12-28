@@ -4,25 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { agregarProveedor, guardarProveedor, type ResultadoFicha } from "@/app/configuracion/proveedores/acciones";
 import { Aviso } from "@/components/admin/Aviso";
 import { CamposFicha, valoresDe } from "@/components/CamposFicha";
+import { ContratistasSinRubro } from "./ContratistasSinRubro";
 import { Ventana } from "@/components/presupuestos/Ventana";
+import { campoDe, textoDe, textosDe } from "@/lib/directorio";
 import type { Cambio, CampoFicha, Ficha, PaginaFichas } from "@/lib/fichas";
 
 const sinAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const porNombre = (a: Ficha, b: Ficha) => a.nombre.localeCompare(b.nombre, "es");
-
-/** El valor como se lee en pantalla. */
-function textoDe(c: CampoFicha, valor: string | undefined): string {
-  if (!valor) return "";
-  const opcion = (id: string) => c.opciones.find((o) => o.id === id)?.nombre ?? "";
-  switch (c.tipo) {
-    case "drop_down": return opcion(valor);
-    case "labels": return valor.split(",").map(opcion).join(", ");
-    case "checkbox": return "Sí";
-    case "date": return valor.split("-").reverse().join("/");
-    case "currency": return Number(valor).toLocaleString("es-AR");
-    default: return valor;
-  }
-}
 
 function Valor({ campo, valor }: { campo: CampoFicha; valor: string | undefined }) {
   const texto = textoDe(campo, valor);
@@ -112,20 +100,13 @@ function useDirectorio() {
 /** Por qué datos se puede agrupar. Se buscan entre los campos de la lista de ClickUp por su nombre. */
 const AGRUPACIONES = ["Rubro", "Concepto", "Zona"];
 
-function campoDe(campos: CampoFicha[], nombre: string) {
-  const buscado = sinAcentos(nombre);
-  return campos.find((c) => sinAcentos(c.nombre).trim().startsWith(buscado)) ?? campos.find((c) => sinAcentos(c.nombre).includes(buscado));
-}
-
 interface Grupo { clave: string; nombre: string; fichas: Ficha[] }
 
 /** Los proveedores por cada valor del campo. Con varias etiquetas, uno aparece en cada grupo; los que no tienen dato van al final. */
 function agrupar(fichas: Ficha[], campo: CampoFicha): Grupo[] {
   const grupos = new Map<string, Grupo>();
   for (const f of fichas) {
-    const valor = f.valores[campo.id];
-    const textos = (campo.tipo === "labels" ? (valor ?? "").split(",") : [valor]).map((v) => textoDe(campo, v).trim());
-    for (const nombre of new Set(textos)) {
+    for (const nombre of new Set(textosDe(campo, f.valores[campo.id]))) {
       const clave = sinAcentos(nombre);
       const grupo = grupos.get(clave);
       if (grupo) grupo.fichas.push(f);
@@ -136,7 +117,7 @@ function agrupar(fichas: Ficha[], campo: CampoFicha): Grupo[] {
 }
 
 /** Directorio de proveedores: se lee de ClickUp al entrar y al volver a la pestaña, y lo que se guarda va directo a ClickUp. */
-export function Directorio() {
+export function Directorio({ contratistas }: { contratistas: string[] }) {
   const { campos, fichas, cargando, fallo, cargar, poner } = useDirectorio();
   const [buscar, setBuscar] = useState("");
   const [limite, setLimite] = useState(TANDA);
@@ -144,6 +125,7 @@ export function Directorio() {
   const [resultado, setResultado] = useState<ResultadoFicha | null>(null);
 
   // Las columnas vacías en todos los proveedores no se muestran; se completan al editar
+  const campoRubro = campoDe(campos, "Rubro");
   const columnas = useMemo(() => campos.filter((c) => fichas.some((f) => textoDe(c, f.valores[c.id]))), [campos, fichas]);
   const visibles = useMemo(() => {
     const palabras = sinAcentos(buscar).split(/\s+/).filter(Boolean);
@@ -221,6 +203,8 @@ export function Directorio() {
         </p>
       )}
       {resultado && <Aviso {...resultado} />}
+      {/* Con el directorio a medio leer, parecería que faltan muchos más */}
+      {!cargando && !fallo && campoRubro?.editable && campoRubro.opciones.length > 0 && <ContratistasSinRubro contratistas={contratistas} campo={campoRubro} fichas={fichas} onGuardada={poner} />}
 
       {!visibles.length ? (
         (fichas.length > 0 || !fallo) && (

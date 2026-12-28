@@ -8,10 +8,9 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { programarEnDrive } from "@/lib/drive/guardar";
-import { nombresDeTareas } from "@/lib/clickup";
 import { observacionesParaEditar, origenComparativa, PRECIOS_LICEN, proveedorNuevo, type Proveedor, type TareaComparada } from "@/lib/comparativas/calculo";
 import { cargarComparativa, faltaMigracion, type ComparativaDB } from "@/lib/comparativas/datos";
-import { camposParaEnviar, enviarComparativa, listaDirectorio, registrarAltas, type CamposEnvio, type ResultadoEnvio } from "@/lib/comparativas/clickup";
+import { camposParaEnviar, enviarComparativa, registrarAltas, type CamposEnvio, type ResultadoEnvio } from "@/lib/comparativas/clickup";
 import { cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
 import { pesos } from "@/lib/presupuestos/formato";
 import { opcionParecida } from "@/lib/presupuestos/parecidas";
@@ -112,17 +111,6 @@ export async function eliminarComparativa(formData: FormData) {
   if (!data?.length) throw new Error("Solo puede eliminarla quien la creó o el administrador.");
   revalidatePath("/comparativas");
   redirect(data[0].obra_id ? `/obras/${data[0].obra_id}?ver=comparativas` : "/comparativas");
-}
-
-/** Nombres del directorio de proveedores de ClickUp, para sugerirlos al escribir. Vacío si no se pudo leer. */
-export async function nombresProveedores(): Promise<string[]> {
-  const { supabase } = await requerirSector("presupuestos", "edicion");
-  try {
-    const lista = await listaDirectorio(supabase);
-    return lista ? await nombresDeTareas(lista) : [];
-  } catch {
-    return [];
-  }
 }
 
 type TareaTexto = { id: string; texto: string; rubro: string | null; unidad: string | null };

@@ -1,4 +1,4 @@
-import { llamar, nombreOpcion, obtenerCampos, paginaDeTareas, textoCampo, valorPara, type CampoClickUp } from "@/lib/clickup";
+import { llamar, nombreOpcion, obtenerCampos, paginaDeTareas, tareasDeLista, textoCampo, valorPara, type CampoClickUp } from "@/lib/clickup";
 
 /**
  * Fichas: tareas de una lista de ClickUp que se ven y editan desde la app (el directorio de proveedores).
@@ -105,6 +105,12 @@ export async function leerPaginaFichas(listId: string, pagina: number): Promise<
     paginaDeTareas<TareaFicha>(listId, pagina),
   ]);
   return { campos: campos ? camposFicha(campos) : undefined, fichas: tareas.map(aFicha), ultima };
+}
+
+/** Todas las fichas de una lista, con sus campos. */
+export async function leerFichas(listId: string): Promise<{ campos: CampoFicha[]; fichas: Ficha[] }> {
+  const [campos, tareas] = await Promise.all([obtenerCampos(listId, AbortSignal.timeout(45_000)), tareasDeLista<TareaFicha>(listId)]);
+  return { campos: camposFicha(campos), fichas: tareas.map(aFicha) };
 }
 
 const leerTarea = (id: string) => llamar<TareaFicha & { list?: { id: string } }>(`/task/${encodeURIComponent(id)}`);
