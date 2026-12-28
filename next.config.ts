@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Las tipografías del PDF se leen del disco en el servidor: incluirlas en la función.
   outputFileTracingIncludes: {
+    // Molde de la planilla madre con macros
+    "/api/presupuestos/madre/excel-macros": ["./src/lib/presupuestos/molde/**"],
     "/api/informes/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
     "/api/obras/[id]/pdf": ["./src/lib/pdf-fuentes/**"],
     "/api/presupuestos/[id]/pdf": ["./src/lib/pdf-fuentes/**"],

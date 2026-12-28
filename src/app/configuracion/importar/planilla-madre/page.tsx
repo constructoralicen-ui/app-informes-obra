@@ -1,6 +1,7 @@
 import { requerirBackPresupuestos } from "@/lib/auth";
 import { ArchivoEsperado } from "@/components/importar/ArchivoEsperado";
 import { ImportarMadre } from "@/components/presupuestos/ImportarMadre";
+import { DESCARGAS_PLANILLA } from "@/lib/presupuestos/planillaDatos";
 import { fechaHora } from "@/lib/titulos";
 
 export default async function ImportarMadrePage() {
@@ -20,7 +21,7 @@ export default async function ImportarMadrePage() {
         ]}
         actualiza="Las tareas y precios para armar presupuestos, la consulta de precios, los materiales por tarea y el preciario. Las tareas que ya no estén en el Excel no se borran: quedan desactivadas."
         ultima={importacion ? `${fechaHora(importacion.created_at)} (${importacion.archivo})` : null}
-        modelo="/api/presupuestos/madre/excel"
+        modelos={DESCARGAS_PLANILLA}
       />
       <ImportarMadre tieneConsumos={!!consumos} />
     </div>
