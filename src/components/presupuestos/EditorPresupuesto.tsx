@@ -286,7 +286,7 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
   const exportar = (formato: "pdf" | "excel") => `/api/presupuestos/${presupuesto.id}/${formato}?vista=${vista}${presupuesto.tipo === "materiales" ? "&solo=materiales" : ""}`;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-guardado-automatico>
       {/* ---------- Encabezado ---------- */}
       <div className="card grid gap-3 md:grid-cols-[2fr_2fr_7rem]">
         <div>

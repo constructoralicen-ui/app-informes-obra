@@ -5,29 +5,61 @@ import { createPortal } from "react-dom";
 import type { SugerenciaPrecio } from "@/lib/comparativas/sugerencias";
 import { pesos } from "@/lib/presupuestos/formato";
 
-/** Opciones agrupadas por fuente, cada una con su precio y de dónde sale. Con `soloPrecio`, las que no tienen no se eligen. */
+/**
+ * Opciones agrupadas por fuente, cada una con su rubro, su precio y de dónde sale. Arriba, cuántas hay de cada fuente:
+ * al tocar una se va directo a ese grupo. Con `soloPrecio`, las que no tienen precio no se eligen.
+ */
 export function OpcionesPrecio({ opciones, marcada, soloPrecio, onElegir }: { opciones: SugerenciaPrecio[]; marcada?: number; soloPrecio?: boolean; onElegir: (s: SugerenciaPrecio) => void }) {
-  return opciones.map((s, i) => (
-    <div key={s.clave}>
-      {s.fuente !== opciones[i - 1]?.fuente && <p className="px-3 pb-1 pt-2 text-[0.65rem] font-bold uppercase tracking-wide text-celeste">{s.fuente}</p>}
-      <button
-        type="button"
-        role="option"
-        aria-selected={i === marcada}
-        disabled={soloPrecio && s.precio == null}
-        // Antes que el campo pierda el foco: si no, el listado se cierra y no se llega a elegir
-        onMouseDown={(e) => { e.preventDefault(); onElegir(s); }}
-        onClick={(e) => { if (e.detail === 0) onElegir(s); }}
-        className={`flex w-full items-start gap-3 px-3 py-1.5 text-left text-sm enabled:hover:bg-slate-200 disabled:opacity-60 ${i === marcada ? "bg-slate-200" : ""}`}
-      >
-        <span className="min-w-0 flex-1">
-          {s.nombre}
-          {s.fuente !== "Preciario de materiales" && <span className={`block text-xs ${s.precio == null ? "text-amber-700" : "text-slate-500"}`}>{s.origen}</span>}
-        </span>
-        <span className="shrink-0 whitespace-nowrap font-semibold">{s.precio == null ? "Sin precio" : pesos(s.precio)}<span className="text-xs font-normal text-slate-500"> / {s.unidad || "—"}</span></span>
-      </button>
+  const caja = useRef<HTMLDivElement>(null);
+  const fuentes = [...new Set(opciones.map((s) => s.fuente))];
+  useEffect(() => {
+    if (marcada != null && marcada >= 0) caja.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [marcada]);
+  if (!opciones.length) return null;
+  return (
+    <div ref={caja}>
+      <div className="sticky top-0 z-10 flex flex-wrap gap-x-4 gap-y-1 border-b border-slate-300 bg-slate-100 px-3 py-2 text-xs">
+        {fuentes.map((f) => (
+          <button
+            key={f}
+            type="button"
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => caja.current?.querySelector(`[data-fuente="${f}"]`)?.scrollIntoView({ block: "start" })}
+            className="text-slate-600 hover:text-celeste"
+          >
+            {f} <b className="font-semibold text-slate-900">{opciones.filter((s) => s.fuente === f).length}</b>
+          </button>
+        ))}
+      </div>
+      {opciones.map((s, i) => (
+        <div key={s.clave}>
+          {s.fuente !== opciones[i - 1]?.fuente && <p data-fuente={s.fuente} className="scroll-mt-9 px-3 pb-1 pt-2 text-[0.65rem] font-bold uppercase tracking-wide text-celeste">{s.fuente}</p>}
+          <button
+            type="button"
+            role="option"
+            aria-selected={i === marcada}
+            disabled={soloPrecio && s.precio == null}
+            // Antes que el campo pierda el foco: si no, el listado se cierra y no se llega a elegir
+            onMouseDown={(e) => { e.preventDefault(); onElegir(s); }}
+            onClick={(e) => { if (e.detail === 0) onElegir(s); }}
+            className={`flex w-full scroll-mt-9 items-start gap-3 px-3 py-1.5 text-left text-sm enabled:hover:bg-slate-200 disabled:opacity-60 ${i === marcada ? "bg-slate-200" : ""}`}
+          >
+            <span className="min-w-0 flex-1">
+              {s.nombre}
+              {s.fuente !== "Preciario de materiales" && (
+                <span className="block text-xs text-slate-500">
+                  {s.rubro && `${s.rubro} · `}
+                  <span className={s.precio == null ? "text-amber-700" : ""}>{s.origen}</span>
+                </span>
+              )}
+            </span>
+            <span className="shrink-0 whitespace-nowrap font-semibold">{s.precio == null ? "Sin precio" : pesos(s.precio)}<span className="text-xs font-normal text-slate-500"> / {s.unidad || "—"}</span></span>
+          </button>
+        </div>
+      ))}
     </div>
-  ));
+  );
 }
 
 /**
@@ -44,7 +76,7 @@ export function CampoTarea({ id, valor, disabled, buscar, onCambio, onElegir, on
   onPegar: (filas: string[][]) => void;
 }) {
   const campo = useRef<HTMLTextAreaElement>(null);
-  const [lugar, setLugar] = useState<{ left: number; top?: number; bottom?: number; width: number } | null>(null);
+  const [lugar, setLugar] = useState<{ left: number; top?: number; bottom?: number; width: number; maxHeight: number } | null>(null);
   const [marcada, setMarcada] = useState(-1);
   const opciones = lugar ? buscar(valor) : [];
   const cerrar = () => { setLugar(null); setMarcada(-1); };
@@ -60,8 +92,14 @@ export function CampoTarea({ id, valor, disabled, buscar, onCambio, onElegir, on
 
   const abrir = () => {
     const r = campo.current!.getBoundingClientRect();
-    const arriba = window.innerHeight - r.bottom < 260 && r.top > window.innerHeight - r.bottom;
-    setLugar({ left: r.left, width: Math.max(r.width, 480), ...(arriba ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
+    const abajo = window.innerHeight - r.bottom;
+    const arriba = abajo < 360 && r.top > abajo;
+    setLugar({
+      left: r.left,
+      width: Math.max(r.width, 560),
+      maxHeight: Math.min(480, (arriba ? r.top : abajo) - 12),
+      ...(arriba ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
+    });
   };
 
   return (
@@ -97,7 +135,7 @@ export function CampoTarea({ id, valor, disabled, buscar, onCambio, onElegir, on
         }}
       />
       {lugar && opciones.length > 0 && createPortal(
-        <div data-sugerencias role="listbox" style={lugar} className="fixed z-40 max-h-64 overflow-y-auto rounded-xl border border-slate-300 bg-slate-100 pb-2 shadow-2xl">
+        <div data-sugerencias role="listbox" style={lugar} className="fixed z-40 overflow-y-auto rounded-xl border border-slate-300 bg-slate-100 pb-2 shadow-2xl">
           <OpcionesPrecio opciones={opciones} marcada={marcada} onElegir={(s) => { onElegir(s); cerrar(); }} />
         </div>,
         document.body,

@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { puedeBackPresupuestos, sesionActual } from "@/lib/auth";
 import { puedeVer, puedeVerObras } from "@/lib/permisos";
+import { VolverAlInicio } from "@/components/VolverAlInicio";
+import { AL_ABRIR } from "@/lib/entrada";
 import { RegistrarSW } from "@/components/RegistrarSW";
 import { InstalarApp } from "@/components/InstalarApp";
 import { MenuMovil } from "@/components/MenuMovil";
@@ -36,7 +38,7 @@ async function Encabezado() {
 
   return (
     <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-panel/90 backdrop-blur">
-      <nav className="mx-auto flex h-14 max-w-5xl items-center gap-4 px-4 text-sm">
+      <nav className="flex h-14 items-center gap-4 px-4 text-sm sm:px-6">
         <Link href="/" className="flex items-center" aria-label="Licen - inicio">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo-licen.svg" alt="Licen" className="h-7 w-auto" />
@@ -63,6 +65,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es" className={`${roboto.variable} ${kargen.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col overflow-x-clip font-sans">
+        <script dangerouslySetInnerHTML={{ __html: AL_ABRIR }} />
+        <VolverAlInicio />
         <RegistrarSW />
         {/* La página no espera al encabezado: se muestra enseguida y el menú aparece cuando llega el perfil */}
         <Suspense fallback={<div className="no-print h-14 border-b border-slate-200 bg-panel/90" />}>
