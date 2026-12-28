@@ -3,6 +3,10 @@
 import { requerirBackPresupuestos } from "@/lib/auth";
 import { nombresDeTareas, normalizar } from "@/lib/clickup";
 import { estaEn, listaDirectorio } from "@/lib/comparativas/clickup";
+import type { RubrosAsignados } from "@/lib/directorio";
+import { claveTexto } from "@/lib/presupuestos/texto";
+import { CLAVE_RUBROS, leerRubrosAsignados } from "@/lib/rubrosContratistas";
+import { createAdminClient } from "@/lib/supabase/server";
 import { actualizarFicha, crearFicha, leerFicha, type Cambio, type Ficha } from "@/lib/fichas";
 
 export type ResultadoFicha = { ok: boolean; mensaje: string; ficha?: Ficha };
@@ -48,5 +52,27 @@ export async function guardarProveedor(id: string, nombre: Cambio | null, cambio
     return { ok: false, mensaje: `Falta guardar algo.${aviso}${noAceptados(problemas)}`, ficha };
   } catch (e) {
     return falla(e);
+  }
+}
+
+/** Guarda en la app el rubro de contratistas que no lo tienen en el directorio. Sin rubros, se lo saca. */
+export async function guardarRubrosContratistas(cambios: { nombre: string; rubros: string[] }[]): Promise<{ ok: boolean; mensaje: string; asignados?: RubrosAsignados }> {
+  await requerirBackPresupuestos();
+  const texto = (x: unknown) => typeof x === "string" && !!x.trim() && x.length <= 200;
+  if (!Array.isArray(cambios) || cambios.length > 5000 || !cambios.every((c) => texto(c?.nombre) && Array.isArray(c.rubros) && c.rubros.length <= 10 && c.rubros.every(texto)))
+    return { ok: false, mensaje: "Los datos no son válidos." };
+  const admin = createAdminClient();
+  try {
+    const asignados = new Map(Object.entries(await leerRubrosAsignados(admin)));
+    for (const { nombre, rubros } of cambios) {
+      if (rubros.length) asignados.set(claveTexto(nombre), rubros);
+      else asignados.delete(claveTexto(nombre));
+    }
+    const valor = Object.fromEntries(asignados);
+    const { error } = await admin.from("ajustes").upsert({ clave: CLAVE_RUBROS, valor: JSON.stringify(valor) });
+    if (error) throw new Error(error.message);
+    return { ok: true, mensaje: cambios.length === 1 ? `${cambios[0].nombre}: rubro guardado.` : `Rubro guardado para ${cambios.length} contratistas.`, asignados: valor };
+  } catch (e) {
+    return { ok: false, mensaje: `No se pudo guardar: ${e instanceof Error ? e.message : "error"}` };
   }
 }

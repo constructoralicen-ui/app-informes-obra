@@ -1,10 +1,13 @@
 import type { CampoFicha, Ficha } from "@/lib/fichas";
-import { crearBuscador } from "@/lib/presupuestos/buscador";
+import { crearBuscador, errores } from "@/lib/presupuestos/buscador";
 import { opcionParecida } from "@/lib/presupuestos/parecidas";
 import { claveTexto } from "@/lib/presupuestos/texto";
 
 /** Un proveedor del directorio, con los rubros que tiene cargados. */
 export interface ProveedorConRubro { nombre: string; rubros: string[] }
+
+/** Rubros puestos en la app a contratistas, por `claveTexto` del nombre. Valen si el directorio no dice el rubro. */
+export type RubrosAsignados = Record<string, string[]>;
 
 /** El valor de un campo del directorio como se lee en pantalla. */
 export function textoDe(c: CampoFicha, valor: string | undefined): string {
@@ -51,6 +54,29 @@ export function buscadorDirectorio<T extends { nombre: string }>(directorio: T[]
   };
 }
 
+/** Palabras que no distinguen a una empresa de otra. */
+const COMUNES = new Set(["srl", "sa", "sas", "hnos", "hermanos", "e", "y", "de", "del", "la", "el", "los", "las", "hijos"]);
+/** Misma palabra, salvo una letra ("Gonzales" y "González"). */
+const casiIgual = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > 4 && Math.max(errores(a, b), errores(b, a)) <= 1);
+
+/** El proveedor del directorio con el nombre más parecido, para sugerirlo: puede no ser el mismo, lo confirma una persona. */
+export function buscadorParecido<T extends { nombre: string }>(directorio: T[]) {
+  const propias = (s: string) => [...new Set(palabras(s).filter((p) => !COMUNES.has(p)))];
+  const indice = directorio.map((x) => ({ x, partes: propias(x.nombre) })).filter((d) => d.partes.length);
+  return (nombre: string): T | undefined => {
+    const buscadas = propias(nombre);
+    if (!buscadas.length) return undefined;
+    let mejor: { x: T; puntos: number } | undefined;
+    for (const { x, partes } of indice) {
+      const comunes = buscadas.filter((b) => partes.some((p) => casiIgual(b, p))).length;
+      // "Electro Norte" y "Electronorte"
+      const puntos = casiIgual(buscadas.join(""), partes.join("")) ? 1 : (2 * comunes) / (buscadas.length + partes.length);
+      if (puntos >= 0.6 && puntos > (mejor?.puntos ?? 0)) mejor = { x, puntos };
+    }
+    return mejor?.x;
+  };
+}
+
 export interface OpcionProveedor { nombre: string; grupo: string; /** Rubros, cuando no se ven en el grupo. */ detalle?: string }
 
 /** Cuántos de los que no son contratistas se muestran: el directorio puede tener miles. */
@@ -60,13 +86,16 @@ const OTROS = 20;
  * Proveedores para elegir en una comparativa. Sin nada escrito, todos los contratistas por rubro, con el de la
  * comparativa primero; con texto, los que se parecen por nombre o rubro y después los `conocidos` que no son contratistas.
  */
-export function buscadorProveedores(contratistas: string[], directorio: ProveedorConRubro[], conocidos: string[]) {
+export function buscadorProveedores(contratistas: string[], directorio: ProveedorConRubro[], asignados: RubrosAsignados, conocidos: string[]) {
   const enDirectorio = buscadorDirectorio(directorio);
   const aBuscar = (nombre: string, rubros: string[]) => ({ nombre, rubros, rubro: rubros.join(" ") });
-  const propios = contratistas.map((nombre) => aBuscar(nombre, enDirectorio(nombre)?.rubros ?? []));
+  const propios = contratistas.map((nombre) => {
+    const rubros = enDirectorio(nombre)?.rubros;
+    return aBuscar(nombre, rubros?.length ? rubros : (asignados[claveTexto(nombre)] ?? []));
+  });
   const claves = new Set(contratistas.map(claveTexto));
-  const rubrosDe = new Map(directorio.map((d) => [claveTexto(d.nombre), d.rubros]));
-  const otros = conocidos.filter((n) => !claves.has(claveTexto(n))).map((nombre) => aBuscar(nombre, rubrosDe.get(claveTexto(nombre)) ?? []));
+  const suyos = new Map(directorio.map((d) => [claveTexto(d.nombre), d.rubros]));
+  const otros = conocidos.filter((n) => !claves.has(claveTexto(n))).map((nombre) => aBuscar(nombre, suyos.get(claveTexto(nombre)) ?? []));
   const [enPropios, enOtros] = [crearBuscador(propios), crearBuscador(otros)];
 
   const grupos = new Map<string, { rubro: string; nombres: string[] }>();
@@ -97,4 +126,5 @@ export function buscadorProveedores(contratistas: string[], directorio: Proveedo
   };
 }
 
-export const tieneValor = (f: Ficha | undefined, campo: CampoFicha) => !!f && textosDe(campo, f.valores[campo.id]).some(Boolean);
+/** Rubros de un proveedor del directorio. */
+export const rubrosDe = (f: Ficha, campo: CampoFicha) => [...new Set(textosDe(campo, f.valores[campo.id]).filter(Boolean))];

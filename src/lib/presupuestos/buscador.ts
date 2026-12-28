@@ -37,7 +37,7 @@ const raiz = (p: string) => (p.length > 4 ? p.replace(/(es|s)$/, "").replace(/[a
 const FAMILIAS = EQUIVALENTES.map((g) => new Set(g.map((p) => raiz(sonido(p)))));
 
 /** Cambios de letras para pasar de lo escrito al comienzo de la palabra (puede estar a medio escribir). */
-function errores(escrito: string, palabra: string) {
+export function errores(escrito: string, palabra: string) {
   let anterior: number[] = [];
   let fila = Array.from({ length: palabra.length + 1 }, (_, j) => j);
   for (let i = 1; i <= escrito.length; i++) {

@@ -6,7 +6,7 @@ import { Aviso } from "@/components/admin/Aviso";
 import { CamposFicha, valoresDe } from "@/components/CamposFicha";
 import { ContratistasSinRubro } from "./ContratistasSinRubro";
 import { Ventana } from "@/components/presupuestos/Ventana";
-import { campoDe, textoDe, textosDe } from "@/lib/directorio";
+import { campoDe, textoDe, textosDe, type RubrosAsignados } from "@/lib/directorio";
 import type { Cambio, CampoFicha, Ficha, PaginaFichas } from "@/lib/fichas";
 
 const sinAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -117,7 +117,7 @@ function agrupar(fichas: Ficha[], campo: CampoFicha): Grupo[] {
 }
 
 /** Directorio de proveedores: se lee de ClickUp al entrar y al volver a la pestaña, y lo que se guarda va directo a ClickUp. */
-export function Directorio({ contratistas }: { contratistas: string[] }) {
+export function Directorio({ contratistas, asignados }: { contratistas: string[]; asignados: RubrosAsignados }) {
   const { campos, fichas, cargando, fallo, cargar, poner } = useDirectorio();
   const [buscar, setBuscar] = useState("");
   const [limite, setLimite] = useState(TANDA);
@@ -204,7 +204,7 @@ export function Directorio({ contratistas }: { contratistas: string[] }) {
       )}
       {resultado && <Aviso {...resultado} />}
       {/* Con el directorio a medio leer, parecería que faltan muchos más */}
-      {!cargando && !fallo && campoRubro?.editable && campoRubro.opciones.length > 0 && <ContratistasSinRubro contratistas={contratistas} campo={campoRubro} fichas={fichas} onGuardada={poner} />}
+      {!cargando && !fallo && campoRubro && campoRubro.opciones.length > 0 && <ContratistasSinRubro contratistas={contratistas} campo={campoRubro} fichas={fichas} iniciales={asignados} />}
 
       {!visibles.length ? (
         (fichas.length > 0 || !fallo) && (
