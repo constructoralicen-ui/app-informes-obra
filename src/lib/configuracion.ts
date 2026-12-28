@@ -28,7 +28,7 @@ const GRUPOS: { nombre: string; icono: string; secciones: Seccion[] }[] = [
     icono: "💲",
     secciones: [
       { href: "/configuracion/precios/planilla-madre", texto: "Planilla madre", detalle: "Rubros y tareas, con sus precios" },
-      { href: "/configuracion/precios/preciario", texto: "Preciario de materiales", detalle: "Precio de cada material" },
+      { href: "/configuracion/precios/preciario", texto: "Preciario de materiales", detalle: "Precio de cada material y en qué tareas se usa" },
       { href: "/configuracion/precios/materiales", texto: "Materiales por tarea", detalle: "Cuánto material lleva cada tarea" },
       { href: "/configuracion/precios/ajuste", texto: "Ajuste mensual e índices", detalle: "UOCRA, CAC, ICC e IPC, y el ajuste del mes" },
     ],

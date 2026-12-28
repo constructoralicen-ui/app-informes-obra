@@ -154,6 +154,44 @@ export async function eliminarConsumo(id: string): Promise<Resultado> {
   });
 }
 
+/**
+ * Pone un material en lugar de otro en algunas tareas, con el consumo que corresponda en cada una.
+ * Se guarda todo en una sola operación: si algo falla no cambia ninguna.
+ */
+export async function cambiarMaterialEnTareas(origen: string, destino: string, filas: { id: string; consumo: number | null }[]): Promise<Resultado> {
+  return comoAdmin(async (supabase) => {
+    if (!origen || !destino || origen === destino) throw new Error("Elegí el material nuevo");
+    if (!filas.length) throw new Error("Tildá al menos una tarea");
+    const nuevos = new Map<string, number>();
+    for (const { id, consumo } of filas) {
+      // La base guarda 4 decimales
+      if (!numeroValido(consumo) || Math.round(consumo * 1e4) <= 0) throw new Error("Cargá el consumo del material nuevo en cada tarea");
+      nuevos.set(id, consumo);
+    }
+    const actuales = await todasLasFilas<{ id: string; tarea_id: string; desperdicio: number; observaciones: string | null; orden: number }>((a, b) =>
+      supabase.from("pres_consumos").select("id, tarea_id, desperdicio, observaciones, orden").eq("material_id", origen).order("id").range(a, b),
+    );
+    const cambios = actuales.filter((c) => nuevos.has(c.id)).map((c) => ({ ...c, material_id: destino, consumo: nuevos.get(c.id) }));
+    if (cambios.length !== nuevos.size) throw new Error("Alguna de esas tareas cambió mientras tanto. Actualizá la página y probá de nuevo.");
+    const { error } = await supabase.from("pres_consumos").upsert(cambios, { onConflict: "id" });
+    if (error) throw new Error(error.code === "23505" ? "Alguna de esas tareas ya tiene cargado el material nuevo" : error.message);
+    return {};
+  });
+}
+
+/** Quita materiales de tareas (filas de consumos). Los materiales siguen en el preciario. */
+export async function quitarMaterialDeTareas(ids: string[]): Promise<Resultado> {
+  return comoAdmin(async (supabase) => {
+    if (!ids.length) throw new Error("Tildá al menos una tarea");
+    // De a 200, para que la dirección del pedido no quede demasiado larga
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await supabase.from("pres_consumos").delete().in("id", ids.slice(i, i + 200));
+      if (error) throw new Error(error.message);
+    }
+    return {};
+  });
+}
+
 /** Agrega un material a varias tareas a la vez. Las que ya lo tienen no se tocan. */
 export async function asociarTareas(material_id: string, filas: { tarea_id: string; consumo: number | null; desperdicio: number | null }[]): Promise<Resultado> {
   return comoAdmin(async (supabase) => {

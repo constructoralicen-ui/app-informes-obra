@@ -1,12 +1,15 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { eliminarConsumo, guardarConsumo, guardarMaterial, renombrarMaterial } from "@/app/configuracion/precios/acciones-materiales";
 import { coincide, leerNumero } from "@/lib/presupuestos/busqueda";
 import { numeroCampo } from "@/lib/presupuestos/formato";
 import { rubroSugerido, UNIDADES_MATERIAL, unidadInvalida, type RubroMaterial } from "@/lib/presupuestos/rubrosMateriales";
+import { CambiarMaterial } from "./CambiarMaterial";
 import { EditarBase } from "./EditarBase";
 import { ElegirMaterial, type MaterialOpcion } from "./ElegirMaterial";
+import { Ventana } from "./Ventana";
 
 export interface ConsumoTarea {
   id: string;
@@ -22,16 +25,19 @@ interface Rubro { id: string; codigo: string; nombre: string; tareas: Tarea[] }
 const FILA = "grid grid-cols-2 items-center gap-2 min-[1360px]:grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_4.5rem_7rem_6rem] 2xl:grid-cols-[minmax(12rem,1fr)_5.5rem_6rem_6rem_minmax(8rem,14rem)_6.5rem]";
 
 /** Consumos de material de cada tarea. A la izquierda las tareas por rubro, igual que al armar un presupuesto. */
-export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateriales }: {
+export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateriales, abrir }: {
   rubros: Rubro[];
   consumos: ConsumoTarea[];
   materiales: MaterialOpcion[];
   rubrosMateriales: RubroMaterial[];
+  /** Tarea que se muestra al entrar. */
+  abrir?: string;
 }) {
   const [q, setQ] = useState("");
   const [soloCon, setSoloCon] = useState(false);
-  const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
-  const [tareaId, setTareaId] = useState("");
+  const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set(rubros.filter((r) => r.tareas.some((t) => t.id === abrir)).map((r) => r.id)));
+  const [tareaId, setTareaId] = useState(abrir ?? "");
+  const [cambiando, setCambiando] = useState<string | null>(null); // consumo cuyo material se cambia por otro
 
   const porTarea = useMemo(() => {
     const m = new Map<string, ConsumoTarea[]>();
@@ -41,9 +47,10 @@ export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateria
   const porMaterial = useMemo(() => new Map(materiales.map((m) => [m.id, m])), [materiales]);
   const usos = useMemo(() => {
     const n = new Map<string, number>();
-    for (const c of consumos) n.set(c.material_id, (n.get(c.material_id) ?? 0) + 1);
+    const activas = new Set(rubros.flatMap((r) => r.tareas.map((t) => t.id)));
+    for (const c of consumos) if (activas.has(c.tarea_id)) n.set(c.material_id, (n.get(c.material_id) ?? 0) + 1);
     return n;
-  }, [consumos]);
+  }, [consumos, rubros]);
 
   const total = rubros.reduce((a, r) => a + r.tareas.length, 0);
   const conConsumos = rubros.reduce((a, r) => a + r.tareas.filter((t) => porTarea.has(t.id)).length, 0);
@@ -53,6 +60,8 @@ export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateria
   const rubro = rubros.find((r) => r.tareas.some((t) => t.id === tareaId));
   const elegida = rubro?.tareas.find((t) => t.id === tareaId);
   const suyos = porTarea.get(tareaId) ?? [];
+  const aCambiar = suyos.find((c) => c.id === cambiando);
+  const materialACambiar = aCambiar && porMaterial.get(aCambiar.material_id);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] 2xl:grid-cols-[24rem_minmax(0,1fr)]">
@@ -128,11 +137,23 @@ export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateria
               {!suyos.length && <p className="px-1 text-sm text-slate-500">Esta tarea todavía no tiene materiales.</p>}
               {suyos.map((c) => {
                 const m = porMaterial.get(c.material_id);
-                return m && <FilaConsumo key={[c.id, m.nombre, m.unidad, c.consumo, c.desperdicio, c.observaciones].join("|")} c={c} m={m} usos={usos.get(m.id) ?? 0} />;
+                return m && <FilaConsumo key={[c.id, m.nombre, m.unidad, c.consumo, c.desperdicio, c.observaciones].join("|")} c={c} m={m} usos={usos.get(m.id) ?? 0} onCambiar={() => setCambiando(c.id)} />;
               })}
             </div>
             <AgregarMaterial key={elegida.id} tarea={elegida} materiales={materiales.filter((m) => !suyos.some((c) => c.material_id === m.id))} rubrosMateriales={rubrosMateriales} />
           </>
+        )}
+        {elegida && aCambiar && materialACambiar && (
+          <Ventana titulo={`Cambiar ${materialACambiar.nombre} por otro`} onCerrar={() => setCambiando(null)}>
+            <CambiarMaterial
+              material={materialACambiar}
+              usos={[{ id: aCambiar.id, tarea_id: elegida.id, nombre: elegida.nombre, unidad: elegida.unidad, consumo: aCambiar.consumo }]}
+              materiales={materiales}
+              tareasCon={(id) => (suyos.some((c) => c.material_id === id) ? [elegida.id] : [])}
+              onCancelar={() => setCambiando(null)}
+              onListo={() => setCambiando(null)}
+            />
+          </Ventana>
         )}
         <datalist id="unidades-mat">{UNIDADES_MATERIAL.map((u) => <option key={u} value={u} />)}</datalist>
       </section>
@@ -140,7 +161,7 @@ export function MaterialesPorTarea({ rubros, consumos, materiales, rubrosMateria
   );
 }
 
-function FilaConsumo({ c, m, usos }: { c: ConsumoTarea; m: MaterialOpcion; usos: number }) {
+function FilaConsumo({ c, m, usos, onCambiar }: { c: ConsumoTarea; m: MaterialOpcion; usos: number; onCambiar: () => void }) {
   const inicial = {
     nombre: m.nombre,
     consumo: numeroCampo(c.consumo, 4),
@@ -188,10 +209,19 @@ function FilaConsumo({ c, m, usos }: { c: ConsumoTarea; m: MaterialOpcion; usos:
         <input value={d.desperdicio} onChange={(e) => poner({ desperdicio: e.target.value })} inputMode="decimal" className="input" aria-label="Desperdicio %" />
         <input value={d.observaciones} onChange={(e) => poner({ observaciones: e.target.value })} className="input" placeholder="Observaciones" aria-label="Observaciones" title={d.observaciones} />
         <div className="col-span-2 flex justify-end gap-1 min-[1360px]:col-span-1">
-          {(cambiaMaterial || cambiaConsumo) && <button disabled={ocupado} className="btn-primary px-3 py-1.5">Guardar</button>}
+          {cambiaMaterial || cambiaConsumo ? (
+            <button disabled={ocupado} className="btn-primary px-3 py-1.5">Guardar</button>
+          ) : (
+            <button type="button" onClick={onCambiar} disabled={ocupado} className="btn-secondary px-2 py-1.5" title="Cambiar por otro material en esta tarea">⇄</button>
+          )}
           <button type="button" onClick={quitar} disabled={ocupado} className="btn-secondary px-2 py-1.5 text-red-600" title="Quitar de esta tarea">✕</button>
         </div>
       </div>
+      <p className="px-1 pt-0.5 text-xs text-slate-500">
+        <Link href={`/configuracion/precios/preciario?material=${m.id}`} className="underline hover:text-celeste">
+          {usos > 1 ? `Se usa en ${usos} tareas` : "Se usa solo en esta tarea"}
+        </Link>
+      </p>
       {error && <p className="pt-1 text-sm text-red-700">{error}</p>}
     </form>
   );

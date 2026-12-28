@@ -16,6 +16,7 @@ import { rubroSugerido, UNIDADES_MATERIAL, unidadInvalida, type RubroMaterial } 
 import { AsociarTareas, type TareaOpcion } from "./AsociarTareas";
 import { EditarBase } from "./EditarBase";
 import { ElegirMaterial } from "./ElegirMaterial";
+import { UsosMaterial, type ConsumoMaterialTarea } from "./UsosMaterial";
 import { Ventana } from "./Ventana";
 
 export interface MaterialPreciario {
@@ -29,23 +30,30 @@ export interface MaterialPreciario {
   fecha_precio: string | null;
   rubro_id: string | null;
   updated_at: string;
-  tareas: string[]; // ids de las tareas que lo usan
+  consumos: ConsumoMaterialTarea[]; // en qué tareas se usa y cuánto
+  tareas: string[]; // ids de las tareas activas que lo usan
 }
 
 type Abierta =
-  | { tipo: "combinar" | "tareas"; id: string }
+  | { tipo: "combinar" | "usos" | "tareas"; id: string }
   | { tipo: "agrupar" | "rubro" }
   | null;
 
-const FILA = "grid grid-cols-2 items-start gap-2 min-[1340px]:grid-cols-[4.5rem_minmax(12rem,1fr)_minmax(5rem,5.5rem)_minmax(7.5rem,8rem)_minmax(9rem,11rem)_minmax(10rem,12rem)_minmax(8.5rem,9.5rem)]";
+const FILA = "grid grid-cols-2 items-start gap-2 min-[1340px]:grid-cols-[4.5rem_minmax(12rem,1fr)_minmax(5rem,5.5rem)_minmax(7.5rem,8rem)_minmax(9rem,11rem)_minmax(10rem,12rem)_minmax(11rem,12rem)]";
 const SIN_RUBRO = "sin-rubro";
 
 /** Preciario agrupado por rubro de compra, con buscador en vivo. */
-export function PreciarioMateriales({ materiales, rubros, tareas }: { materiales: MaterialPreciario[]; rubros: RubroMaterial[]; tareas: TareaOpcion[] }) {
+export function PreciarioMateriales({ materiales, rubros, tareas, abrir }: {
+  materiales: MaterialPreciario[];
+  rubros: RubroMaterial[];
+  tareas: TareaOpcion[];
+  /** Material que se abre al entrar, para ver en qué tareas se usa. */
+  abrir?: string;
+}) {
   const [q, setQ] = useState("");
   const [soloSinPrecio, setSoloSinPrecio] = useState(false);
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
-  const [ventana, setVentana] = useState<Abierta>(null);
+  const [ventana, setVentana] = useState<Abierta>(abrir ? { tipo: "usos", id: abrir } : null);
 
   const visibles = useMemo(
     () =>
@@ -63,6 +71,7 @@ export function PreciarioMateriales({ materiales, rubros, tareas }: { materiales
   const filtrando = !!q.trim() || soloSinPrecio;
   const elegido = ventana && "id" in ventana ? materiales.find((m) => m.id === ventana.id) : undefined;
   const cerrar = () => setVentana(null);
+  const tareasCon = (id: string) => materiales.find((m) => m.id === id)?.consumos.map((c) => c.tarea_id) ?? [];
 
   return (
     <section className="space-y-3">
@@ -146,6 +155,17 @@ export function PreciarioMateriales({ materiales, rubros, tareas }: { materiales
       {ventana?.tipo === "agrupar" && <Agrupar materiales={sinRubro} todos={materiales} rubros={rubros} onCerrar={cerrar} />}
       {ventana?.tipo === "rubro" && <NuevoRubro onCerrar={cerrar} />}
       {ventana?.tipo === "combinar" && elegido && <Combinar material={elegido} materiales={materiales} onCerrar={cerrar} />}
+      {ventana?.tipo === "usos" && elegido && (
+        <UsosMaterial
+          material={elegido}
+          consumos={elegido.consumos}
+          tareas={tareas}
+          materiales={materiales}
+          tareasCon={tareasCon}
+          onAgregar={() => setVentana({ tipo: "tareas", id: elegido.id })}
+          onCerrar={cerrar}
+        />
+      )}
       {ventana?.tipo === "tareas" && elegido && <AsociarTareas material={elegido} tareas={tareas} yaUsan={elegido.tareas} onCerrar={cerrar} />}
     </section>
   );
@@ -191,7 +211,7 @@ function PrecioSinIva({ valor, onCambio, editado, className = "", ...resto }: {
   );
 }
 
-function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: RubroMaterial[]; onVentana: (tipo: "combinar" | "tareas") => void }) {
+function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: RubroMaterial[]; onVentana: (tipo: "combinar" | "usos") => void }) {
   const inicial = { nombre: m.nombre, precio: numeroCampo(m.precio), proveedor: m.proveedor ?? "", rubro_id: m.rubro_id ?? "" };
   const [d, setD] = useState(inicial);
   const [error, setError] = useState("");
@@ -238,7 +258,7 @@ function FilaMaterial({ m, rubros, onVentana }: { m: MaterialPreciario; rubros: 
             </>
           ) : (
             <>
-              <button type="button" onClick={() => onVentana("tareas")} className="btn-secondary px-2 py-1.5" title={`Se usa en ${usos} tareas. Agregarlo a otras`}>☰ {usos}</button>
+              <button type="button" onClick={() => onVentana("usos")} className="btn-secondary whitespace-nowrap px-2 py-1.5" title="Ver en qué tareas se usa, cambiarlo por otro o agregarlo a más">☰ {usos} {usos === 1 ? "tarea" : "tareas"}</button>
               <button type="button" onClick={() => onVentana("combinar")} className="btn-secondary px-2 py-1.5" title="Combinar con otro material repetido">⇄</button>
               <button type="button" onClick={eliminar} disabled={ocupado} className="btn-secondary px-2 py-1.5 text-red-600" title="Eliminar">✕</button>
             </>
