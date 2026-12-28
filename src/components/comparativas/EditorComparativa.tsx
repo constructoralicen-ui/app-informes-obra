@@ -12,16 +12,19 @@ import {
 } from "@/app/comparativas/acciones";
 import {
   COSTO_FINAL,
+  condicionesQueFaltan,
   FILAS_CONDICIONES,
   generalesDe,
   masBaratos,
   nombreEnClickUp,
   nombreProveedor,
   numeroAnticipo,
+  OBLIGATORIAS,
   observacionesParaEditar,
   porcentaje,
   precioTotal,
   proveedorNuevo,
+  textoQueFalta,
   textoTotalConIva,
   totalesDe,
   type Proveedor,
@@ -29,7 +32,7 @@ import {
 } from "@/lib/comparativas/calculo";
 import type { ComparativaDB } from "@/lib/comparativas/datos";
 import { buscadorPrecios, type MaterialConPrecio, type PrecioMemoria, type SugerenciaPrecio, type TareaConPrecio } from "@/lib/comparativas/sugerencias";
-import { agruparContratistas, type ProveedorConRubro } from "@/lib/directorio";
+import { buscadorProveedores, type ProveedorConRubro } from "@/lib/directorio";
 import { leerNumero } from "@/lib/presupuestos/busqueda";
 import { pesos } from "@/lib/presupuestos/formato";
 import { claveUnidad, opcionParecida } from "@/lib/presupuestos/parecidas";
@@ -104,6 +107,8 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   const [directorio, setDirectorio] = useState<ProveedorConRubro[]>([]);
   const [guardando, iniciarGuardado] = useTransition();
   const [ocupado, iniciarAccion] = useTransition();
+  /** Se intentó finalizar con condiciones sin completar: se marcan en rojo. */
+  const [exigir, setExigir] = useState(false);
   const cerrada = c.estado === "finalizada";
   const bloqueada = cerrada || ocupado;
 
@@ -212,9 +217,11 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
     for (const n of [...directorio.map((d) => d.nombre), ...memoria.map((m) => m.proveedor ?? "")]) if (n.trim() && !nombres.has(n.trim().toLowerCase())) nombres.set(n.trim().toLowerCase(), n.trim());
     return [...nombres.values()].sort((a, b) => a.localeCompare(b, "es"));
   }, [directorio, memoria]);
-  const porRubro = useMemo(() => (directorio.length ? agruparContratistas(contratistas, directorio) : null), [contratistas, directorio]);
+  const buscarProveedor = useMemo(() => buscadorProveedores(contratistas, directorio, conocidos), [contratistas, directorio, conocidos]);
 
   // ---------- Cálculos ----------
+  const faltan = exigir ? condicionesQueFaltan(proveedores, tareas) : [];
+  const sinCompletar = (id: string, clave: string) => faltan.some((x) => x.id === id && x.filas.some((f) => f.clave === clave));
   const totales = useMemo(() => new Map(proveedores.map((p) => [p.id, totalesDe(tareas, p)])), [proveedores, tareas]);
   // El total más bajo solo se marca entre quienes cotizaron todo
   const totalBarato = masBaratos(proveedores, (p) => (totales.get(p.id)!.faltan ? null : totales.get(p.id)!.total));
@@ -231,6 +238,13 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
     });
   };
   const finalizar = () => {
+    const [primero] = condicionesQueFaltan(proveedores, tareas);
+    if (primero) {
+      setExigir(true);
+      setMensaje({ ok: false, mensaje: textoQueFalta(condicionesQueFaltan(proveedores, tareas)), avisos: [] });
+      document.getElementById(`${primero.filas[0].clave}-${primero.id}`)?.focus();
+      return;
+    }
     if (!confirm(`¿Finalizar la comparativa con ${nombreGanador} como ganador?`)) return;
     accion(async () => ((await guardar()) ? finalizarComparativa(c.id) : { ok: false, mensaje: "No se pudo guardar la comparativa, así que no se finalizó.", avisos: [] }));
   };
@@ -302,7 +316,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                     <span className="block py-1.5 text-celeste">{p.nombre}</span>
                   ) : (
                     <span className="flex items-center gap-1">
-                      <CampoProveedor valor={p.nombre} onCambio={(nombre) => cambiarProveedor(p.id, { nombre })} contratistas={contratistas} porRubro={porRubro} rubro={general.rubro} posicion={i + 1} disabled={bloqueada} className={`${CELDA} px-2 font-semibold`} />
+                      <CampoProveedor valor={p.nombre} onCambio={(nombre) => cambiarProveedor(p.id, { nombre })} contratistas={contratistas} buscar={(texto) => buscarProveedor(texto, general.rubro)} posicion={i + 1} disabled={bloqueada} className={`${CELDA} px-2 font-semibold`} />
                       {!bloqueada && <button type="button" onClick={() => quitarProveedor(p, i)} title="Quitar proveedor" aria-label={`Quitar proveedor ${i + 1}`} className="px-0.5 text-slate-500 hover:text-red-600">✕</button>}
                     </span>
                   )}
@@ -397,7 +411,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
             </tr>
             {FILAS_CONDICIONES.map((f) => (
               <tr key={f.clave}>
-                <td className={`${FIJA} px-3`}>{f.texto}</td>
+                <td className={`${FIJA} px-3`}>{f.texto}{OBLIGATORIAS.has(f.clave) && <span title="Obligatorio para finalizar" className="text-coral"> *</span>}</td>
                 <td colSpan={3} />
                 {proveedores.map((p) => (
                   <td key={p.id} colSpan={columnas.columnas(p.id)} className={`${BORDE} px-2 py-1`}>
@@ -405,7 +419,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                       // Lo que se escribió como texto cuando era un campo libre se sigue viendo hasta que se cargue un número
                       <CampoNumero valor={numeroAnticipo(p.anticipo)} formato={porcentaje} onCambio={(n) => cambiarProveedor(p.id, { anticipo: n == null ? "" : String(n) })} placeholder={p.anticipo} disabled={bloqueada} className={`${CELDA} text-right`} aria-label={f.texto} />
                     ) : (
-                      <input value={p[f.clave]} onChange={(e) => cambiarProveedor(p.id, { [f.clave]: e.target.value })} disabled={bloqueada} className={`${CELDA} text-right`} aria-label={f.texto} />
+                      <input id={`${f.clave}-${p.id}`} value={p[f.clave]} onChange={(e) => cambiarProveedor(p.id, { [f.clave]: e.target.value })} disabled={bloqueada} aria-invalid={sinCompletar(p.id, f.clave)} className={`${CELDA} text-right ${sinCompletar(p.id, f.clave) ? "border-red-600" : ""}`} aria-label={f.texto} />
                     )}
                   </td>
                 ))}
@@ -452,7 +466,6 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
           </tbody>
         </table>
       </div>
-      <datalist id="proveedores-conocidos">{conocidos.map((n) => <option key={n} value={n} />)}</datalist>
 
       <div className="card space-y-3">
         <div>
@@ -463,7 +476,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
           {!cerrada ? (
             <>
               <button type="button" onClick={finalizar} disabled={bloqueada || !ganador || !escritas.length} className="btn-primary">{ocupado ? "Finalizando…" : "✓ Finalizar comparativa"}</button>
-              <span className="text-sm text-slate-500">{!ganador ? "Elegí el proveedor ganador para finalizar." : `Ganador: ${nombreGanador}. Después se puede enviar a ClickUp.`}</span>
+              <span className="text-sm text-slate-500">{!ganador ? "Elegí el proveedor ganador para finalizar. Los datos con * son obligatorios." : `Ganador: ${nombreGanador}. Después se puede enviar a ClickUp.`}</span>
             </>
           ) : (
             <>

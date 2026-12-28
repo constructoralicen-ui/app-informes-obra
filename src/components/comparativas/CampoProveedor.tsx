@@ -1,82 +1,98 @@
 "use client";
 
-import { useState } from "react";
-import type { agruparContratistas } from "@/lib/directorio";
-import { opcionParecida } from "@/lib/presupuestos/parecidas";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { OpcionProveedor } from "@/lib/directorio";
 import { claveTexto } from "@/lib/presupuestos/texto";
-
-const OTRO = "\u0000otro";
+import { CLASE_LISTADO, useListado } from "./useListado";
 
 /**
- * Nombre de un proveedor: se elige entre los contratistas de ClickUp o se escribe uno que todavía no está.
- * Un nombre ya cargado que no figura entre las opciones se respeta.
+ * Nombre de un proveedor. Al entrar muestra los contratistas por rubro y, mientras se escribe, los más parecidos.
+ * Si se escribe uno que no está, queda como proveedor nuevo.
  */
-export function CampoProveedor({ valor, onCambio, contratistas, porRubro, rubro, posicion, disabled, className }: {
+export function CampoProveedor({ valor, onCambio, contratistas, buscar, posicion, disabled, className }: {
   valor: string;
   onCambio: (nombre: string) => void;
   contratistas: string[];
-  /** Los mismos contratistas separados por rubro. Null: todavía no se leyó el directorio. */
-  porRubro: ReturnType<typeof agruparContratistas> | null;
-  /** Rubro de la comparativa: sus proveedores van primero. */
-  rubro: string;
+  buscar: (texto: string) => OpcionProveedor[];
   posicion: number;
   disabled: boolean;
   className: string;
 }) {
-  const [escribiendo, setEscribiendo] = useState(false);
-  const etiqueta = `Nombre del proveedor ${posicion}`;
-  // Sin las opciones de ClickUp (no respondió o no hay listas vinculadas) se escribe a mano
-  if (escribiendo || !contratistas.length)
-    return (
-      <input
-        autoFocus={escribiendo}
-        value={valor}
-        onChange={(e) => onCambio(e.target.value)}
-        onBlur={() => {
-          // Si lo que se escribió ya está en ClickUp, queda con el nombre de allá
-          const igual = contratistas.find((c) => claveTexto(c) === claveTexto(valor));
-          if (igual && igual !== valor) onCambio(igual);
-          setEscribiendo(false);
-        }}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        list="proveedores-conocidos"
-        disabled={disabled}
-        className={className}
-        placeholder={escribiendo ? "Nombre del proveedor" : `Proveedor ${posicion}`}
-        aria-label={etiqueta}
-      />
-    );
-  const preferido = porRubro && rubro ? opcionParecida(rubro, porRubro.grupos.map((g) => g.rubro)) : null;
-  const opciones = (nombres: string[]) => nombres.map((c) => <option key={c} value={c}>{c}</option>);
-  // El desplegable del navegador corta los nombres largos: se muestra el texto completo y el desplegable va encima, invisible
+  const { campo, lugar, marcada, abrir, cerrar, flechas } = useListado<HTMLTextAreaElement>(360);
+  /** Lo que se está escribiendo; null mientras no se cambió nada. Recién al terminar pasa a la comparativa. */
+  const [escrito, setEscrito] = useState<string | null>(null);
+  const lista = useRef<HTMLDivElement>(null);
+  const opciones = lugar ? buscar(escrito ?? "") : [];
+  const esta = (nombre: string) => contratistas.find((c) => claveTexto(c) === claveTexto(nombre));
+  const texto = (escrito ?? "").trim();
+  useEffect(() => {
+    if (marcada >= 0) lista.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [marcada]);
+
+  const elegir = (nombre: string) => {
+    if (nombre !== valor) onCambio(nombre);
+    setEscrito(null);
+    cerrar();
+  };
+  // Si lo que se escribió ya está en ClickUp, queda con el nombre de allá
+  const terminar = () => (escrito == null ? cerrar() : elegir(esta(texto) ?? texto));
+
   return (
-    <span className="relative block min-w-0 flex-1 rounded-lg focus-within:outline-2 focus-within:outline-celeste">
-      <span aria-hidden className={`${className} flex items-center gap-1 text-left leading-tight ${disabled ? "opacity-60" : ""}`}>
-        <span className={`min-w-0 flex-1 break-words ${valor ? "" : "font-normal text-slate-500"}`}>{valor || "Elegí el proveedor"}</span>
-        <span className="text-xs text-slate-500">▾</span>
-      </span>
-      <select
-        value={valor}
-        onChange={(e) => {
-          if (e.target.value !== OTRO) return onCambio(e.target.value);
-          onCambio("");
-          setEscribiendo(true);
-        }}
+    <span className="block min-w-0 flex-1">
+      <textarea
+        ref={campo}
+        rows={1}
+        value={escrito ?? valor}
         disabled={disabled}
-        title={valor || undefined}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
-        aria-label={etiqueta}
-      >
-        <option value="">Elegí el proveedor {posicion}</option>
-        {valor && !contratistas.includes(valor) && <option value={valor}>{valor}</option>}
-        <option value={OTRO}>✏️ Escribir uno que no está…</option>
-        {porRubro?.grupos.length ? (
-          <>
-            {[...porRubro.grupos].sort((a, b) => Number(b.rubro === preferido) - Number(a.rubro === preferido)).map((g) => <optgroup key={g.rubro} label={g.rubro}>{opciones(g.nombres)}</optgroup>)}
-            {porRubro.sinRubro.length > 0 && <optgroup label="Sin rubro">{opciones(porRubro.sinRubro)}</optgroup>}
-          </>
-        ) : opciones(contratistas)}
-      </select>
+        role="combobox"
+        aria-expanded={!!lugar}
+        aria-controls={`proveedores-${posicion}`}
+        aria-label={`Nombre del proveedor ${posicion}`}
+        placeholder="Buscá el proveedor"
+        className={`${className} field-sizing-content resize-none`}
+        // Queda seleccionado: al escribir se reemplaza el que estaba
+        onFocus={(e) => { e.target.select(); abrir(); }}
+        onClick={(e) => { if (escrito == null) e.currentTarget.select(); if (!lugar) abrir(); }}
+        onChange={(e) => { setEscrito(e.target.value.replace(/\n/g, " ")); abrir(); }}
+        onBlur={terminar}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") { setEscrito(null); cerrar(); }
+          else if (e.key === "Enter") {
+            e.preventDefault();
+            if (opciones[marcada]) elegir(opciones[marcada].nombre);
+            else terminar();
+          } else flechas(e, opciones.length);
+        }}
+      />
+      {!lugar && valor && contratistas.length > 0 && !esta(valor) && <span className="mt-1 block text-left text-[0.65rem] font-normal leading-tight text-amber-700">No está entre los contratistas de ClickUp</span>}
+      {lugar && (opciones.length > 0 || texto) && createPortal(
+        <div ref={lista} id={`proveedores-${posicion}`} data-sugerencias role="listbox" aria-label="Proveedores" style={lugar} onMouseDown={(e) => e.preventDefault()} className={CLASE_LISTADO}>
+          {opciones.map((o, i) => (
+            <div key={`${o.grupo}|${o.nombre}`}>
+              {o.grupo !== opciones[i - 1]?.grupo && <p className="px-3 pb-1 pt-2 text-[0.65rem] font-bold uppercase tracking-wide text-celeste">{o.grupo}</p>}
+              <button
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={i === marcada}
+                // Antes que el campo pierda el foco: si no, el listado se cierra y no se llega a elegir
+                onMouseDown={(e) => { e.preventDefault(); elegir(o.nombre); }}
+                className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-slate-200 ${i === marcada ? "bg-slate-200" : ""}`}
+              >
+                {o.nombre}
+                {o.detalle && <span className="block text-xs text-slate-500">{o.detalle}</span>}
+              </button>
+            </div>
+          ))}
+          {texto && !opciones.some((o) => claveTexto(o.nombre) === claveTexto(texto)) && (
+            <button type="button" tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); terminar(); }} className="mt-1 block w-full border-t border-slate-300 px-3 py-2 text-left text-sm text-celeste hover:bg-slate-200">
+              ✏️ Usar «{texto}» como proveedor nuevo
+            </button>
+          )}
+        </div>,
+        document.body,
+      )}
     </span>
   );
 }

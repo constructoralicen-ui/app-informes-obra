@@ -1,4 +1,6 @@
 import type { CampoFicha, Ficha } from "@/lib/fichas";
+import { crearBuscador } from "@/lib/presupuestos/buscador";
+import { opcionParecida } from "@/lib/presupuestos/parecidas";
 import { claveTexto } from "@/lib/presupuestos/texto";
 
 /** Un proveedor del directorio, con los rubros que tiene cargados. */
@@ -49,23 +51,50 @@ export function buscadorDirectorio<T extends { nombre: string }>(directorio: T[]
   };
 }
 
-export interface GrupoContratistas { rubro: string; nombres: string[] }
+export interface OpcionProveedor { nombre: string; grupo: string; /** Rubros, cuando no se ven en el grupo. */ detalle?: string }
 
-/** Los contratistas separados por el rubro que tienen en el directorio. Con varios rubros, uno aparece en cada uno. */
-export function agruparContratistas(contratistas: string[], directorio: ProveedorConRubro[]) {
-  const buscar = buscadorDirectorio(directorio);
-  const grupos = new Map<string, GrupoContratistas>();
-  const sinRubro: string[] = [];
-  for (const nombre of contratistas) {
-    const rubros = buscar(nombre)?.rubros ?? [];
-    if (!rubros.length) sinRubro.push(nombre);
-    for (const rubro of rubros) {
+/** Cuántos de los que no son contratistas se muestran: el directorio puede tener miles. */
+const OTROS = 20;
+
+/**
+ * Proveedores para elegir en una comparativa. Sin nada escrito, todos los contratistas por rubro, con el de la
+ * comparativa primero; con texto, los que se parecen por nombre o rubro y después los `conocidos` que no son contratistas.
+ */
+export function buscadorProveedores(contratistas: string[], directorio: ProveedorConRubro[], conocidos: string[]) {
+  const enDirectorio = buscadorDirectorio(directorio);
+  const aBuscar = (nombre: string, rubros: string[]) => ({ nombre, rubros, rubro: rubros.join(" ") });
+  const propios = contratistas.map((nombre) => aBuscar(nombre, enDirectorio(nombre)?.rubros ?? []));
+  const claves = new Set(contratistas.map(claveTexto));
+  const rubrosDe = new Map(directorio.map((d) => [claveTexto(d.nombre), d.rubros]));
+  const otros = conocidos.filter((n) => !claves.has(claveTexto(n))).map((nombre) => aBuscar(nombre, rubrosDe.get(claveTexto(nombre)) ?? []));
+  const [enPropios, enOtros] = [crearBuscador(propios), crearBuscador(otros)];
+
+  const grupos = new Map<string, { rubro: string; nombres: string[] }>();
+  for (const { nombre, rubros } of propios)
+    for (const rubro of rubros.length ? rubros : [""]) {
       const grupo = grupos.get(claveTexto(rubro));
       if (grupo) grupo.nombres.push(nombre);
       else grupos.set(claveTexto(rubro), { rubro, nombres: [nombre] });
     }
-  }
-  return { grupos: [...grupos.values()].sort((a, b) => a.rubro.localeCompare(b.rubro, "es")), sinRubro };
+  const porRubro = [...grupos.values()].sort((a, b) => Number(!a.rubro) - Number(!b.rubro) || a.rubro.localeCompare(b.rubro, "es"));
+  const conRubro = porRubro.filter((g) => g.rubro).map((g) => g.rubro);
+
+  return (texto: string, rubro: string): OpcionProveedor[] => {
+    const t = claveTexto(texto);
+    if (!t) {
+      const preferido = rubro ? opcionParecida(rubro, conRubro) : null;
+      return [...porRubro]
+        .sort((a, b) => Number(b.rubro === preferido) - Number(a.rubro === preferido))
+        .flatMap((g) => g.nombres.map((nombre) => ({ nombre, grupo: g.rubro || (conRubro.length ? "Sin rubro" : "Contratistas") })));
+    }
+    // Con una sola letra, los que tienen alguna palabra que empieza así
+    const empieza = (x: { nombre: string }) => palabras(x.nombre).some((p) => p.startsWith(t));
+    const opcion = (grupo: string) => (x: (typeof propios)[number]): OpcionProveedor => ({ nombre: x.nombre, grupo, detalle: x.rubros.join(", ") });
+    return [
+      ...(t.length === 1 ? propios.filter(empieza) : enPropios(texto, rubro)).map(opcion("Contratistas")),
+      ...(t.length === 1 ? otros.filter(empieza) : enOtros(texto, rubro)).slice(0, OTROS).map(opcion("Otros proveedores")),
+    ];
+  };
 }
 
 export const tieneValor = (f: Ficha | undefined, campo: CampoFicha) => !!f && textosDe(campo, f.valores[campo.id]).some(Boolean);

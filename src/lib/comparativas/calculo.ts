@@ -33,6 +33,20 @@ export const FILAS_CONDICIONES: { clave: "tipo_factura" | "anticipo" | "forma_pa
   { clave: "tiempo_inicio", texto: "TIEMPO PARA INICIO" },
 ];
 
+/** Condiciones que hay que completar en cada proveedor para finalizar. */
+export const OBLIGATORIAS: ReadonlySet<string> = new Set(["tipo_factura", "tiempo_trabajo", "tiempo_inicio"]);
+
+/** Condiciones obligatorias vacías de cada proveedor que cotizó o tiene nombre. Precios Licen no lleva. */
+export const condicionesQueFaltan = (proveedores: Proveedor[], tareas: TareaComparada[]) =>
+  proveedoresCargados(proveedores, tareas)
+    .filter((p) => !p.licen)
+    .map((p) => ({ id: p.id, nombre: nombreProveedor(p, proveedores.indexOf(p)), filas: FILAS_CONDICIONES.filter((f) => OBLIGATORIAS.has(f.clave) && !p[f.clave]?.trim()) }))
+    .filter((x) => x.filas.length);
+
+/** "Falta completar: Pinturas Sur (tipo de factura, tiempo para inicio)." */
+export const textoQueFalta = (faltan: ReturnType<typeof condicionesQueFaltan>) =>
+  `Falta completar: ${faltan.map((x) => `${x.nombre} (${x.filas.map((f) => f.texto.toLowerCase()).join(", ")})`).join("; ")}.`;
+
 export const COSTO_FINAL = "COSTO FINAL ACORDADO";
 
 export const porcentaje = (n: number) => `${n.toLocaleString("es-AR", { maximumFractionDigits: 2 })} %`;
