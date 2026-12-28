@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { programarEnDrive } from "@/lib/drive/guardar";
-import { observacionesParaEditar, origenComparativa, PRECIOS_LICEN, proveedorNuevo, type Proveedor, type TareaComparada } from "@/lib/comparativas/calculo";
+import { condicionesQueFaltan, textoQueFalta, observacionesParaEditar, origenComparativa, PRECIOS_LICEN, proveedorNuevo, type Proveedor, type TareaComparada } from "@/lib/comparativas/calculo";
 import { cargarComparativa, faltaMigracion, type ComparativaDB } from "@/lib/comparativas/datos";
 import { camposParaEnviar, enviarComparativa, registrarAltas, type CamposEnvio, type ResultadoEnvio } from "@/lib/comparativas/clickup";
 import { cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
@@ -157,6 +157,9 @@ export async function finalizarComparativa(id: string): Promise<ResultadoFinaliz
   if (!tareas.some((t) => t.precios[ganador.id])) return falla("El proveedor ganador no tiene ningún precio cargado.");
   const sinNombre = c.proveedores.findIndex((p) => !p.nombre.trim() && (p.id === ganador.id || tareas.some((t) => t.precios[p.id])));
   if (sinNombre >= 0) return falla(`Ponele nombre al proveedor ${sinNombre + 1}.`);
+
+  const faltan = condicionesQueFaltan(c.proveedores, tareas);
+  if (faltan.length) return falla(textoQueFalta(faltan));
 
   // ---------- Tareas que no están en la lista madre ----------
   let nuevas: typeof tareas;
