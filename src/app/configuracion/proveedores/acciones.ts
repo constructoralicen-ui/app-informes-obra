@@ -3,9 +3,9 @@
 import { requerirBackPresupuestos } from "@/lib/auth";
 import { nombresDeTareas, normalizar } from "@/lib/clickup";
 import { estaEn, listaDirectorio } from "@/lib/comparativas/clickup";
-import type { RubrosAsignados } from "@/lib/directorio";
+import type { DatosContratistas } from "@/lib/directorio";
 import { claveTexto } from "@/lib/presupuestos/texto";
-import { CLAVE_RUBROS, leerRubrosAsignados } from "@/lib/rubrosContratistas";
+import { CLAVES, leerContratistas } from "@/lib/contratistas";
 import { createAdminClient } from "@/lib/supabase/server";
 import { actualizarFicha, crearFicha, leerFicha, type Cambio, type Ficha } from "@/lib/fichas";
 
@@ -55,23 +55,34 @@ export async function guardarProveedor(id: string, nombre: Cambio | null, cambio
   }
 }
 
-/** Guarda en la app el rubro de contratistas que no lo tienen en el directorio. Sin rubros, se lo saca. */
-export async function guardarRubrosContratistas(cambios: { nombre: string; rubros: string[] }[]): Promise<{ ok: boolean; mensaje: string; asignados?: RubrosAsignados }> {
+/**
+ * Guarda en la app qué proveedor del directorio es cada contratista (`proveedorId`) o, si no está en el directorio, su
+ * rubro. No cambia nada en ClickUp. Vacío, lo saca.
+ */
+export async function guardarContratistas(cambios: { nombre: string; proveedorId?: string; rubro?: string }[]): Promise<{ ok: boolean; mensaje: string; guardado?: DatosContratistas }> {
   await requerirBackPresupuestos();
-  const texto = (x: unknown) => typeof x === "string" && !!x.trim() && x.length <= 200;
-  if (!Array.isArray(cambios) || cambios.length > 5000 || !cambios.every((c) => texto(c?.nombre) && Array.isArray(c.rubros) && c.rubros.length <= 10 && c.rubros.every(texto)))
+  const texto = (x: unknown) => typeof x === "string" && x.length <= 200;
+  if (!Array.isArray(cambios) || cambios.length > 5000 || !cambios.every((c) => texto(c?.nombre) && claveTexto(c.nombre) && texto(c.proveedorId ?? "") && texto(c.rubro ?? "")))
     return { ok: false, mensaje: "Los datos no son válidos." };
   const admin = createAdminClient();
   try {
-    const asignados = new Map(Object.entries(await leerRubrosAsignados(admin)));
-    for (const { nombre, rubros } of cambios) {
-      if (rubros.length) asignados.set(claveTexto(nombre), rubros);
-      else asignados.delete(claveTexto(nombre));
+    const antes = await leerContratistas(admin);
+    const vinculos = new Map(Object.entries(antes.vinculos));
+    const asignados = new Map(Object.entries(antes.asignados));
+    for (const { nombre, proveedorId, rubro } of cambios) {
+      const clave = claveTexto(nombre);
+      if (proveedorId) vinculos.set(clave, proveedorId);
+      else if (proveedorId === "") vinculos.delete(clave);
+      if (rubro) asignados.set(clave, [rubro]);
+      else if (rubro === "") asignados.delete(clave);
     }
-    const valor = Object.fromEntries(asignados);
-    const { error } = await admin.from("ajustes").upsert({ clave: CLAVE_RUBROS, valor: JSON.stringify(valor) });
+    const guardado = { vinculos: Object.fromEntries(vinculos), asignados: Object.fromEntries(asignados) };
+    const { error } = await admin.from("ajustes").upsert([
+      { clave: CLAVES.vinculos, valor: JSON.stringify(guardado.vinculos) },
+      { clave: CLAVES.asignados, valor: JSON.stringify(guardado.asignados) },
+    ]);
     if (error) throw new Error(error.message);
-    return { ok: true, mensaje: cambios.length === 1 ? `${cambios[0].nombre}: rubro guardado.` : `Rubro guardado para ${cambios.length} contratistas.`, asignados: valor };
+    return { ok: true, mensaje: cambios.length === 1 ? `${cambios[0].nombre}: guardado.` : `${cambios.length} contratistas guardados.`, guardado };
   } catch (e) {
     return { ok: false, mensaje: `No se pudo guardar: ${e instanceof Error ? e.message : "error"}` };
   }

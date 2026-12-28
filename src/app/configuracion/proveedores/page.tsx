@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Directorio } from "@/components/proveedores/Directorio";
 import { requerirBackPresupuestos } from "@/lib/auth";
 import { contratistasParaElegir } from "@/lib/desplegables";
-import { leerRubrosAsignados } from "@/lib/rubrosContratistas";
+import { leerContratistas } from "@/lib/contratistas";
 import { createAdminClient } from "@/lib/supabase/server";
 import { listaDirectorio } from "@/lib/comparativas/clickup";
 
@@ -18,6 +18,6 @@ export default async function ProveedoresPage() {
         {perfil.rol === "admin" ? <Link href="/configuracion/clickup" className="text-celeste hover:underline">Vincularla en ClickUp</Link> : "La vincula el administrador, en Configuración > ClickUp."}
       </p>
     );
-  const [contratistas, asignados] = await Promise.all([contratistasParaElegir(null), leerRubrosAsignados(createAdminClient())]);
-  return <Directorio contratistas={contratistas} asignados={asignados} />;
+  const [contratistas, guardado] = await Promise.all([contratistasParaElegir(null), leerContratistas(createAdminClient())]);
+  return <Directorio contratistas={contratistas} guardado={guardado} />;
 }

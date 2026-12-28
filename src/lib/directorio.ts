@@ -4,10 +4,15 @@ import { opcionParecida } from "@/lib/presupuestos/parecidas";
 import { claveTexto } from "@/lib/presupuestos/texto";
 
 /** Un proveedor del directorio, con los rubros que tiene cargados. */
-export interface ProveedorConRubro { nombre: string; rubros: string[] }
+export interface ProveedorConRubro { id: string; nombre: string; rubros: string[] }
 
-/** Rubros puestos en la app a contratistas, por `claveTexto` del nombre. Valen si el directorio no dice el rubro. */
-export type RubrosAsignados = Record<string, string[]>;
+/** Lo que se guarda en la app de los contratistas, por `claveTexto` del nombre. */
+export interface DatosContratistas {
+  /** Id de su proveedor en el directorio. */
+  vinculos: Record<string, string>;
+  /** Rubros elegidos a mano. Valen si el directorio no dice el rubro. */
+  asignados: Record<string, string[]>;
+}
 
 /** El valor de un campo del directorio como se lee en pantalla. */
 export function textoDe(c: CampoFicha, valor: string | undefined): string {
@@ -29,7 +34,7 @@ export const textosDe = (c: CampoFicha, valor: string | undefined) => (c.tipo ==
 /** Un campo de la lista de ClickUp, buscado por su nombre. */
 export function campoDe(campos: CampoFicha[], nombre: string) {
   const buscado = claveTexto(nombre);
-  return campos.find((c) => claveTexto(c.nombre).startsWith(buscado)) ?? campos.find((c) => claveTexto(c.nombre).includes(buscado));
+  return campos.find((c) => claveTexto(c.nombre) === buscado) ?? campos.find((c) => claveTexto(c.nombre).startsWith(buscado)) ?? campos.find((c) => claveTexto(c.nombre).includes(buscado));
 }
 
 const palabras = (s: string) => claveTexto(s).split(/[^a-z0-9]+/).filter(Boolean);
@@ -54,26 +59,42 @@ export function buscadorDirectorio<T extends { nombre: string }>(directorio: T[]
   };
 }
 
+/** El proveedor de cada contratista: el vinculado a mano o, si no hay, el que tiene el mismo nombre. */
+export function buscadorVinculado<T extends { id: string; nombre: string }>(directorio: T[], vinculos: DatosContratistas["vinculos"]) {
+  const porId = new Map(directorio.map((x) => [x.id, x]));
+  const porNombre = buscadorDirectorio(directorio);
+  return (contratista: string): T | undefined => porId.get(vinculos[claveTexto(contratista)] ?? "") ?? porNombre(contratista);
+}
+
 /** Palabras que no distinguen a una empresa de otra. */
 const COMUNES = new Set(["srl", "sa", "sas", "hnos", "hermanos", "e", "y", "de", "del", "la", "el", "los", "las", "hijos"]);
 /** Misma palabra, salvo una letra ("Gonzales" y "González"). */
-const casiIgual = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > 4 && Math.max(errores(a, b), errores(b, a)) <= 1);
+const casiIgual = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > 4 && Math.abs(a.length - b.length) <= 1 && Math.max(errores(a, b), errores(b, a)) <= 1);
 
-/** El proveedor del directorio con el nombre más parecido, para sugerirlo: puede no ser el mismo, lo confirma una persona. */
-export function buscadorParecido<T extends { nombre: string }>(directorio: T[]) {
+/**
+ * El proveedor que puede ser un contratista, para proponerlo: lo confirma una persona. Vale el nombre más parecido o,
+ * si no hay, el único que lo nombra en otro dato (`otros`), como el contacto. Si dos se parecen igual, no propone.
+ */
+export function buscadorPropuesta<T extends { nombre: string; otros: string }>(directorio: T[]) {
   const propias = (s: string) => [...new Set(palabras(s).filter((p) => !COMUNES.has(p)))];
-  const indice = directorio.map((x) => ({ x, partes: propias(x.nombre) })).filter((d) => d.partes.length);
+  const indice = directorio.map((x) => ({ x, partes: propias(x.nombre), otros: new Set(palabras(x.otros)) }));
   return (nombre: string): T | undefined => {
     const buscadas = propias(nombre);
     if (!buscadas.length) return undefined;
-    let mejor: { x: T; puntos: number } | undefined;
+    let mejor = { puntos: 0, xs: [] as T[] };
     for (const { x, partes } of indice) {
+      if (!partes.length) continue;
       const comunes = buscadas.filter((b) => partes.some((p) => casiIgual(b, p))).length;
       // "Electro Norte" y "Electronorte"
       const puntos = casiIgual(buscadas.join(""), partes.join("")) ? 1 : (2 * comunes) / (buscadas.length + partes.length);
-      if (puntos >= 0.6 && puntos > (mejor?.puntos ?? 0)) mejor = { x, puntos };
+      if (puntos > mejor.puntos) mejor = { puntos, xs: [x] };
+      else if (puntos === mejor.puntos) mejor.xs.push(x);
     }
-    return mejor?.x;
+    // Una sola palabra ("Sur") está en muchos nombres
+    if (mejor.puntos >= (buscadas.length === 1 ? 0.9 : 0.6)) return mejor.xs.length === 1 ? mejor.xs[0] : undefined;
+    if (buscadas.length < 2) return undefined;
+    const nombrado = indice.filter(({ otros }) => buscadas.every((b) => otros.has(b)));
+    return nombrado.length === 1 ? nombrado[0].x : undefined;
   };
 }
 
@@ -86,8 +107,8 @@ const OTROS = 20;
  * Proveedores para elegir en una comparativa. Sin nada escrito, todos los contratistas por rubro, con el de la
  * comparativa primero; con texto, los que se parecen por nombre o rubro y después los `conocidos` que no son contratistas.
  */
-export function buscadorProveedores(contratistas: string[], directorio: ProveedorConRubro[], asignados: RubrosAsignados, conocidos: string[]) {
-  const enDirectorio = buscadorDirectorio(directorio);
+export function buscadorProveedores(contratistas: string[], directorio: ProveedorConRubro[], { vinculos, asignados }: DatosContratistas, conocidos: string[]) {
+  const enDirectorio = buscadorVinculado(directorio, vinculos);
   const aBuscar = (nombre: string, rubros: string[]) => ({ nombre, rubros, rubro: rubros.join(" ") });
   const propios = contratistas.map((nombre) => {
     const rubros = enDirectorio(nombre)?.rubros;

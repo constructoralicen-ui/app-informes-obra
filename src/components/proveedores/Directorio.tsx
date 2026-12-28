@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { agregarProveedor, guardarProveedor, type ResultadoFicha } from "@/app/configuracion/proveedores/acciones";
 import { Aviso } from "@/components/admin/Aviso";
 import { CamposFicha, valoresDe } from "@/components/CamposFicha";
-import { ContratistasSinRubro } from "./ContratistasSinRubro";
+import { VincularContratistas } from "./VincularContratistas";
 import { Ventana } from "@/components/presupuestos/Ventana";
-import { campoDe, textoDe, textosDe, type RubrosAsignados } from "@/lib/directorio";
+import { campoDe, textoDe, textosDe, type DatosContratistas } from "@/lib/directorio";
 import type { Cambio, CampoFicha, Ficha, PaginaFichas } from "@/lib/fichas";
 
 const sinAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -117,7 +117,7 @@ function agrupar(fichas: Ficha[], campo: CampoFicha): Grupo[] {
 }
 
 /** Directorio de proveedores: se lee de ClickUp al entrar y al volver a la pestaña, y lo que se guarda va directo a ClickUp. */
-export function Directorio({ contratistas, asignados }: { contratistas: string[]; asignados: RubrosAsignados }) {
+export function Directorio({ contratistas, guardado }: { contratistas: string[]; guardado: DatosContratistas }) {
   const { campos, fichas, cargando, fallo, cargar, poner } = useDirectorio();
   const [buscar, setBuscar] = useState("");
   const [limite, setLimite] = useState(TANDA);
@@ -204,7 +204,7 @@ export function Directorio({ contratistas, asignados }: { contratistas: string[]
       )}
       {resultado && <Aviso {...resultado} />}
       {/* Con el directorio a medio leer, parecería que faltan muchos más */}
-      {!cargando && !fallo && campoRubro && campoRubro.opciones.length > 0 && <ContratistasSinRubro contratistas={contratistas} campo={campoRubro} fichas={fichas} iniciales={asignados} />}
+      {!cargando && !fallo && campoRubro && <VincularContratistas contratistas={contratistas} campos={campos} campoRubro={campoRubro} fichas={fichas} inicial={guardado} onEditar={abrir} />}
 
       {!visibles.length ? (
         (fichas.length > 0 || !fallo) && (
