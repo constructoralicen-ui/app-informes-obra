@@ -4,6 +4,7 @@ import { guardarRubro, guardarTarea, usarPrecioDelPreciario } from "../acciones"
 import { EditarBase } from "@/components/presupuestos/EditarBase";
 import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
+import { DESCARGAS_PLANILLA } from "@/lib/presupuestos/planillaDatos";
 import { claveTexto } from "@/lib/presupuestos/texto";
 
 interface Rubro { id: string; codigo: string; nombre: string; orden: number; activo: boolean }
@@ -70,10 +71,14 @@ export default async function PlanillaMadrePage({ searchParams }: PageProps<"/co
             </p>
             <p className="text-sm text-slate-500">Los precios de materiales y de mano de obra están <b>sin IVA</b>. El IVA se suma al final de cada presupuesto.</p>
             <p className="text-sm text-slate-500">En las tareas que dicen <b>Del preciario</b>, el precio de materiales cambia solo cuando cambia el preciario.</p>
+            <p className="text-sm text-slate-500">
+              <b>Excel simplificado:</b> los precios actuales, para revisar o cargar. <b>Excel con macros:</b> los mismos precios en tu planilla original, con sus
+              fórmulas y macros para presupuestar y ajustar.
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href="/configuracion/importar/planilla-madre" className="btn-secondary">⬆ Importar Excel</Link>
-            <a href="/api/presupuestos/madre/excel" className="btn-secondary">⬇ Descargar Excel</a>
+            {DESCARGAS_PLANILLA.map((d) => <a key={d.href} href={d.href} className="btn-secondary">⬇ {d.texto}</a>)}
           </div>
         </div>
 

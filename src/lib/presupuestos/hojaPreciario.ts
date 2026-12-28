@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { todasLasFilas } from "./datos";
 import { aplicarFuente } from "./exportar";
 
-interface Fila {
+export interface FilaPreciario {
   codigo: string | null;
   nombre: string;
   unidad: string;
@@ -12,22 +12,26 @@ interface Fila {
   presentacion: string | null;
   fecha_precio: string | null;
   observaciones: string | null;
-  pres_rubros_materiales: { nombre: string; orden: number } | null;
+  pres_rubros_materiales: { prefijo: string; nombre: string; orden: number } | null;
 }
 
-/** Agrega la hoja PRECIARIO, ordenada por rubro y código, con el mismo formato que se importa. */
-export async function agregarHojaPreciario(wb: ExcelJS.Workbook, supabase: SupabaseClient) {
-  const materiales = await todasLasFilas<Fila>((a, b) =>
+/** Todos los materiales, ordenados por rubro y código. */
+export async function cargarPreciario(supabase: SupabaseClient) {
+  const materiales = await todasLasFilas<FilaPreciario>((a, b) =>
     supabase
       .from("pres_materiales")
-      .select("codigo, nombre, unidad, precio, proveedor, presentacion, fecha_precio, observaciones, pres_rubros_materiales(nombre, orden)")
+      .select("codigo, nombre, unidad, precio, proveedor, presentacion, fecha_precio, observaciones, pres_rubros_materiales(prefijo, nombre, orden)")
       .order("nombre")
       .order("id")
       .range(a, b),
   );
-  const orden = (m: Fila) => m.pres_rubros_materiales?.orden ?? Infinity;
+  const orden = (m: FilaPreciario) => m.pres_rubros_materiales?.orden ?? Infinity;
   materiales.sort((a, b) => (orden(a) === orden(b) ? 0 : orden(a) - orden(b)) || (a.codigo ?? "").localeCompare(b.codigo ?? "", "es", { numeric: true }));
+  return materiales;
+}
 
+/** Agrega la hoja PRECIARIO con el mismo formato que se importa. */
+export function agregarHojaPreciario(wb: ExcelJS.Workbook, materiales: FilaPreciario[]) {
   const ws = wb.addWorksheet("PRECIARIO", { views: [{ state: "frozen", ySplit: 1 }] });
   ws.columns = [
     { header: "CÓDIGO", width: 12 },

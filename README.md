@@ -64,7 +64,8 @@ Los precios se administran en *Configuración > Precios* y lo que proponen los u
 - **Planilla madre**: subir el Excel (`.xlsx` o `.xlsm`). Se leen las hojas `LISTA MADRE` (col. A código de rubro,
   B tarea, C unidad, E precio materiales, G precio mano de obra; filas sin unidad = subtítulos) y
   `MATERIALES POR TAREAS`. Primero se muestra qué cambia y después se confirma. Las tareas que ya no están
-  se desactivan, no se borran. También se puede editar todo desde la pantalla y descargarlo en Excel.
+  se desactivan, no se borran. También se puede editar todo desde la pantalla y descargarlo en Excel: simplificado, o con las hojas, fórmulas y macros de
+  la planilla original. Esta última se arma sobre `src/lib/presupuestos/molde/planilla-madre.xlsm`, que no tiene precios ni datos (el repositorio es público).
 - **Materiales por tarea**: consumo por unidad y desperdicio de cada material; con esto se arma el listado de materiales.
   Las tareas van agrupadas por rubro; el nombre de un material se puede editar ahí y cambia en toda la app.
 - **Preciario de materiales** (requiere `012_preciario_materiales.sql`): lista única de materiales con precio, código y

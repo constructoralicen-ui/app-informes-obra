@@ -1,17 +1,21 @@
 /** Qué archivo va en esta pantalla: cómo reconocerlo, qué actualiza y cuándo se subió por última vez. */
-export function ArchivoEsperado({ resumen, contiene, actualiza, ultima, modelo }: {
+export function ArchivoEsperado({ resumen, contiene, actualiza, ultima, modelos }: {
   resumen: string;
   contiene: { nombre: string; detalle: string }[];
   actualiza: string;
   ultima?: string | null;
-  /** Descarga con los datos actuales, en el mismo formato que se importa. */
-  modelo?: string;
+  /** Descargas con los datos actuales, en el mismo formato que se importa. */
+  modelos?: { href: string; texto: string }[];
 }) {
   return (
     <section className="card space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="min-w-0 flex-1 basis-72 text-sm text-slate-600">{resumen}</p>
-        {modelo && <a href={modelo} className="btn-secondary">⬇ Descargar el actual</a>}
+        {modelos && (
+          <div className="flex flex-wrap gap-2">
+            {modelos.map((m) => <a key={m.href} href={m.href} className="btn-secondary">⬇ {m.texto}</a>)}
+          </div>
+        )}
       </div>
       <div className="grid gap-4 text-sm lg:grid-cols-2">
         <div>

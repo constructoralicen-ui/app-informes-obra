@@ -13,7 +13,7 @@ export default async function ImportarPreciarioPage() {
           { nombre: "Columnas CÓDIGO, RUBRO, UNIDAD y PROVEEDOR", detalle: "si están, también se usan" },
         ]}
         actualiza="El preciario de materiales y el costo de los listados de materiales. Los materiales se reconocen por nombre y unidad (también por los nombres que tuvieron antes) o por código."
-        modelo="/api/presupuestos/preciario/excel"
+        modelos={[{ href: "/api/presupuestos/preciario/excel", texto: "Descargar el actual" }]}
       />
       <ImportarPreciario />
     </div>
