@@ -37,6 +37,8 @@ export function useColumnas(proveedores: string[], fijas: number) {
     /** Si se ve el precio unitario del proveedor. */
     abierto: (id: string) => visibles.has(id),
     columnas: (id: string) => (visibles.has(id) ? 2 : 1),
+    /** Si se pueden ver los unitarios de todos a la vez. */
+    entranTodos: entran >= proveedores.length,
     algunoAbierto: visibles.size > 0,
     mostrar,
     ocultar,

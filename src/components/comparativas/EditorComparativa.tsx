@@ -7,7 +7,6 @@ import {
   enviarComparativaAClickUp,
   finalizarComparativa,
   guardarComparativa,
-  nombresProveedores,
   reabrirComparativa,
   type DatosComparativa,
 } from "@/app/comparativas/acciones";
@@ -30,6 +29,7 @@ import {
 } from "@/lib/comparativas/calculo";
 import type { ComparativaDB } from "@/lib/comparativas/datos";
 import { buscadorPrecios, type MaterialConPrecio, type PrecioMemoria, type SugerenciaPrecio, type TareaConPrecio } from "@/lib/comparativas/sugerencias";
+import { agruparContratistas, type ProveedorConRubro } from "@/lib/directorio";
 import { leerNumero } from "@/lib/presupuestos/busqueda";
 import { pesos } from "@/lib/presupuestos/formato";
 import { claveUnidad, opcionParecida } from "@/lib/presupuestos/parecidas";
@@ -38,7 +38,7 @@ import { BotonSugerir } from "@/components/presupuestos/SugerirPrecio";
 import { Ventana } from "@/components/presupuestos/Ventana";
 import { AccionesArchivo } from "./AccionesArchivo";
 import { CampoProveedor } from "./CampoProveedor";
-import { AnchosColumnas, BotonUnitarios, EncabezadoPrecios } from "./ColumnasPrecio";
+import { AnchosColumnas, BotonUnitario, BotonUnitarios, EncabezadoPrecios } from "./ColumnasPrecio";
 import { useColumnas } from "./useColumnas";
 import { EnviarClickUp } from "./EnviarClickUp";
 import { CampoTarea, OpcionesPrecio } from "./CampoTarea";
@@ -75,7 +75,7 @@ const tareaVacia = (generales: Pick<TareaComparada, General>): TareaComparada =>
 });
 
 const CELDA = "input px-2.5 py-2";
-const BORDE = "border-l border-slate-300";
+const BORDE = "border-l-2 border-slate-400/70";
 /** Ancho de unidad, cantidad y el botón de quitar. */
 const FIJAS = [80, 92, 28];
 
@@ -101,14 +101,17 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   const [enviando, setEnviando] = useState(false);
   const [revisando, setRevisando] = useState(false);
   const [buscandoPrecio, setBuscandoPrecio] = useState<string | null>(null);
-  const [directorio, setDirectorio] = useState<string[]>([]);
+  const [directorio, setDirectorio] = useState<ProveedorConRubro[]>([]);
   const [guardando, iniciarGuardado] = useTransition();
   const [ocupado, iniciarAccion] = useTransition();
   const cerrada = c.estado === "finalizada";
   const bloqueada = cerrada || ocupado;
 
   useEffect(() => {
-    if (!cerrada) nombresProveedores().then(setDirectorio, () => {});
+    if (cerrada) return;
+    const corte = new AbortController();
+    fetch("/api/proveedores/rubros", { signal: corte.signal }).then((r) => (r.ok ? r.json() : [])).then(setDirectorio, () => {});
+    return () => corte.abort();
   }, [cerrada]);
 
   // ---------- Guardado automático ----------
@@ -206,9 +209,10 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   };
   const conocidos = useMemo(() => {
     const nombres = new Map<string, string>();
-    for (const n of [...directorio, ...memoria.map((m) => m.proveedor ?? "")]) if (n.trim() && !nombres.has(n.trim().toLowerCase())) nombres.set(n.trim().toLowerCase(), n.trim());
+    for (const n of [...directorio.map((d) => d.nombre), ...memoria.map((m) => m.proveedor ?? "")]) if (n.trim() && !nombres.has(n.trim().toLowerCase())) nombres.set(n.trim().toLowerCase(), n.trim());
     return [...nombres.values()].sort((a, b) => a.localeCompare(b, "es"));
   }, [directorio, memoria]);
+  const porRubro = useMemo(() => (directorio.length ? agruparContratistas(contratistas, directorio) : null), [contratistas, directorio]);
 
   // ---------- Cálculos ----------
   const totales = useMemo(() => new Map(proveedores.map((p) => [p.id, totalesDe(tareas, p)])), [proveedores, tareas]);
@@ -298,19 +302,24 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                     <span className="block py-1.5 text-celeste">{p.nombre}</span>
                   ) : (
                     <span className="flex items-center gap-1">
-                      <CampoProveedor valor={p.nombre} onCambio={(nombre) => cambiarProveedor(p.id, { nombre })} contratistas={contratistas} posicion={i + 1} disabled={bloqueada} className={`${CELDA} px-2 font-semibold`} />
+                      <CampoProveedor valor={p.nombre} onCambio={(nombre) => cambiarProveedor(p.id, { nombre })} contratistas={contratistas} porRubro={porRubro} rubro={general.rubro} posicion={i + 1} disabled={bloqueada} className={`${CELDA} px-2 font-semibold`} />
                       {!bloqueada && <button type="button" onClick={() => quitarProveedor(p, i)} title="Quitar proveedor" aria-label={`Quitar proveedor ${i + 1}`} className="px-0.5 text-slate-500 hover:text-red-600">✕</button>}
                     </span>
                   )}
                 </th>
               ))}
             </tr>
+            <tr className="bg-slate-100">
+              <th className={`${FIJA} bg-slate-100`} />
+              <th colSpan={3} />
+              {proveedores.map((p, i) => <th key={p.id} colSpan={columnas.columnas(p.id)} className={`${BORDE} px-2 pb-2 ${p.id === ganador ? "bg-emerald-100" : ""}`}><BotonUnitario columnas={columnas} id={p.id} nombre={nombreProveedor(p, i)} /></th>)}
+            </tr>
             <tr className="text-left align-bottom text-[0.65rem] uppercase tracking-wide text-slate-500">
               <th className={`${FIJA} px-3 py-2`}>Tareas</th>
               <th className="px-1 py-2">U</th>
               <th className="px-1 py-2 text-right">Cantidad</th>
               <th />
-              {proveedores.map((p, i) => <EncabezadoPrecios key={p.id} columnas={columnas} id={p.id} nombre={nombreProveedor(p, i)} />)}
+              {proveedores.map((p) => <EncabezadoPrecios key={p.id} columnas={columnas} id={p.id} />)}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
@@ -362,7 +371,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                         <CampoNumero id={idUnitario(t.id, p.id)} valor={precio ?? null} formato={pesos} onCambio={(n) => cambiarPrecio(t.id, p.id, n)} disabled={bloqueada} placeholder="—" aria-label={`Precio unitario de ${nombreProveedor(p, i)}`} className={`${CELDA} px-2 text-right ${color}`} />
                         {referencia}
                       </td>,
-                      <td key={`${p.id}t`} className="whitespace-nowrap px-3 py-5 text-right">{total}</td>,
+                      <td key={`${p.id}t`} className="whitespace-nowrap border-l border-slate-300 px-3 py-5 text-right">{total}</td>,
                     ];
                   })}
                 </tr>

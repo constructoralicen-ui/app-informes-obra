@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { puedeBackPresupuestos, requerirUsuario } from "@/lib/auth";
 import { puedeVerEnlace } from "@/lib/permisos";
+import { AnchoCompleto } from "@/components/AnchoCompleto";
 import { IlustracionObra } from "@/components/IlustracionObra";
 import { PorAprobar } from "@/components/PorAprobar";
 
@@ -73,7 +74,7 @@ export default async function Inicio() {
   const hoy = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" });
 
   return (
-    <div className="space-y-8">
+    <AnchoCompleto className="space-y-8">
       <section className="relative flex min-h-64 flex-col overflow-hidden rounded-3xl bg-linear-to-b from-navy-oscuro to-navy p-6 sm:min-h-64 sm:justify-center sm:p-10">
         <IlustracionObra className="absolute bottom-0 right-0 h-36 w-auto max-w-none sm:h-[92%]" />
         <div className="relative sm:max-w-[45%]">
@@ -107,6 +108,6 @@ export default async function Inicio() {
           </section>
         ))}
       </div>
-    </div>
+    </AnchoCompleto>
   );
 }

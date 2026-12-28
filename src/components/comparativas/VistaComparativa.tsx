@@ -17,7 +17,7 @@ import {
 } from "@/lib/comparativas/calculo";
 import type { ComparativaDB } from "@/lib/comparativas/datos";
 import { pesos } from "@/lib/presupuestos/formato";
-import { AnchosColumnas, BotonUnitarios, EncabezadoPrecios } from "./ColumnasPrecio";
+import { AnchosColumnas, BotonUnitario, BotonUnitarios, EncabezadoPrecios } from "./ColumnasPrecio";
 import { useColumnas } from "./useColumnas";
 
 /** Ancho de unidad y cantidad. */
@@ -80,16 +80,20 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
             <tr className="bg-slate-100">
               <th colSpan={3} />
               {proveedores.map((p) => (
-                <th key={p.id} colSpan={columnas.columnas(p.id)} className={`border-l border-slate-300 px-3 py-2 ${p.id === c.ganador_id ? "bg-emerald-100 text-emerald-800" : p.licen ? "text-celeste" : ""}`}>
+                <th key={p.id} colSpan={columnas.columnas(p.id)} className={`border-l-2 border-slate-400/70 px-3 py-2 ${p.id === c.ganador_id ? "bg-emerald-100 text-emerald-800" : p.licen ? "text-celeste" : ""}`}>
                   {p.id === c.ganador_id && "🏆 "}{nombre(p.id)}
                 </th>
               ))}
+            </tr>
+            <tr className="bg-slate-100">
+              <th colSpan={3} />
+              {proveedores.map((p) => <th key={p.id} colSpan={columnas.columnas(p.id)} className={`border-l-2 border-slate-400/70 px-2 pb-2 ${p.id === c.ganador_id ? "bg-emerald-100" : ""}`}><BotonUnitario columnas={columnas} id={p.id} nombre={nombre(p.id)} /></th>)}
             </tr>
             <tr className="text-left align-bottom text-[0.65rem] uppercase tracking-wide text-slate-500">
               <th className="px-3 py-2">Tareas</th>
               <th className="px-2 py-2">U</th>
               <th className="px-2 py-2 text-right">Cantidad</th>
-              {proveedores.map((p) => <EncabezadoPrecios key={p.id} columnas={columnas} id={p.id} nombre={nombre(p.id)} />)}
+              {proveedores.map((p) => <EncabezadoPrecios key={p.id} columnas={columnas} id={p.id} />)}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
@@ -101,8 +105,8 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
                   <td className="px-2">{t.unidad}</td>
                   <td className="px-2 text-right">{t.cantidad?.toLocaleString("es-AR") ?? "—"}</td>
                   {proveedores.map((p) => [
-                    columnas.abierto(p.id) && <td key={`${p.id}u`} className={`whitespace-nowrap border-l border-slate-300 px-3 text-right ${baratos.has(p.id) ? "text-emerald-700" : "text-slate-600"}`}>{t.precios[p.id] ? pesos(t.precios[p.id]) : "—"}</td>,
-                    <td key={`${p.id}t`} className={`whitespace-nowrap px-3 text-right ${columnas.abierto(p.id) ? "" : `border-l border-slate-300 ${baratos.has(p.id) ? "text-emerald-700" : ""}`}`}>{t.precios[p.id] ? pesos(precioTotal(t, p.id)) : "—"}</td>,
+                    columnas.abierto(p.id) && <td key={`${p.id}u`} className={`whitespace-nowrap border-l-2 border-slate-400/70 px-3 text-right ${baratos.has(p.id) ? "text-emerald-700" : "text-slate-600"}`}>{t.precios[p.id] ? pesos(t.precios[p.id]) : "—"}</td>,
+                    <td key={`${p.id}t`} className={`whitespace-nowrap px-3 text-right ${columnas.abierto(p.id) ? "border-l border-slate-300" : `border-l-2 border-slate-400/70 ${baratos.has(p.id) ? "text-emerald-700" : ""}`}`}>{t.precios[p.id] ? pesos(precioTotal(t, p.id)) : "—"}</td>,
                   ])}
                 </tr>
               );
@@ -111,29 +115,29 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
           <tbody className="divide-y divide-slate-200 border-t-2 border-slate-300 text-slate-600">
             <tr>
               <td colSpan={3} className="px-3 py-2.5">IVA</td>
-              {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l border-slate-300 px-3 text-right">{porcentaje(p.iva * 100)}</td>)}
+              {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l-2 border-slate-400/70 px-3 text-right">{porcentaje(p.iva * 100)}</td>)}
             </tr>
             {condiciones.map((f) => (
               <tr key={f.clave}>
                 <td colSpan={3} className="px-3 py-2.5">{f.texto}</td>
-                {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l border-slate-300 px-3 text-right">{textoCondicion(p, f.clave) || "—"}</td>)}
+                {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l-2 border-slate-400/70 px-3 text-right">{textoCondicion(p, f.clave) || "—"}</td>)}
               </tr>
             ))}
             {([["TOTAL SIN IMPUESTOS", "neto"], [totalConIva, "total"]] as const).map(([texto, clave]) => (
               <tr key={clave} className="bg-slate-100 font-semibold text-slate-900">
                 <td colSpan={3} className="px-3 py-2">{texto}</td>
                 {proveedores.map((p) => (
-                  <td key={p.id} colSpan={columnas.columnas(p.id)} className={`whitespace-nowrap border-l border-slate-300 px-3 text-right ${p.id === c.ganador_id ? "bg-emerald-100 text-emerald-800" : ""}`}>{pesos(totales.get(p.id)![clave])}{clave === "total" && faltan(p.id)}</td>
+                  <td key={p.id} colSpan={columnas.columnas(p.id)} className={`whitespace-nowrap border-l-2 border-slate-400/70 px-3 text-right ${p.id === c.ganador_id ? "bg-emerald-100 text-emerald-800" : ""}`}>{pesos(totales.get(p.id)![clave])}{clave === "total" && faltan(p.id)}</td>
                 ))}
               </tr>
             ))}
             <tr className="font-semibold text-slate-900">
               <td colSpan={3} className="px-3 py-2">PROVEEDOR GANADOR</td>
-              {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l border-slate-300 px-3 text-right">{p.id === c.ganador_id && "🏆 Ganador"}</td>)}
+              {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l-2 border-slate-400/70 px-3 text-right">{p.id === c.ganador_id && "🏆 Ganador"}</td>)}
             </tr>
             <tr className="font-semibold text-slate-900">
               <td colSpan={3} className="px-3 py-2">{COSTO_FINAL}</td>
-              {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="whitespace-nowrap border-l border-slate-300 px-3 text-right">{!p.licen && pesos(p.costo_final)}</td>)}
+              {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="whitespace-nowrap border-l-2 border-slate-400/70 px-3 text-right">{!p.licen && pesos(p.costo_final)}</td>)}
             </tr>
           </tbody>
         </table>
