@@ -1,5 +1,5 @@
 import { requerirAdmin } from "@/lib/auth";
-import { cargarMes, instalado, leerColaboradores, leerMeses, leerNovedades, mesElegido } from "../_lib/datos";
+import { cargarMes, instalado, leerColaboradores, leerMeses, leerNovedades, leerViaticosPrevios, mesElegido } from "../_lib/datos";
 import { HistoricoNovedades, NovedadesMes } from "../_componentes/Novedades";
 import { ElegirMes, Vistas } from "../_componentes/Pestanas";
 
@@ -17,11 +17,11 @@ export default async function NovedadesPage({ searchParams }: PageProps<"/honora
     contenido = <HistoricoNovedades novedades={novedades} nombres={Object.fromEntries(colaboradores.map((c) => [c.id, c.nombre]))} />;
   } else {
     const periodo = mesElegido(q.mes, meses);
-    const d = await cargarMes(db, periodo);
+    const [d, viaticosPrevios] = await Promise.all([cargarMes(db, periodo), leerViaticosPrevios(db, periodo)]);
     contenido = (
       <>
         <ElegirMes periodo={periodo} meses={[...new Set([...meses.map((m) => m.periodo), periodo])].sort().reverse()} />
-        <NovedadesMes key={periodo} periodo={periodo} cerrado={d.mes?.estado === "confirmado"} valorDia={d.config.valor_dia} novedades={d.novedades} personas={d.personas.map(({ colaborador, total }) => ({ id: colaborador.id, nombre: colaborador.nombre, total }))} />
+        <NovedadesMes key={periodo} periodo={periodo} cerrado={d.mes?.estado === "confirmado"} valorDia={d.config.valor_dia} alicuota={d.config.iva} guardadas={d.novedades} viaticosPrevios={viaticosPrevios} personas={d.personas.map(({ colaborador, honorario }) => ({ id: colaborador.id, nombre: colaborador.nombre, base: honorario.base, iva: honorario.iva }))} />
       </>
     );
   }

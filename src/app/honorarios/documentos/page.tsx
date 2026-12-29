@@ -1,8 +1,13 @@
 import { requerirAdmin } from "@/lib/auth";
 import { nombreMes } from "../_lib/calculo";
 import { instalado } from "../_lib/datos";
+import { mailListo } from "../_lib/mail";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
 import { BorrarDocumento } from "../_componentes/BorrarDocumento";
+import { EnviarPorMail } from "../_componentes/EnviarPorMail";
+
+/** Mandar un archivo por mail puede tardar. */
+export const maxDuration = 60;
 
 interface Doc { id: string; periodo: string; nombre: string; formato: string; created_at: string }
 
@@ -25,6 +30,7 @@ export default async function DocumentosPage() {
                 <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
                   <a href={`/honorarios/documentos/${d.id}`} target="_blank" className="min-w-0 flex-1 break-words font-semibold text-celeste hover:underline">{d.formato === "pdf" ? "📕" : "📗"} {d.nombre}</a>
                   <span className="text-slate-500">{new Date(d.created_at).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" })}</span>
+                  <EnviarPorMail id={d.id} nombre={d.nombre} listo={mailListo()} />
                   <BorrarDocumento id={d.id} nombre={d.nombre} />
                 </li>
               ))}

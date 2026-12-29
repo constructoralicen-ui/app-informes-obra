@@ -1,4 +1,4 @@
-import { campoLlamado, llamar, normalizar, obtenerCampos, textoCampo, type CampoClickUp } from "@/lib/clickup";
+import { campoLlamado, llamar, normalizar, obtenerCampos, opcionesDe, textoCampo, type CampoClickUp } from "@/lib/clickup";
 import { centavos, moverMes, type Config } from "./calculo";
 
 type Tarea = { id: string; custom_fields?: (CampoClickUp & { value?: unknown })[] };
@@ -13,6 +13,14 @@ export interface PagosDeObra {
 
 const inicio = (periodo: string) => new Date(`${periodo}T00:00:00-03:00`).getTime();
 const pesos = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
+
+/** Todas las opciones del campo Obra de la lista. */
+export async function obrasDeClickUp(config: Config) {
+  if (!config.lista_clickup) throw new Error("Falta indicar la lista de ClickUp en Configuración > Valores generales.");
+  const obras = opcionesDe(campoLlamado(await obtenerCampos(config.lista_clickup, AbortSignal.timeout(20_000)), config.campo_obra));
+  if (!obras.length) throw new Error(`El campo "${config.campo_obra}" de ClickUp no tiene obras.`);
+  return obras;
+}
 
 /**
  * Pagos del mes por obra: las tareas del Integrador de costos creadas en el mes, con importe en Pago y cuya Empresa es una de
