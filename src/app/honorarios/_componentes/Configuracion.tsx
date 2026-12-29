@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import type { Colaborador, Config, ObraHon } from "../_lib/calculo";
+import { useActionState, useEffect, useState } from "react";
+import { siempreVisible, type Colaborador, type Config, type ObraHon } from "../_lib/calculo";
 import { guardarColaborador, guardarConfig, guardarObra, guardarObrasDe, ordenar, traerObras } from "../acciones";
 import { CampoImporte, Salida, useAccion } from "./campos";
 
@@ -21,8 +21,12 @@ function FormColaborador({ c }: { c?: Colaborador }) {
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <Casilla nombre="ajusta" texto="Tiene ajuste mensual" marcada={c?.ajusta ?? true} />
         <Casilla nombre="iva" texto="Factura con IVA" marcada={c?.iva ?? false} />
+        <label className="flex items-center gap-2 text-sm">
+          Parte fija a la oficina
+          <input name="pct_oficina" inputMode="decimal" className="input w-16 px-2 py-1 text-right" placeholder="—" defaultValue={c?.pct_oficina == null ? "" : String(Math.round(c.pct_oficina * 10000) / 100).replace(".", ",")} />%
+        </label>
         {c && <Casilla nombre="activo" texto="Activo" marcada={c.activo} />}
-        <button className="btn-secondary px-3 py-1.5" disabled={ocupado}>{c ? "Guardar" : "Agregar"}</button>
+        <button className="btn-secondary px-3 py-1.5" disabled={ocupado}>{ocupado ? "Guardando…" : c ? "Guardar" : "Agregar"}</button>
       </div>
       <Salida r={r} />
     </form>
@@ -152,20 +156,40 @@ function FormObra({ o }: { o?: ObraHon }) {
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <Casilla nombre="fija" texto="Mostrar todos los meses, aunque no tenga pagos" marcada={o?.fija ?? false} />
+        <Casilla nombre="iva" texto="Lleva siempre el IVA" marcada={o?.iva ?? false} />
+        <Casilla nombre="oficina" texto="Es la oficina" marcada={o?.oficina ?? false} />
         {o && <Casilla nombre="activa" texto="Activa" marcada={o.activa} />}
-        <button className="btn-secondary px-3 py-1.5" disabled={ocupado}>{o ? "Guardar" : "Agregar"}</button>
+        <button className="btn-secondary px-3 py-1.5" disabled={ocupado}>{ocupado ? "Guardando…" : o ? "Guardar" : "Agregar"}</button>
       </div>
       <Salida r={r} />
     </form>
   );
 }
 
+/** Pregunta antes de irse a otra pantalla con cambios sin guardar. */
+function useAvisoAlSalir(activo: boolean) {
+  useEffect(() => {
+    if (!activo) return;
+    const alCerrar = (e: BeforeUnloadEvent) => e.preventDefault();
+    const alTocar = (e: MouseEvent) => {
+      const enlace = (e.target as Element).closest?.("a[href]");
+      if (enlace && enlace.getAttribute("target") !== "_blank" && !confirm("Hay cambios sin guardar en Valores generales. ¿Salir igual?")) { e.preventDefault(); e.stopPropagation(); }
+    };
+    window.addEventListener("beforeunload", alCerrar);
+    document.addEventListener("click", alTocar, true);
+    return () => { window.removeEventListener("beforeunload", alCerrar); document.removeEventListener("click", alTocar, true); };
+  }, [activo]);
+}
+
 function Generales({ config }: { config: Config }) {
   const [d, setD] = useState({ ...config, razones: config.razones.join(", "), lista_clickup: config.lista_clickup ?? "", valor_domingo: config.valor_domingo ?? 0, valor_km: config.valor_km ?? 0 });
-  const { ocupado, resultado, correr } = useAccion();
-  const cambiar = (x: Partial<typeof d>) => setD((a) => ({ ...a, ...x }));
+  const { ocupado, resultado, setResultado, correr } = useAccion();
+  const [sinGuardar, setSinGuardar] = useState(false);
+  const cambiar = (x: Partial<typeof d>) => { setD((a) => ({ ...a, ...x })); setSinGuardar(true); setResultado(null); };
+  useAvisoAlSalir(sinGuardar);
   return (
-    <div className="space-y-3">
+    // Los importes avisan recién al salir del campo: con esto cuenta como cambio desde la primera tecla
+    <div className="space-y-3" onInput={() => { setSinGuardar(true); setResultado(null); }}>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label><span className="label">Valor de cada sábado</span><CampoImporte className="input text-right" moneda valor={d.valor_dia} onCambio={(n) => cambiar({ valor_dia: n ?? 0 })} /></label>
         <label><span className="label">Valor de cada domingo o feriado</span><CampoImporte className="input text-right" moneda valor={d.valor_domingo} onCambio={(n) => cambiar({ valor_domingo: n ?? 0 })} /></label>
@@ -183,7 +207,10 @@ function Generales({ config }: { config: Config }) {
         <label><span className="label">Campo de la obra</span><input className="input" value={d.campo_obra} onChange={(e) => cambiar({ campo_obra: e.target.value })} /></label>
         <label><span className="label">Campo de la empresa</span><input className="input" value={d.campo_empresa} onChange={(e) => cambiar({ campo_empresa: e.target.value })} /></label>
       </div>
-      <button type="button" className="btn-secondary" disabled={ocupado} onClick={() => correr(() => guardarConfig(d))}>Guardar</button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="btn-primary" disabled={ocupado} onClick={() => correr(() => guardarConfig(d), () => setSinGuardar(false))}>{ocupado ? "Guardando…" : "Guardar"}</button>
+        {sinGuardar && !ocupado && <span className="text-sm font-semibold text-amber-700">Hay cambios sin guardar.</span>}
+      </div>
       <Salida r={resultado} />
     </div>
   );
@@ -215,13 +242,13 @@ export function Configuracion({ config, colaboradores, obras, asignaciones }: {
         <details className="rounded-xl border border-slate-200 px-4 py-3"><summary className="cursor-pointer font-semibold text-celeste">+ Agregar colaborador</summary><div className="mt-4"><FormColaborador /></div></details>
       </Seccion>
       <Seccion titulo={`Obras (${obras.filter((o) => o.activa).length})`}>
-        <p className="text-sm text-slate-600">Agregá a mano las que no estén en ClickUp, por ejemplo la oficina.</p>
+        <p className="text-sm text-slate-600">Agregá a mano las que no estén en ClickUp. Las que llevan siempre el IVA y la oficina están todos los meses en la planilla, tengan o no pagos.</p>
         <TraerObras />
         {obras.map((o) => (
           <details key={o.id} className="rounded-xl border border-slate-200 px-4 py-2 text-sm">
             <summary className="cursor-pointer">
               <span className={o.activa ? "" : "text-slate-400"}>{o.nombre}</span>
-              <span className="ml-2 text-xs text-slate-500">{[o.grupo, o.fija && "todos los meses", !o.activa && "inactiva"].filter(Boolean).join(" · ")}</span>
+              <span className="ml-2 text-xs text-slate-500">{[o.grupo, o.oficina && "oficina", o.iva && "lleva el IVA", siempreVisible(o) && "todos los meses", !o.activa && "inactiva"].filter(Boolean).join(" · ")}</span>
             </summary>
             <div className="mt-3"><FormObra o={o} /></div>
           </details>

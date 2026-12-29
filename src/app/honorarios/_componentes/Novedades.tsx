@@ -85,7 +85,7 @@ export function NovedadesMes({ periodo, cerrado, valores, alicuota, guardadas, v
         <p className="text-sm text-slate-500">Este mes está confirmado. Para modificarlo, reabrilo desde la planilla de obras.</p>
       ) : (
         <div className="card flex flex-wrap items-center gap-2">
-          <button type="button" className="btn-primary" disabled={ocupado || !sinGuardar} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar novedades"}</button>
+          <button type="button" className="btn-primary" disabled={ocupado} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar novedades"}</button>
           {porCopiar.length > 0 && (
             <button type="button" className="btn-secondary" disabled={ocupado} onClick={() => cambiar((l) => [...l, ...porCopiar.map((v) => ({ ...nueva(v.colaborador_id, "viatico"), km: v.km ?? null, unitario: v.km && valores.km ? centavos(v.km * valores.km) : v.importe }))])}>
               Copiar viáticos de {nombreMes(porCopiar[0].periodo).toLowerCase()}
@@ -96,7 +96,7 @@ export function NovedadesMes({ periodo, cerrado, valores, alicuota, guardadas, v
       )}
       <Salida r={resultado} />
       <div className="card overflow-x-auto p-0">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm [&_:is(td,th)+:is(td,th)]:border-l [&_:is(td,th)]:border-slate-300">
           <thead className="border-b border-slate-200">
             <tr>
               <th className={`${TH} sticky left-0 z-10 bg-panel`}>Colaborador</th><th className={TH}>Base ajustado<span className="block normal-case text-celeste">{nombreMes(periodo)}</span></th>

@@ -106,7 +106,7 @@ Los precios se administran en *Configuración > Precios* y lo que proponen los u
 
 ## Honorarios (en prueba)
 
-`/honorarios`, solo administradores; se entra por *Configuración > Sistema*. Requiere `supabase/migraciones/036_honorarios.sql`, `037_honorarios_obras_del_mes.sql` y `038_honorarios_domingos_y_km.sql`.
+`/honorarios`, solo administradores; se entra por *Configuración > Sistema*. Requiere `supabase/migraciones/036_honorarios.sql`, `037_honorarios_obras_del_mes.sql`, `038_honorarios_domingos_y_km.sql` y `039_honorarios_oficina_e_iva.sql`.
 Cinco pestañas: ajuste mensual (con histórico y configuración), novedades, planilla de obras, documentos y análisis.
 
 - Los datos se cargan en la app. El repositorio es público: no subir nombres ni importes reales.
@@ -115,7 +115,8 @@ Cinco pestañas: ajuste mensual (con histórico y configuración), novedades, pl
 - **Reparto recomendado** (`proponer`): según esos pagos, entre las obras que maneja cada uno y tuvieron pagos en el mes; el resto se escribe a mano. Se reparte el honorario completo: los adelantos bajan lo que se paga en el mes, no el costo de la obra.
 - **Mes que se abre** (`mesElegido`): los honorarios se calculan a fin de mes, por mes vencido. Desde el día 20 es el mes en curso; antes, el anterior.
 - **Novedades**: sábados, y domingos y feriados, con su valor en *Configuración*; el viático se calcula con los km y se puede corregir a mano.
-- **IVA** (`conIva`): de quien lo factura, en partes iguales entre las obras que se marcan en su columna de la planilla; cada mes arranca con las del anterior.
+- **Oficina** (la obra marcada como tal): lleva la parte fija de cada colaborador (`pct_oficina`) o el honorario entero de quien no maneja otra obra con pagos.
+- **IVA** (`conIva`): de quien lo factura, en partes iguales entre las obras marcadas en Configuración con *Lleva siempre el IVA*; cada mes se pueden cambiar en la planilla. Esas obras y la oficina están siempre en la planilla.
 - **Orden de los colaboradores** (`ordenarColaboradores`): por puesto y nombre, o el que se elija en Configuración (`orden` desde 1000).
 - Un mes confirmado no se modifica sin reabrirlo; solo los confirmados se exportan. Los archivos quedan en el bucket privado `honorarios`.
 - **Mail** (`_lib/mail.ts`): los archivos se mandan adjuntos desde un Gmail. Variables en Vercel: `MAIL_USUARIO` (la dirección) y `MAIL_CLAVE` (clave de aplicación de Google).
