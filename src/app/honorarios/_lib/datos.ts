@@ -1,4 +1,7 @@
+import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { requerirAdmin, requerirSesion } from "@/lib/auth";
 import { obtenerIpc } from "@/lib/presupuestos/indec";
 import { variacionDe } from "@/lib/presupuestos/indicadores";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
@@ -14,12 +17,19 @@ export function sin<T>({ data, error }: Respuesta<T>): T {
 }
 
 /** Si falta la migración, las pantallas muestran cómo instalarla en vez de un error. */
-export async function instalado(db: SupabaseClient) {
+async function instalado(db: SupabaseClient) {
   const { error } = await db.from("hon_config").select("id").limit(1);
   if (!error) return true;
   if (error.code === "PGRST205" || error.code === "42P01") return false;
   throw new Error(error.message);
 }
+
+/** La base, solo para administradores, o null si falta instalarla. Una sola vez por pantalla: la comparten el layout y la página. */
+export const abrir = cache(async () => {
+  const { supabase } = await requerirSesion();
+  const [, listo] = await Promise.all([requerirAdmin(), instalado(supabase)]);
+  return listo ? supabase : null;
+});
 
 export const leerConfig = async (db: SupabaseClient) => sin(await db.from("hon_config").select("*").single<Config>());
 export const leerColaboradores = async (db: SupabaseClient) => ordenarColaboradores(sin(await db.from("hon_colaboradores").select("*").returns<Colaborador[]>()) ?? []);
@@ -39,8 +49,8 @@ export const leerProrrateo = (db: SupabaseClient) =>
 
 /** Los viáticos suelen repetirse: los del último mes que tuvo, para copiarlos. */
 export async function leerViaticosPrevios(db: SupabaseClient, periodo: string) {
-  const filas = sin(await db.from("hon_novedades").select("periodo, colaborador_id, cantidad, unitario").eq("tipo", "viatico").lt("periodo", periodo)
-    .order("periodo", { ascending: false }).limit(200).returns<Pick<Novedad, "periodo" | "colaborador_id" | "cantidad" | "unitario">[]>()) ?? [];
+  const filas = sin(await db.from("hon_novedades").select("*").eq("tipo", "viatico").lt("periodo", periodo)
+    .order("periodo", { ascending: false }).limit(200).returns<Pick<Novedad, "periodo" | "colaborador_id" | "importe" | "km">[]>()) ?? [];
   return filas.filter((f) => f.periodo === filas[0].periodo);
 }
 
@@ -59,9 +69,19 @@ export function mesElegido(pedido: unknown, meses: Mes[]) {
   return moverMes(`${hoy.slice(0, 7)}-01`, -1);
 }
 
+/** Los meses cargados, el elegido y lo que haga falta de ese mes. Si el mes viene en la dirección, se pide todo a la vez. */
+export async function conMes<T>(db: SupabaseClient, pedido: unknown, leer: (periodo: string) => Promise<T>) {
+  const lista = leerMeses(db);
+  const [meses, datos] = await Promise.all([lista, esPeriodo(pedido) ? leer(pedido) : lista.then((m) => leer(mesElegido(pedido, m)))]);
+  return { meses, periodo: mesElegido(pedido, meses), datos };
+}
+
+// También se recuerda cuando el INDEC no responde: si no, cada pantalla espera de nuevo a que se corte
+const ipcRecordado = unstable_cache(obtenerIpc, ["honorarios-ipc"], { revalidate: 15 * 60 });
+
 /** Variación mensual del IPC publicada por el INDEC, redondeada a un decimal como la informa. */
 export async function ipcPublicado(): Promise<Record<string, number>> {
-  const filas = await obtenerIpc();
+  const filas = await ipcRecordado();
   const out: Record<string, number> = {};
   for (const f of filas.slice(-60)) {
     const v = variacionDe(filas, f.periodo, "ipc");

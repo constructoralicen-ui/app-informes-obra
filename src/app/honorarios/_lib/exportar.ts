@@ -149,13 +149,14 @@ async function extractoExcel(e: Extracto) {
 /** Lo repartido es el honorario completo: si hubo adelantos, no coincide con lo que se paga este mes. */
 export const tituloObras = (e: Extracto) => `Distribución por obra${e.total.porTipo.adelanto ? " (sin descontar adelantos)" : ""}`;
 
-/** Las novedades como renglones: "Sábado, domingo o feriado · 3 × $ 85.000 · Sábado 14/11". */
+/** Las novedades como renglones: "Sábado · 3 × $ 85.000 · 7, 14 y 21". */
 export function lineasNovedades(e: Extracto) {
   return TIPOS_NOVEDAD.flatMap((t) =>
     e.novedades.filter((n) => n.tipo === t.clave).map((n) => ({
       nombre: t.nombre,
       detalle: [
         n.fecha && n.fecha.split("-").reverse().join("/"),
+        n.km && `${n.km.toLocaleString("es-AR")} km`,
         n.cantidad !== 1 && `${n.cantidad.toLocaleString("es-AR")} × $ ${n.unitario.toLocaleString("es-AR")}`,
         n.detalle,
       ].filter(Boolean).join(" · "),

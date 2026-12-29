@@ -8,23 +8,40 @@ import { CampoImporte, miles, pesos, Salida, TD, TH, useAccion } from "./campos"
 const nombreTipo = (t: TipoNovedad) => TIPOS_NOVEDAD.find((x) => x.clave === t)!.nombre;
 const dia = (f: string | null) => (f ? f.split("-").reverse().join("/") : "");
 
+type ViaticoPrevio = Pick<Novedad, "periodo" | "colaborador_id" | "importe" | "km">;
 interface Persona { id: string; nombre: string; base: number; iva: boolean }
 /** Una novedad mientras se escribe: puede faltarle la cantidad o el importe. */
-interface Escrita { id: string; colaborador_id: string; tipo: TipoNovedad; fecha: string | null; cantidad: number | null; unitario: number | null; detalle: string | null }
+interface Escrita { id: string; colaborador_id: string; tipo: TipoNovedad; fecha: string | null; cantidad: number | null; unitario: number | null; detalle: string | null; km: number | null }
 const importeDe = (n: Escrita) => centavos((n.cantidad ?? 0) * (n.unitario ?? 0));
 
-/** Un importe de la planilla: cantidad por valor, fecha y nota. */
-function Casillero({ n, quien, onCambio, onQuitar }: { n: Escrita | null; quien: string; onCambio: (x: Partial<Escrita>) => void; onQuitar: () => void }) {
+/** Un viático es un solo importe, calculado con los km o escrito a mano. */
+const deGuardada = (n: Novedad): Escrita => (n.tipo === "viatico" ? { ...n, cantidad: 1, unitario: n.importe, km: n.km ?? null } : { ...n, km: null });
+
+/** Un importe de la planilla con su nota: cantidad por valor o, en los viáticos, km e importe. */
+function Casillero({ n, quien, valorKm, onCambio, onQuitar }: { n: Escrita | null; quien: string; valorKm: number | null; onCambio: (x: Partial<Escrita>) => void; onQuitar: () => void }) {
   const [nota, setNota] = useState(false);
+  const porKm = valorKm && n?.km ? centavos(n.km * valorKm) : null;
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-1">
-        <CampoImporte aria-label={`Cantidad, ${quien}`} title="Cantidad" className="input w-12 px-1.5 py-1 text-right" valor={n?.cantidad ?? null} onCambio={(v) => onCambio({ cantidad: v })} />
-        <span className="text-slate-500">×</span>
-        <CampoImporte aria-label={`Importe, ${quien}`} title="Importe por unidad" className="input min-w-28 flex-1 px-2 py-1 text-right" moneda valor={n?.unitario ?? null} onCambio={(v) => (v || n?.detalle || n?.fecha ? onCambio({ unitario: v }) : onQuitar())} />
+        {valorKm == null ? (
+          <>
+            <CampoImporte aria-label={`Cantidad, ${quien}`} title="Cantidad" className="input w-12 px-1.5 py-1 text-right" valor={n?.cantidad ?? null} onCambio={(v) => onCambio({ cantidad: v })} />
+            <span className="text-slate-500">×</span>
+          </>
+        ) : (
+          <>
+            <CampoImporte aria-label={`Km, ${quien}`} title="Kilómetros" className="input w-16 px-1.5 py-1 text-right" valor={n?.km ?? null} onCambio={(v) => (v || n?.unitario || n?.detalle ? onCambio({ km: v || null, ...(v && valorKm ? { unitario: centavos(v * valorKm) } : {}) }) : onQuitar())} />
+            <span className="text-xs text-slate-500">km</span>
+          </>
+        )}
+        <CampoImporte aria-label={`Importe, ${quien}`} title={valorKm == null ? "Importe por unidad" : "Importe: se calcula con los km y se puede cambiar"} className="input min-w-28 flex-1 px-2 py-1 text-right" moneda valor={n?.unitario ?? null} onCambio={(v) => (v || n?.detalle || n?.km ? onCambio({ unitario: v }) : onQuitar())} />
       </div>
       <div className="flex items-center gap-1">
-        <input type="date" aria-label={`Fecha, ${quien}`} className={`input min-w-0 flex-1 px-1.5 py-0.5 text-xs ${n?.fecha ? "" : "text-slate-400"}`} value={n?.fecha ?? ""} onChange={(e) => onCambio({ fecha: e.target.value || null })} />
+        {porKm != null && porKm !== n?.unitario && (
+          <button type="button" className="text-xs text-celeste hover:underline" title={`${miles(n!.km!)} km × ${pesos(valorKm!)}`} onClick={() => onCambio({ unitario: porKm })}>usar {pesos(porKm)}</button>
+        )}
+        <span className="flex-1" />
         <button type="button" aria-label={`Nota, ${quien}`} title={n?.detalle || "Agregar una nota"} className={`rounded-lg border px-1.5 py-0.5 text-xs ${n?.detalle ? "border-amber-500 bg-amber-100" : "border-slate-200 opacity-60 hover:opacity-100"}`} onClick={() => setNota((x) => !x)}>📝</button>
         {n && <button type="button" aria-label={`Quitar, ${quien}`} title="Quitar" className="px-1 text-red-700" onClick={onQuitar}>✕</button>}
       </div>
@@ -36,17 +53,17 @@ function Casillero({ n, quien, onCambio, onQuitar }: { n: Escrita | null; quien:
 }
 
 /** Colaboradores en filas y novedades en columnas. El total se calcula al escribir; se guarda todo junto. */
-export function NovedadesMes({ periodo, cerrado, valorDia, alicuota, guardadas, viaticosPrevios, personas }: {
-  periodo: string; cerrado: boolean; valorDia: number; alicuota: number; guardadas: Novedad[];
-  viaticosPrevios: Pick<Novedad, "periodo" | "colaborador_id" | "cantidad" | "unitario">[]; personas: Persona[];
+export function NovedadesMes({ periodo, cerrado, valores, alicuota, guardadas, viaticosPrevios, personas }: {
+  periodo: string; cerrado: boolean; valores: { dia: number; domingo: number; km: number }; alicuota: number; guardadas: Novedad[];
+  viaticosPrevios: ViaticoPrevio[]; personas: Persona[];
 }) {
   const { ocupado, resultado, setResultado, correr } = useAccion();
-  const [lista, setLista] = useState<Escrita[]>(guardadas);
+  const [lista, setLista] = useState<Escrita[]>(() => guardadas.map(deGuardada));
   const [sinGuardar, setSinGuardar] = useState(false);
   if (!personas.length) return <p className="card text-slate-600">Primero guardá los honorarios base de {nombreMes(periodo).toLowerCase()} en la pestaña 1.</p>;
 
   const cambiar = (f: (l: Escrita[]) => Escrita[]) => { setLista(f); setSinGuardar(true); setResultado(null); };
-  const nueva = (colaborador_id: string, tipo: TipoNovedad): Escrita => ({ id: crypto.randomUUID(), colaborador_id, tipo, fecha: null, cantidad: 1, unitario: tipo === "dia" && valorDia ? valorDia : null, detalle: null });
+  const nueva = (colaborador_id: string, tipo: TipoNovedad): Escrita => ({ id: crypto.randomUUID(), colaborador_id, tipo, fecha: null, cantidad: 1, unitario: (tipo === "dia" ? valores.dia : tipo === "domingo" ? valores.domingo : 0) || null, detalle: null, km: null });
   const totales = new Map(personas.map((p) => [p.id, totalDe({ colaborador_id: p.id, base: p.base, iva: p.iva }, lista.map((n) => ({ ...n, importe: importeDe(n) })), alicuota)]));
   const suma = (f: (t: TotalColaborador) => number) => personas.reduce((a, p) => a + f(totales.get(p.id)!), 0);
   const porCopiar = viaticosPrevios.filter((v) => personas.some((p) => p.id === v.colaborador_id) && !lista.some((n) => n.tipo === "viatico" && n.colaborador_id === v.colaborador_id));
@@ -59,7 +76,7 @@ export function NovedadesMes({ periodo, cerrado, valorDia, alicuota, guardadas, 
       return;
     }
     const borradas = guardadas.filter((g) => !lista.some((n) => n.id === g.id)).map((g) => g.id);
-    correr(() => guardarNovedades(periodo, lista.map((n) => ({ id: n.id, colaborador_id: n.colaborador_id, tipo: n.tipo, fecha: n.fecha, detalle: n.detalle, cantidad: n.cantidad!, unitario: n.unitario! })), borradas), () => setSinGuardar(false));
+    correr(() => guardarNovedades(periodo, lista.map((n) => ({ id: n.id, colaborador_id: n.colaborador_id, tipo: n.tipo, fecha: n.fecha, detalle: n.detalle, cantidad: n.cantidad!, unitario: n.unitario!, km: n.km })), borradas), () => setSinGuardar(false));
   }
 
   return (
@@ -70,7 +87,7 @@ export function NovedadesMes({ periodo, cerrado, valorDia, alicuota, guardadas, 
         <div className="card flex flex-wrap items-center gap-2">
           <button type="button" className="btn-primary" disabled={ocupado || !sinGuardar} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar novedades"}</button>
           {porCopiar.length > 0 && (
-            <button type="button" className="btn-secondary" disabled={ocupado} onClick={() => cambiar((l) => [...l, ...porCopiar.map((v) => ({ ...nueva(v.colaborador_id, "viatico"), cantidad: v.cantidad, unitario: v.unitario }))])}>
+            <button type="button" className="btn-secondary" disabled={ocupado} onClick={() => cambiar((l) => [...l, ...porCopiar.map((v) => ({ ...nueva(v.colaborador_id, "viatico"), km: v.km ?? null, unitario: v.km && valores.km ? centavos(v.km * valores.km) : v.importe }))])}>
               Copiar viáticos de {nombreMes(porCopiar[0].periodo).toLowerCase()}
             </button>
           )}
@@ -83,7 +100,7 @@ export function NovedadesMes({ periodo, cerrado, valorDia, alicuota, guardadas, 
           <thead className="border-b border-slate-200">
             <tr>
               <th className={`${TH} sticky left-0 z-10 bg-panel`}>Colaborador</th><th className={TH}>Base ajustado<span className="block normal-case text-celeste">{nombreMes(periodo)}</span></th>
-              {TIPOS_NOVEDAD.map((t) => <th key={t.clave} className={TH}>{t.plural}{t.clave === "adelanto" && <span className="block normal-case">se descuentan</span>}</th>)}
+              {TIPOS_NOVEDAD.map((t) => <th key={t.clave} className={TH}>{t.plural}{t.clave === "adelanto" && <span className="block normal-case">se descuentan</span>}{t.clave === "viatico" && <span className="block normal-case">{valores.km ? `${pesos(valores.km)} por km` : "falta el valor por km"}</span>}</th>)}
               <th className={TH}>Base + novedades</th><th className={TH}>IVA</th><th className={TH}>A pagar</th>
             </tr>
           </thead>
@@ -102,7 +119,7 @@ export function NovedadesMes({ periodo, cerrado, valorDia, alicuota, guardadas, 
                           {suyas.map((n) => (
                             <div key={n.id} className="py-0.5">
                               <span className={tipo === "adelanto" ? "text-red-700" : ""}>{conSigno(tipo, importeDe(n))}</span>
-                              <span className="block whitespace-normal text-xs text-slate-500">{[n.cantidad !== 1 && `${miles(n.cantidad ?? 0)} × ${pesos(n.unitario ?? 0)}`, dia(n.fecha), n.detalle].filter(Boolean).join(" · ")}</span>
+                              <span className="block whitespace-normal text-xs text-slate-500">{[n.km && `${miles(n.km)} km`, n.cantidad !== 1 && `${miles(n.cantidad ?? 0)} × ${pesos(n.unitario ?? 0)}`, dia(n.fecha), n.detalle].filter(Boolean).join(" · ")}</span>
                             </div>
                           ))}
                         </td>
@@ -111,7 +128,7 @@ export function NovedadesMes({ periodo, cerrado, valorDia, alicuota, guardadas, 
                       <td key={tipo} className="space-y-2 px-2 py-2 text-right">
                         {(suyas.length ? suyas : [null]).map((n, i) => (
                           <Casillero
-                            key={i} n={n} quien={`${nombre} de ${p.nombre}`}
+                            key={i} n={n} valorKm={tipo === "viatico" ? valores.km : null} quien={`${nombre} de ${p.nombre}`}
                             onCambio={(x) => cambiar((l) => (n ? l.map((o) => (o.id === n.id ? { ...o, ...x } : o)) : [...l, { ...nueva(p.id, tipo), ...x }]))}
                             onQuitar={() => { if (n) cambiar((l) => l.filter((o) => o.id !== n.id)); }}
                           />
@@ -168,7 +185,7 @@ export function HistoricoNovedades({ novedades, nombres }: { novedades: Novedad[
             {lista.map((n) => (
               <tr key={n.id}>
                 <td className={TD}>{mesCorto(n.periodo)}</td><td className={`${TD} text-left font-semibold`}>{nombres[n.colaborador_id]}</td>
-                <td className={`${TD} text-left`}>{nombreTipo(n.tipo)}{n.cantidad !== 1 && ` (${miles(n.cantidad)})`}</td>
+                <td className={`${TD} text-left`}>{nombreTipo(n.tipo)}{n.km ? ` (${miles(n.km)} km)` : n.cantidad !== 1 && ` (${miles(n.cantidad)})`}</td>
                 <td className="px-3 py-1.5 text-slate-500">{[dia(n.fecha), n.detalle].filter(Boolean).join(" · ")}</td><td className={TD}>{pesos(n.importe)}</td>
               </tr>
             ))}

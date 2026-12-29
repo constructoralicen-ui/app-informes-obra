@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
-import { requerirAdmin } from "@/lib/auth";
-import { moverMes, recomendar } from "./_lib/calculo";
-import { instalado, ipcPublicado, leerAsignaciones, leerColaboradores, leerConfig, leerEstimaciones, leerHonorarios, leerMeses, leerObras, mesElegido } from "./_lib/datos";
+import { esPeriodo, moverMes, recomendar } from "./_lib/calculo";
+import { abrir, ipcPublicado, leerAsignaciones, leerColaboradores, leerConfig, leerEstimaciones, leerHonorarios, leerMeses, leerObras, mesElegido } from "./_lib/datos";
 import { AjusteMes } from "./_componentes/AjusteMes";
 import { Configuracion } from "./_componentes/Configuracion";
 import { HistoricoAjustes } from "./_componentes/HistoricoAjustes";
@@ -18,25 +17,26 @@ const VISTAS = [
 
 /** Pestaña 1: ajuste mensual del honorario base, histórico y configuración. */
 export default async function AjustePage({ searchParams }: PageProps<"/honorarios">) {
-  const [{ supabase: db }, q] = await Promise.all([requerirAdmin(), searchParams]);
-  if (!(await instalado(db))) return null;
-  const [colaboradores, meses] = await Promise.all([leerColaboradores(db), leerMeses(db)]);
+  const [db, q] = await Promise.all([abrir(), searchParams]);
+  if (!db) return null;
+  // Se piden juntos aunque alguna vista no use todo: así no se espera una consulta detrás de otra
+  const [colaboradores, meses, config, previas] = await Promise.all([leerColaboradores(db), leerMeses(db), leerConfig(db), esPeriodo(q.mes) ? leerEstimaciones(db, q.mes) : null]);
   // Recién instalado: lo primero es cargar los colaboradores
   if (!q.ver && !colaboradores.length) redirect("/honorarios?ver=configuracion");
   const ver = VISTAS.find((v) => v.clave === q.ver)?.clave ?? "ajuste";
 
   let contenido: React.ReactNode;
   if (ver === "configuracion") {
-    const [config, obras, asignaciones] = await Promise.all([leerConfig(db), leerObras(db), leerAsignaciones(db)]);
+    const [obras, asignaciones] = await Promise.all([leerObras(db), leerAsignaciones(db)]);
     contenido = <Configuracion {...{ config, colaboradores, obras, asignaciones }} />;
   } else {
-    const [config, honorarios, ipc] = await Promise.all([leerConfig(db), leerHonorarios(db), ipcPublicado()]);
+    const [honorarios, ipc] = await Promise.all([leerHonorarios(db), ipcPublicado()]);
     if (ver === "historico") contenido = <HistoricoAjustes {...{ meses, colaboradores, honorarios, ipc }} />;
     else {
       const periodo = mesElegido(q.mes, meses);
       // El IPC oficial del mes anterior o, si todavía no salió, el último publicado
       const ultimo = Object.keys(ipc).filter((p) => p < periodo).sort().at(-1);
-      const estimaciones = await leerEstimaciones(db, periodo);
+      const estimaciones = previas ?? (await leerEstimaciones(db, periodo));
       const mes = meses.find((m) => m.periodo === periodo) ?? null;
       const filas = colaboradores.flatMap((c) => {
         const suyos = honorarios.filter((h) => h.colaborador_id === c.id);
