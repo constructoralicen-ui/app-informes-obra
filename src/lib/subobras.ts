@@ -8,6 +8,11 @@ const POR_PREFIJO: { subobra: RegExp; obra: RegExp }[] = [
   { subobra: /^pqm_/, obra: /quimicos merlo/ },
   { subobra: /^mdl_/, obra: /mar?ques del lago/ },
   { subobra: /^mdq_/, obra: /mar?ques del? mar\b/ },
+  { subobra: /^gc_/, obra: /^smr gc\b/ },
+  { subobra: /^pd_/, obra: /^smr pd\b/ },
+  { subobra: /^pm_/, obra: /muni malvinas/ },
+  { subobra: /^csm_/, obra: /club san marcos/ },
+  { subobra: /^pol_/, obra: /^som polideportivo/ },
 ];
 
 const limpiar = (s: string) => claveTexto(s).replace(/[^a-z0-9]+/g, " ").trim();
