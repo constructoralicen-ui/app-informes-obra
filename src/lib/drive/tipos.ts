@@ -8,6 +8,9 @@ export const NOMBRE_TIPO: Record<TipoDocumento, string> = {
   parte: "Partes semanales",
 };
 
+/** Lo único que se guarda solo en Drive. El resto se guarda cuando alguien toca "Guardar en Drive". */
+export const seGuardaSolo = (tipo: TipoDocumento) => tipo === "comparativa";
+
 /** Mensaje de un error para mostrar en pantalla. */
 export function errorDe(e: unknown) {
   const m = e instanceof Error ? e.message : "error desconocido";

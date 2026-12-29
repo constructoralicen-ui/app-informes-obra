@@ -123,8 +123,11 @@ Requiere `supabase/migraciones/030_google_drive.sql` y `032_permisos_drive.sql` 
 en Google (modo de uso personal: solo entra la cuenta que lo creó), pegar las claves, conectar la cuenta y elegir la carpeta de cada tipo
 de documento. No lleva variables de entorno: las claves quedan en `drive_conexion`, que solo lee el servidor.
 
-- Cada documento va a una subcarpeta con el nombre de su obra (siempre en PDF; el Excel se descarga desde la app; las visitas, un PDF por visita con todas sus fotos). Se actualiza solo
-  unos 15 segundos después del último cambio; lo que quede sin subir se ve y se sube desde esa pantalla.
+- Cada documento va a una subcarpeta con el nombre de su obra (siempre en PDF; el Excel se descarga desde la app; las visitas, un PDF por visita con todas sus fotos). Las comparativas van
+  además en una carpeta por rubro: *obra / rubro / archivo* (`SIN RUBRO` o `VARIOS RUBROS` si no hay uno solo).
+- Solo las comparativas se guardan solas (`seGuardaSolo` en `src/lib/drive/tipos.ts`), unos 15 segundos después del último cambio; lo que quede sin
+  subir se ve y se sube desde esa pantalla. El resto se sube o actualiza al tocar *Guardar en Drive* en el documento.
+- Las comparativas guardadas antes de las carpetas por rubro no se mueven hasta que un administrador toca *Ordenar por rubro* en esa pantalla.
 - Nombres: `COMPARATIVA - RUBRO - TÍTULO - AAAA-MM-DD` y `PRESUPUESTO - TÍTULO - AAAA-MM-DD` (`MATERIALES` si es solo el listado). Los guardados con otro
   nombre aparecen como pendientes y al guardarlos se renombran (`nombreVigente` en `FUENTES`).
 - La app manda: lo que se edita en Drive no vuelve a la app. Si editaron el archivo allá, esa versión se conserva como copia

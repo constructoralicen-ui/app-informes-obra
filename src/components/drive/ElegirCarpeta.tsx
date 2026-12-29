@@ -5,7 +5,7 @@ import { elegirCarpeta, nuevaCarpeta, verCarpetas } from "@/app/configuracion/go
 import type { Resultado } from "@/app/acciones";
 import { Aviso } from "@/components/admin/Aviso";
 import { Ventana } from "@/components/presupuestos/Ventana";
-import { NOMBRE_TIPO, type CarpetaDrive, type TipoDocumento } from "@/lib/drive/tipos";
+import { NOMBRE_TIPO, seGuardaSolo, type CarpetaDrive, type TipoDocumento } from "@/lib/drive/tipos";
 
 const RAIZ: CarpetaDrive = { id: "root", nombre: "Mi unidad" };
 
@@ -54,7 +54,8 @@ export function ElegirCarpeta({ tipo, actual, puede }: { tipo: TipoDocumento; ac
     <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 py-3 first:border-t-0">
       <span className="min-w-48 flex-1">
         <span className="block font-semibold">{NOMBRE_TIPO[tipo]}</span>
-        <span className="text-sm text-slate-500">{actual ? `📁 ${actual.nombre}` : "Sin carpeta: no se guardan en Drive"}</span>
+        <span className="text-sm text-slate-500">{actual ? `📁 ${actual.nombre} › Obra${tipo === "comparativa" ? " › Rubro" : ""}` : "Sin carpeta: no se guardan en Drive"}</span>
+        {actual && <span className="block text-xs text-slate-500">{seGuardaSolo(tipo) ? "Se guardan solas" : "Se guardan cuando tocás Guardar en Drive"}</span>}
       </span>
       {puede && (
         <button type="button" className="btn-secondary" onClick={() => { setAbierto(true); setResultado(null); ir([RAIZ]); }}>

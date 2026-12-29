@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { requerirAdmin } from "@/lib/auth";
 import type { Resultado } from "@/app/acciones";
-import { guardarConexion, leerConexion, tokenDe } from "@/lib/drive/conexion";
+import { guardarConexion, leerConexion, tokenDe, type Conexion } from "@/lib/drive/conexion";
 import { crearCarpeta, leerArchivo, listarCarpeta, MIME_CARPETA, revocar } from "@/lib/drive/google";
-import { guardarEnDrive, marcarPendientes, pendientesDeDrive } from "@/lib/drive/guardar";
+import { comparativasSueltas, guardarEnDrive, marcarPendientes, pendientesDeDrive } from "@/lib/drive/guardar";
 import { mediosPendientes, mudarInforme } from "@/lib/drive/medios";
 import { errorDe, NOMBRE_TIPO, type CarpetaDrive, type TipoDocumento } from "@/lib/drive/tipos";
 
@@ -103,12 +103,24 @@ export type Tanda = { hechos: number; quedan: number; errores: string[] };
  */
 export async function guardarPendientes(desde: string): Promise<Tanda> {
   await requerirAdmin();
+  return porTandas(desde, pendientesDeDrive);
+}
+
+/** Pasa a la carpeta de su rubro una tanda de las comparativas que estaban sueltas en la de la obra. Se llama igual que guardarPendientes. */
+export async function ordenarComparativas(desde: string): Promise<Tanda> {
+  await requerirAdmin();
+  return porTandas(desde, comparativasSueltas, true);
+}
+
+type Falta = { tipo: TipoDocumento; id: string; intentado: string | null };
+
+async function porTandas(desde: string, faltan: (c: Conexion) => Promise<Falta[]>, ordenar = false): Promise<Tanda> {
   const inicio = Date.now();
   const c = await leerConexion();
   if (!c?.refresh_token) return { hechos: 0, quedan: 0, errores: ["Google Drive no está conectado."] };
-  let lista: Awaited<ReturnType<typeof pendientesDeDrive>>;
+  let lista: Falta[];
   try {
-    lista = (await pendientesDeDrive(c)).filter((p) => !p.intentado || Date.parse(p.intentado) < Date.parse(desde));
+    lista = (await faltan(c)).filter((p) => !p.intentado || Date.parse(p.intentado) < Date.parse(desde));
   } catch (e) {
     return { hechos: 0, quedan: 0, errores: [errorDe(e)] };
   }
@@ -119,7 +131,7 @@ export async function guardarPendientes(desde: string): Promise<Tanda> {
   while (n < lista.length && Date.now() - inicio < 25_000) {
     const par = lista.slice(n, n + 2);
     n += par.length;
-    for (const r of await Promise.all(par.map((p) => guardarEnDrive(p.tipo, p.id)))) {
+    for (const r of await Promise.all(par.map((p) => guardarEnDrive(p.tipo, p.id, { ordenar })))) {
       if (r.ok) hechos++;
       else errores.push(r.mensaje);
     }
