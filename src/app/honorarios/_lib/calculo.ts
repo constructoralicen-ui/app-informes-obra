@@ -237,16 +237,12 @@ export interface Columna {
   /** Lo que tiene que quedar repartido. */
   total: number;
 }
-/**
- * El IVA sigue siempre al honorario: se reparte entre las obras de cada colaborador en la misma proporción. Se recalcula
- * entero, así que cambiar un honorario a mano también mueve su IVA.
- */
-export function conIva(celdas: Celdas, personas: { colaborador: Pick<Colaborador, "id">; total: Pick<TotalColaborador, "iva"> }[]): Celdas {
+/** El IVA de cada uno, en partes iguales entre las obras marcadas para llevarlo (`obra|colaborador`), tengan o no honorario suyo. */
+export function conIva(celdas: Celdas, personas: { colaborador: Pick<Colaborador, "id">; total: Pick<TotalColaborador, "iva"> }[], marcadas: Set<string>): Celdas {
   const out = Object.fromEntries(Object.entries(celdas).filter(([k]) => !k.endsWith("|iva")));
   for (const { colaborador: { id }, total } of personas) {
-    if (!total.iva) continue;
-    const honorarios = Object.entries(out).flatMap(([k, v]) => (k.endsWith(`|${id}|honorario`) ? [{ id: k.split("|")[0], peso: v }] : []));
-    for (const [obra, v] of Object.entries(repartir(total.iva, honorarios, 1))) out[clave(obra, id, "iva")] = v;
+    const obras = [...marcadas].filter((k) => k.endsWith(`|${id}`)).map((k) => ({ id: k.split("|")[0], peso: 1 }));
+    for (const [obra, v] of Object.entries(repartir(total.iva, obras, 1))) out[clave(obra, id, "iva")] = v;
   }
   return out;
 }

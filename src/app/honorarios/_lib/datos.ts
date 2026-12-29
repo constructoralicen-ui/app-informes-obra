@@ -37,6 +37,13 @@ export const leerProrrateo = (db: SupabaseClient) =>
   todasLasFilas<Prorrateo & { periodo: string }>((a, b) =>
     db.from("hon_prorrateo").select("*").order("periodo").order("colaborador_id").order("obra_id").order("concepto").range(a, b));
 
+/** Obras que llevaron el IVA de cada colaborador la última vez, antes de ese mes: se proponen de nuevo. */
+export async function leerIvaPrevio(db: SupabaseClient, periodo: string) {
+  const filas = await todasLasFilas<{ periodo: string; colaborador_id: string; obra_id: string }>((a, b) =>
+    db.from("hon_prorrateo").select("periodo, colaborador_id, obra_id").eq("concepto", "iva").lt("periodo", periodo).order("periodo", { ascending: false }).order("colaborador_id").order("obra_id").range(a, b));
+  return filas.filter((f) => f.periodo === filas.find((x) => x.colaborador_id === f.colaborador_id)!.periodo);
+}
+
 /** El mes pedido en la dirección (?mes=2026-12-01) o el último cargado; sin ninguno, el anterior al actual, que es el que se está por pagar. */
 export function mesElegido(pedido: unknown, meses: Mes[]) {
   if (esPeriodo(pedido)) return pedido;

@@ -10,9 +10,10 @@ import { CampoImporte, pesos, Salida, useAccion } from "./campos";
 
 interface Persona { colaborador: Pick<Colaborador, "id" | "nombre" | "puesto">; razon: string; total: TotalColaborador }
 
-export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClickUp, razones, guardado, actividad, asignaciones }: {
+export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClickUp, razones, guardado, actividad, asignaciones, ivaPrevio }: {
   periodo: string; cerrado: boolean; personas: Persona[]; obras: ObraHon[]; conClickUp: boolean; razones: string[];
   guardado: Prorrateo[]; actividad: Actividad[]; asignaciones: { colaborador_id: string; obra_id: string }[];
+  ivaPrevio: { colaborador_id: string; obra_id: string }[];
 }) {
   const { ocupado, resultado, setResultado, correr } = useAccion();
   const [escritas, setCeldas] = useState<Celdas>(() => aCeldas(guardado));
@@ -22,13 +23,19 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
     () => (orden ? [...recibidas].sort((a, b) => orden.indexOf(a.colaborador.id) - orden.indexOf(b.colaborador.id)) : recibidas),
     [recibidas, orden],
   );
-  // Lo confirmado se muestra tal como quedó; mientras está abierto, el IVA acompaña a cada honorario
-  const celdas = useMemo(() => (cerrado ? escritas : conIva(escritas, personas)), [cerrado, escritas, personas]);
+  // Qué obras llevan el IVA de cada uno: las guardadas en este mes o, si todavía no hay, las de la última vez
+  const [llevanIva, setLlevanIva] = useState(() => {
+    const guardadas = guardado.filter((f) => f.concepto === "iva");
+    const previas = ivaPrevio.filter((f) => !guardadas.some((g) => g.colaborador_id === f.colaborador_id) && obras.some((o) => o.id === f.obra_id && o.activa));
+    return new Set([...guardadas, ...previas].map((f) => `${f.obra_id}|${f.colaborador_id}`));
+  });
+  // Lo confirmado se muestra tal como quedó
+  const celdas = useMemo(() => (cerrado ? escritas : conIva(escritas, personas, llevanIva)), [cerrado, escritas, personas, llevanIva]);
   const [factura, setFactura] = useState<Record<string, string>>(() => Object.fromEntries(personas.map((p) => [p.colaborador.id, p.razon])));
   const [maneja, setManeja] = useState(() => new Set(asignaciones.map((a) => `${a.obra_id}|${a.colaborador_id}`)));
   const [agregadas, setAgregadas] = useState<string[]>([]);
   /** Cómo estaba todo al empezar a elegir obras, para poder descartarlo. */
-  const [antes, setAntes] = useState<{ escritas: Celdas; maneja: Set<string>; sinGuardar: boolean } | null>(null);
+  const [antes, setAntes] = useState<{ escritas: Celdas; maneja: Set<string>; llevanIva: Set<string>; sinGuardar: boolean } | null>(null);
   const eligiendo = !!antes;
   const [sinGuardar, setSinGuardar] = useState(false);
 
@@ -68,14 +75,19 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
     setSinGuardar(true);
   }
 
+  function marcarIva(par: string, si: boolean) {
+    setLlevanIva((m) => { const n = new Set(m); if (si) n.add(par); else n.delete(par); return n; });
+    setSinGuardar(true);
+  }
+
   function empezarAElegir() {
     // Las filas que se ven ahora se quedan aunque se desmarquen
     setAgregadas(visibles.map((o) => o.id));
-    setAntes({ escritas, maneja, sinGuardar });
+    setAntes({ escritas, maneja, llevanIva, sinGuardar });
     setResultado(null);
   }
   function descartar() {
-    if (antes) { setCeldas(antes.escritas); setManeja(antes.maneja); setSinGuardar(antes.sinGuardar); }
+    if (antes) { setCeldas(antes.escritas); setManeja(antes.maneja); setLlevanIva(antes.llevanIva); setSinGuardar(antes.sinGuardar); }
     setAntes(null);
   }
 
@@ -127,6 +139,7 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
   };
   const guardar = () => guardarPlanilla(periodo, aFilas(celdas), factura, cambiosDeObras());
   const trabajando = ocupado;
+  const sinObrasDeIva = personas.filter((p) => p.total.iva && ![...llevanIva].some((k) => k.endsWith(`|${p.colaborador.id}`)));
   const ids = personas.map((p) => p.colaborador.id);
   const puestos = new Map(personas.map((p) => [p.colaborador.id, p.colaborador.puesto]));
   const TH = "px-2 py-2 align-bottom text-xs font-semibold text-slate-600";
@@ -144,7 +157,7 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
           <>
             <button type="button" className="btn-primary" disabled={trabajando} onClick={() => correr(guardar, () => { setSinGuardar(false); setAntes(null); })}>{trabajando ? "Guardando…" : "Confirmar obras"}</button>
             <button type="button" className="btn-secondary" disabled={trabajando} onClick={descartar}>Descartar</button>
-            <span className="min-w-0 flex-1 text-sm text-slate-600">Marcá las obras que maneja cada uno. Al marcar o desmarcar se recalcula cuánto va a cada obra de esa persona. Se guarda todo junto al confirmar.</span>
+            <span className="min-w-0 flex-1 text-sm text-slate-600">Marcá las obras que maneja cada uno y, en las columnas de IVA, las que lo llevan. Los importes se recalculan al marcar. Se guarda todo junto al confirmar.</span>
           </>
         ) : (
           <>
@@ -169,6 +182,7 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
       <Salida r={resultado} />
       {!cerrado && faltan.length > 0 && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {sinObrasDeIva.length > 0 && <span className="block">Falta marcar qué obras llevan el IVA de {sinObrasDeIva.map((p) => p.colaborador.nombre).join(", ")}, en Elegir obras de cada uno.</span>}
           Falta cerrar: {faltan.map((f) => `${f.columna.nombre} (${f.falta > 0 ? "faltan" : "sobran"} ${pesos(Math.abs(f.falta))})`).join(", ")}.
         </p>
       )}
@@ -225,15 +239,16 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
                   {columnas.map((c) => {
                     const k = clave(o.id, c.colaborador_id, c.concepto);
                     const par = `${o.id}|${c.colaborador_id}`;
-                    const suya = maneja.has(par);
-                    const fijo = cerrado || c.concepto === "iva" || (eligiendo && !suya);
+                    const esIva = c.concepto === "iva";
+                    const suya = (esIva ? llevanIva : maneja).has(par);
+                    const fijo = cerrado || esIva || (eligiendo && !suya);
                     return (
                       <td key={c.clave} className={`whitespace-nowrap px-1 py-1 text-right tabular-nums ${suya ? "bg-celeste/10" : ""}`}>
                         <span className="flex items-center justify-end gap-2">
-                          {eligiendo && c.concepto === "honorario" && (
+                          {eligiendo && (
                             <input
-                              type="checkbox" className="h-4 w-4 shrink-0" checked={suya} disabled={trabajando} aria-label={`${c.nombre} maneja ${o.nombre}`}
-                              onChange={(e) => marcar(personas.find((p) => p.colaborador.id === c.colaborador_id)!, o.id, e.target.checked)}
+                              type="checkbox" className="h-4 w-4 shrink-0" checked={suya} disabled={trabajando} aria-label={esIva ? `${c.nombre} en ${o.nombre}` : `${c.nombre} maneja ${o.nombre}`}
+                              onChange={(e) => (esIva ? marcarIva(par, e.target.checked) : marcar(personas.find((p) => p.colaborador.id === c.colaborador_id)!, o.id, e.target.checked))}
                             />
                           )}
                           {fijo ? <span className="min-w-24 px-1">{celdas[k] ? pesos(celdas[k]) : "—"}</span> : (
@@ -260,8 +275,8 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
         </table>
       </div>
       <div className="flex flex-wrap items-center gap-4 text-sm text-slate-500">
-        <span><span className="mr-1 inline-block h-3 w-3 rounded bg-celeste/30 align-middle" />Obra que maneja ese colaborador</span>
-        <span>Se reparte el honorario completo: los adelantos no bajan el costo de las obras. El IVA va a cada obra en proporción al honorario.</span>
+        <span><span className="mr-1 inline-block h-3 w-3 rounded bg-celeste/30 align-middle" />Obra que maneja ese colaborador o que lleva su IVA</span>
+        <span>Se reparte el honorario completo: los adelantos no bajan el costo de las obras. El IVA va en partes iguales a las obras marcadas.</span>
         <button type="button" className="text-celeste hover:underline" onClick={async () => { await guardarOrden([]); setOrden(null); }}>Ordenar colaboradores por puesto</button>
         {!cerrado && ocultas.length > 0 && (
           <select aria-label="Agregar otra obra" className="input w-auto" value="" onChange={(e) => setAgregadas((a) => [...a, e.target.value])}>
