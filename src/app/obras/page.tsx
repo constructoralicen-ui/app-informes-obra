@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requerirSesion, requerirUsuario } from "@/lib/auth";
 import { CLIENTES, clienteDe } from "@/lib/clientes";
 import { AutoRefrescar } from "@/components/AutoRefrescar";
+import { BotonInicio } from "@/components/BotonInicio";
 import { EstadoBadge } from "@/components/EstadoBadge";
 import { puedeEditar, puedeVer, puedeVerObras, sectorDe } from "@/lib/permisos";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
@@ -40,8 +41,8 @@ export default async function ObrasPage({ searchParams }: PageProps<"/obras">) {
         </div>
       )}
       <div>
-        <Link href="/" className="text-sm text-slate-500 hover:underline">← Inicio</Link>
-        <h1 className="text-2xl font-bold">{tipo ? TIPOS[tipo].plural : "Obras"}</h1>
+        <BotonInicio />
+        <h1 className="mt-3 text-2xl font-bold">{tipo ? TIPOS[tipo].plural : "Obras"}</h1>
         <p className="text-slate-500">Elegí una obra para ver o cargar {tipo === "semanal" ? "partes semanales" : tipo === "visita" ? "informes de visita" : "informes y partes"}.</p>
       </div>
 

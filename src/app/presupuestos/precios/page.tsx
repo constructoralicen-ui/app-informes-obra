@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotonInicio } from "@/components/BotonInicio";
 import { BuscadorPrecios, type Sugerencia } from "@/components/presupuestos/BuscadorPrecios";
 import { puedeBackPresupuestos, requerirSector, requerirSesion } from "@/lib/auth";
 import { coincide } from "@/lib/presupuestos/busqueda";
@@ -85,10 +86,8 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
     <EdicionBase permitida={puedeBackPresupuestos(perfil)}>
     <div className="space-y-5">
       <div>
-        <Link href="/" className="text-sm text-slate-500 hover:text-slate-800">
-          ← Inicio
-        </Link>
-        <h1 className="text-2xl font-bold">{VISTAS[vista].titulo}</h1>
+        <BotonInicio />
+        <h1 className="mt-3 text-2xl font-bold">{VISTAS[vista].titulo}</h1>
         <p className="text-sm text-slate-500">
           Precios vigentes, por unidad.{" "}
           {vista === "mdo" && <>La mano de obra está <b>sin IVA</b>.</>}

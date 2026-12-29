@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { puedeBackPresupuestos, requerirUsuario } from "@/lib/auth";
-import { puedeVerEnlace } from "@/lib/permisos";
+import { puedeVerEnlace, puedeVerObras } from "@/lib/permisos";
 import { AnchoCompleto } from "@/components/AnchoCompleto";
 import { IlustracionObra } from "@/components/IlustracionObra";
+import { ObrasRapidas } from "@/components/ObrasRapidas";
 import { PorAprobar } from "@/components/PorAprobar";
 
 interface Acceso {
@@ -17,9 +18,10 @@ interface Acceso {
 
 const COSTOS = "from-navy to-navy-oscuro";
 // Mismos colores que en el resto de la app: informe coral, parte celeste, presupuestos azul
-const GRUPOS: { titulo: string; grilla: string; accesos: Acceso[] }[] = [
+const GRUPOS: { titulo: string; href?: string; grilla: string; accesos: Acceso[] }[] = [
   {
-    titulo: "Obra",
+    titulo: "Obras",
+    href: "/obras",
     grilla: "grid-cols-2",
     accesos: [
       {
@@ -67,7 +69,7 @@ const GRUPOS: { titulo: string; grilla: string; accesos: Acceso[] }[] = [
   },
 ];
 
-/** Página de inicio: accesos sin consultas, para que abra enseguida. Lo pendiente de aprobar aparece cuando llega. */
+/** Página de inicio: accesos sin consultas, para que abra enseguida. Las obras y lo pendiente de aprobar aparecen cuando llegan. */
 export default async function Inicio() {
   const { perfil } = await requerirUsuario();
   const grupos = GRUPOS.map((g) => ({ ...g, accesos: g.accesos.filter((a) => puedeVerEnlace(perfil, a.href)) })).filter((g) => g.accesos.length);
@@ -86,10 +88,17 @@ export default async function Inicio() {
 
       {puedeBackPresupuestos(perfil) && <Suspense><PorAprobar /></Suspense>}
 
-      <div className="grid gap-8 lg:grid-cols-2 lg:gap-6">
+      <div className="grid gap-8 lg:grid-cols-2 lg:items-start lg:gap-6">
         {grupos.map((g) => (
           <section key={g.titulo} className={`grid grid-rows-[auto_1fr] gap-3 ${g.grilla}`}>
-            <h2 className="col-span-full text-xl font-bold">{g.titulo}</h2>
+            <h2 className="col-span-full text-xl font-bold">
+              {g.href ? (
+                <Link href={g.href} className="group/titulo inline-flex items-center gap-2 hover:text-coral">
+                  {g.titulo}
+                  <span className="text-sm font-normal text-slate-500 group-hover/titulo:text-coral">Ver todas →</span>
+                </Link>
+              ) : g.titulo}
+            </h2>
             {g.accesos.map((a) => (
               <Link
                 key={a.href}
@@ -105,6 +114,7 @@ export default async function Inicio() {
                 </span>
               </Link>
             ))}
+            {g.href === "/obras" && puedeVerObras(perfil) && <Suspense><ObrasRapidas /></Suspense>}
           </section>
         ))}
       </div>
