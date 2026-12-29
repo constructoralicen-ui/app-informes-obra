@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requerirSector, requerirSesion } from "@/lib/auth";
 import { puedeEditar, puedeVer } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
+import { BotonInicio } from "@/components/BotonInicio";
 import { BotonNuevo } from "@/components/BotonNuevo";
 import { crearPresupuesto } from "./acciones";
 import { nombrePresupuesto, obraDe } from "@/lib/presupuestos/calculo";
@@ -76,9 +77,11 @@ export default async function PresupuestosPage() {
         </form>
         </BotonNuevo>
       )}
+      {celular && puedeEditar(perfil, "presupuestos") && <p className="card text-sm text-slate-600">Para hacer un presupuesto nuevo, entrá desde la computadora. En el celular se pueden ver y compartir.</p>}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-celeste">Presupuestos</p>
+          <BotonInicio />
+          <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-celeste">Presupuestos</p>
           <h1 className="text-2xl font-bold">Presupuestos de obra</h1>
         </div>
         {puedeVer(perfil, "precios") && <Link href="/presupuestos/precios" className="btn-secondary">🔎 Consultar precios</Link>}

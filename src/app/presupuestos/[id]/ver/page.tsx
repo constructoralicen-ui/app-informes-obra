@@ -8,6 +8,7 @@ import { cargarConsumos, cargarPresupuesto } from "@/lib/presupuestos/datos";
 import { datosPedido } from "@/lib/presupuestos/datosPedido";
 import { enlacePedido, textoMateriales } from "@/lib/presupuestos/pedidoMateriales";
 import { BotonDrive } from "@/components/drive/BotonDrive";
+import { BotonInicio } from "@/components/BotonInicio";
 import { driveActivo } from "@/lib/drive/conexion";
 import { CompartirPdf } from "@/components/CompartirPdf";
 import { EdicionBase } from "@/components/presupuestos/EditarBase";
@@ -44,8 +45,11 @@ export default async function VerPresupuestoPage({ params }: PageProps<"/presupu
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       <div>
-        <Link href="/presupuestos" className="text-sm text-slate-500 hover:text-slate-800">← Presupuestos</Link>
-        <h1 className="break-words text-2xl font-bold">{nombrePresupuesto(p)}</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <BotonInicio />
+          <Link href="/presupuestos" className="text-sm text-slate-500 hover:text-slate-800">← Presupuestos</Link>
+        </div>
+        <h1 className="mt-3 break-words text-2xl font-bold">{nombrePresupuesto(p)}</h1>
         <p className="text-slate-500">
           {obraDe(p) ?? "Sin obra"} ·{" "}
           {new Date(p.updated_at).toLocaleDateString("es-AR", { dateStyle: "medium", timeZone: "America/Argentina/Buenos_Aires" })}

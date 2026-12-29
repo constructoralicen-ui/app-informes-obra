@@ -11,6 +11,7 @@ import { driveActivo } from "@/lib/drive/conexion";
 import { EdicionBase } from "@/components/presupuestos/EditarBase";
 import { EditorPresupuesto } from "@/components/presupuestos/EditorPresupuesto";
 import { SugerirPrecios } from "@/components/presupuestos/SugerirPrecio";
+import { BotonInicio } from "@/components/BotonInicio";
 import { BotonConfirmar } from "@/components/presupuestos/BotonConfirmar";
 import { duplicarPresupuesto, eliminarPresupuesto } from "../acciones";
 
@@ -39,6 +40,7 @@ export default async function PresupuestoPage({ params }: PageProps<"/presupuest
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3 text-sm">
+        <BotonInicio />
         <Link href="/presupuestos" className="text-slate-500 hover:text-slate-800">← Presupuestos</Link>
         <span className="text-slate-400">·</span>
         <span className="text-slate-500">Creado por {p.profiles?.nombre ?? p.profiles?.email ?? "—"}</span>

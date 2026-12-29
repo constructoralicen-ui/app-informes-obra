@@ -3,6 +3,7 @@ import { puedeEditar } from "@/lib/permisos";
 import { esCelular } from "@/lib/dispositivo";
 import { faltaMigracion } from "@/lib/comparativas/datos";
 import { COLUMNAS_LISTA, ComparativasPorRubro, type FilaComparativa } from "@/components/comparativas/ListaComparativas";
+import { BotonInicio } from "@/components/BotonInicio";
 import { BotonNuevo } from "@/components/BotonNuevo";
 import { NuevaComparativa } from "@/components/comparativas/NuevaComparativa";
 
@@ -35,8 +36,10 @@ export default async function ComparativasPage() {
   return (
     <div className="space-y-6">
       {arma && !error && <BotonNuevo texto="Nueva comparativa"><NuevaComparativa obras={obrasEditables} /></BotonNuevo>}
+      {celular && puedeEditar(perfil, "presupuestos") && <p className="card text-sm text-slate-600">Para hacer una comparativa nueva, entrá desde la computadora. En el celular se pueden ver y compartir.</p>}
       <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-celeste">Comparativas</p>
+        <BotonInicio />
+        <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-celeste">Comparativas</p>
         <h1 className="text-2xl font-bold">Comparativas de proveedores</h1>
       </div>
       {error && <p className="card text-sm text-amber-800">{faltaMigracion(error) ? "Falta ejecutar la migración 026 en Supabase." : error.message}</p>}

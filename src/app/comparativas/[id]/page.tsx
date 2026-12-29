@@ -13,6 +13,7 @@ import { cargarMadre } from "@/lib/presupuestos/datos";
 import { ajustesGuia } from "@/lib/presupuestos/datosPedido";
 import { subobrasDe } from "@/lib/subobras";
 import { EditorComparativa } from "@/components/comparativas/EditorComparativa";
+import { BotonInicio } from "@/components/BotonInicio";
 import { BotonConfirmar } from "@/components/presupuestos/BotonConfirmar";
 import { SugerirPrecios } from "@/components/presupuestos/SugerirPrecio";
 import { eliminarComparativa } from "../acciones";
@@ -59,6 +60,7 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3 text-sm">
+        <BotonInicio />
         <Link href={c.obra_id ? `/obras/${c.obra_id}?ver=comparativas` : "/comparativas"} className="text-slate-500 hover:text-slate-800">← {c.obras?.nombre ?? "Comparativas"}</Link>
         <span className="text-slate-400">·</span>
         <span className="text-slate-500">Creada por {c.profiles?.nombre ?? c.profiles?.email ?? "—"}</span>
