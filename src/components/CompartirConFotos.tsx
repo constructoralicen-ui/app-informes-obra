@@ -9,7 +9,7 @@ import { bajar, obtenerPdf } from "@/lib/archivosWeb";
 const MAX_ARCHIVOS = 10;
 const MAX_BYTES = 45 * 1024 * 1024;
 
-type Listo = { pdf: File; fotos: File[]; obra: string; titulo: string; copias: number; fallidas: number[] };
+type Listo = { pdf: File; fotos: File[]; cartel: File | null; obra: string; titulo: string; copias: number; fallidas: number[] };
 
 /** Reparte los archivos en envíos que el celular acepte. */
 function enEnvios(archivos: File[]) {
@@ -28,9 +28,46 @@ function enEnvios(archivos: File[]) {
   return envios;
 }
 
+/**
+ * Imagen con el nombre de la obra, para que viaje en el mismo envío que las fotos. No va como texto porque el iPhone, si hay
+ * texto, descarta los archivos, y WhatsApp en Android hace lo mismo cuando el envío mezcla PDF y fotos.
+ */
+async function hacerCartel(obra: string, titulo: string): Promise<File | null> {
+  const lienzo = document.createElement("canvas");
+  lienzo.width = 1600;
+  lienzo.height = 900;
+  const c = lienzo.getContext("2d");
+  if (!c) return null;
+  c.fillStyle = "#15181f";
+  c.fillRect(0, 0, 1600, 900);
+  c.fillStyle = "#ffffff";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  // La letra más grande con la que el nombre entra en tres renglones
+  let renglones: string[] = [];
+  let alto = 150;
+  for (; alto >= 50; alto -= 10) {
+    c.font = `bold ${alto}px sans-serif`;
+    renglones = [];
+    for (const palabra of obra.split(/\s+/)) {
+      const junto = [renglones.at(-1), palabra].filter(Boolean).join(" ");
+      if (renglones.length && c.measureText(junto).width <= 1400) renglones[renglones.length - 1] = junto;
+      else renglones.push(palabra);
+    }
+    if (renglones.length <= 3 && renglones.every((x) => c.measureText(x).width <= 1400)) break;
+  }
+  renglones.forEach((x, i) => c.fillText(x, 800, 420 + (i - (renglones.length - 1) / 2) * alto * 1.2, 1500));
+  c.font = "44px sans-serif";
+  c.fillStyle = "#b8bec9";
+  c.fillText(titulo, 800, 790, 1500);
+  const blob = await new Promise<Blob | null>((ok) => lienzo.toBlob(ok, "image/jpeg", 0.9));
+  const nombre = obra.normalize("NFD").replace(/[^\w ]+/g, "").trim().replace(/\s+/g, "-") || "obra";
+  return blob && new File([blob], `${nombre}.jpg`, { type: "image/jpeg" });
+}
+
 const sePuede = (datos: ShareData) => typeof navigator !== "undefined" && !!navigator.canShare?.(datos);
 
-/** Compartir un parte: el PDF, sus fotos originales sueltas y después el nombre de la obra. Cada envío necesita su propio toque. */
+/** Compartir un parte de una vez: el PDF, sus fotos originales sueltas y el nombre de la obra. Cada envío necesita su propio toque. */
 export function CompartirConFotos({ informeId, onCerrar }: { informeId: string; onCerrar: () => void }) {
   const [avance, setAvance] = useState({ hechos: 0, total: 0 });
   const [listo, setListo] = useState<Listo | null>(null);
@@ -70,7 +107,8 @@ export function CompartirConFotos({ informeId, onCerrar }: { informeId: string; 
         }
       };
       const [pdf] = await Promise.all([obtenerPdf(`/api/informes/${informeId}/pdf`, signal).finally(contar), ...Array.from({ length: 4 }, bajarFotos)]);
-      setListo({ pdf, obra, titulo, copias, fotos: archivos.filter((a) => !!a), fallidas: archivos.flatMap((a, i) => (a ? [] : [i + 1])) });
+      const cartel = obra ? await hacerCartel(obra, titulo) : null;
+      setListo({ pdf, cartel, obra, titulo, copias, fotos: archivos.filter((a) => !!a), fallidas: archivos.flatMap((a, i) => (a ? [] : [i + 1])) });
     })().catch((e) => {
       if (!signal.aborted) setError(e instanceof Error ? e.message : "No se pudo preparar.");
       corte.abort();
@@ -116,12 +154,23 @@ export function CompartirConFotos({ informeId, onCerrar }: { informeId: string; 
     hecho("descarga");
   }
 
-  const envios = !listo
+  const de = (i: number, n: number) => (n > 1 ? ` (${i + 1} de ${n})` : "");
+  // Separadas, las fotos son todas del mismo tipo: ahí Android sí deja mandar el nombre como texto junto con ellas
+  const conTexto = separado && !!listo?.obra && /android/i.test(navigator.userAgent);
+  const cartel = listo?.cartel ? [listo.cartel] : [];
+  const envios: { nombre: string; archivos: File[]; texto?: string }[] = !listo
     ? []
     : separado
-      ? [{ nombre: "el PDF", archivos: [listo.pdf] }, ...enEnvios(listo.fotos).map((archivos, i, t) => ({ nombre: `las fotos${t.length > 1 ? ` (${i + 1} de ${t.length})` : ""}`, archivos }))]
-      : enEnvios([listo.pdf, ...listo.fotos]).map((archivos, i, t) => ({
-          nombre: i ? `más fotos (${i + 1} de ${t.length})` : listo.fotos.length ? `PDF y fotos${t.length > 1 ? ` (1 de ${t.length})` : ""}` : "el PDF",
+      ? [
+          { nombre: "el PDF", archivos: [listo.pdf] },
+          ...enEnvios([...listo.fotos, ...(conTexto ? [] : cartel)]).map((archivos, i, t) => ({
+            nombre: `las fotos y el nombre${de(i, t.length)}`,
+            archivos,
+            texto: conTexto && i === t.length - 1 ? listo.obra : undefined,
+          })),
+        ]
+      : enEnvios([listo.pdf, ...listo.fotos, ...cartel]).map((archivos, i, t) => ({
+          nombre: `${listo.fotos.length ? "PDF, fotos" : "PDF"}${listo.cartel ? (listo.fotos.length ? " y nombre" : " y nombre de la obra") : ""}${de(i, t.length)}`,
           archivos,
         }));
   const comparte = envios.length > 0 && envios.every((e) => sePuede({ files: e.archivos }));
@@ -156,17 +205,17 @@ export function CompartirConFotos({ informeId, onCerrar }: { informeId: string; 
             )}
             {comparte ? (
               <>
-                <p className="text-sm text-slate-600">Tocá los botones en orden y elegí en cada uno el mismo contacto.</p>
+                <p className="text-sm text-slate-600">
+                  {envios.length > 1
+                    ? "Tocá los botones en orden y elegí en cada uno el mismo contacto."
+                    : "Sale todo en un solo envío."}{" "}
+                  {!conTexto && listo.cartel && `El nombre de la obra va como imagen, al final${listo.fotos.length ? " de las fotos" : ""}.`}
+                </p>
                 {envios.map((e, i) => (
-                  <button key={`${separado}-${i}`} className="btn-primary w-full" onClick={() => compartir(`${separado}-${i}`, { files: e.archivos, title: listo.titulo })}>
-                    {tilde(`${separado}-${i}`)}{i + 1}. Enviar {e.nombre}
+                  <button key={`${separado}-${i}`} className="btn-primary w-full" onClick={() => compartir(`${separado}-${i}`, { files: e.archivos, title: listo.titulo, ...(e.texto && { text: e.texto }) })}>
+                    {tilde(`${separado}-${i}`)}{envios.length > 1 ? `${i + 1}. ` : ""}Enviar {e.nombre}
                   </button>
                 ))}
-                {listo.obra && (
-                  <button className="btn-primary w-full" onClick={() => compartir("obra", { text: listo.obra })}>
-                    {tilde("obra")}{envios.length + 1}. Enviar el nombre: {listo.obra}
-                  </button>
-                )}
               </>
             ) : (
               <p className="text-sm text-slate-600">Este navegador no comparte archivos directamente: descargalos, adjuntalos y pegá el nombre de la obra.</p>
@@ -174,6 +223,9 @@ export function CompartirConFotos({ informeId, onCerrar }: { informeId: string; 
             <div className="flex flex-wrap gap-2">
               {comparte && listo.fotos.length > 0 && !separado && (
                 <button className="btn-secondary" onClick={() => compartir("solo", { files: [listo.pdf], title: listo.titulo })}>{tilde("solo")}Solo el PDF</button>
+              )}
+              {comparte && listo.obra && (
+                <button className="btn-secondary" onClick={() => compartir("obra", { text: listo.obra })}>{tilde("obra")}Nombre como mensaje</button>
               )}
               <button className={comparte ? "btn-secondary" : "btn-primary"} onClick={() => descargar([listo.pdf, ...listo.fotos])}>
                 {tilde("descarga")}{listo.fotos.length ? `Descargar PDF y ${listo.fotos.length === 1 ? "la foto" : `${listo.fotos.length} fotos`}` : "Descargar PDF"}
