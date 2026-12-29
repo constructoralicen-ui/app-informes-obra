@@ -1,10 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { puedeBackPresupuestos, requerirUsuario } from "@/lib/auth";
-import { puedeVerEnlace, puedeVerObras } from "@/lib/permisos";
+import { puedeVerEnlace } from "@/lib/permisos";
 import { AnchoCompleto } from "@/components/AnchoCompleto";
 import { IlustracionObra } from "@/components/IlustracionObra";
-import { ObrasRapidas } from "@/components/ObrasRapidas";
 import { PorAprobar } from "@/components/PorAprobar";
 
 interface Acceso {
@@ -15,6 +14,9 @@ interface Acceso {
   icono: string;
   fondo: string;
 }
+
+/** Enlaces rápidos del sector Obras: páginas de afuera de la app. Sin ninguno, no se muestra nada. */
+const ENLACES_OBRAS: { nombre: string; href: string }[] = [];
 
 const COSTOS = "from-navy to-navy-oscuro";
 // Mismos colores que en el resto de la app: informe coral, parte celeste, presupuestos azul
@@ -69,7 +71,7 @@ const GRUPOS: { titulo: string; href?: string; grilla: string; accesos: Acceso[]
   },
 ];
 
-/** Página de inicio: accesos sin consultas, para que abra enseguida. Las obras y lo pendiente de aprobar aparecen cuando llegan. */
+/** Página de inicio: accesos sin consultas, para que abra enseguida. Lo pendiente de aprobar aparece cuando llega. */
 export default async function Inicio() {
   const { perfil } = await requerirUsuario();
   const grupos = GRUPOS.map((g) => ({ ...g, accesos: g.accesos.filter((a) => puedeVerEnlace(perfil, a.href)) })).filter((g) => g.accesos.length);
@@ -114,7 +116,16 @@ export default async function Inicio() {
                 </span>
               </Link>
             ))}
-            {g.href === "/obras" && puedeVerObras(perfil) && <Suspense><ObrasRapidas /></Suspense>}
+            {g.href === "/obras" && ENLACES_OBRAS.length > 0 && (
+              <nav aria-label="Enlaces rápidos" className="col-span-full grid gap-2 sm:grid-cols-2">
+                {ENLACES_OBRAS.map((e) => (
+                  <a key={e.href} href={e.href} target="_blank" rel="noreferrer" className="btn-secondary min-w-0 justify-between">
+                    <span className="truncate" title={e.nombre}>{e.nombre}</span>
+                    <span aria-hidden>↗</span>
+                  </a>
+                ))}
+              </nav>
+            )}
           </section>
         ))}
       </div>
