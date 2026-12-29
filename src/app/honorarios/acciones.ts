@@ -6,7 +6,7 @@ import { requerirAdmin } from "@/lib/auth";
 import { idDeLista, nombreLista, normalizar } from "@/lib/clickup";
 import { clienteDe } from "@/lib/clientes";
 import { pagosDelMes } from "./_lib/actividad";
-import { aCeldas, centavos, columnasDe, diferencias, esPeriodo, FUENTES_IPC, nombreMes, TIPOS_NOVEDAD, type Prorrateo, type TipoNovedad } from "./_lib/calculo";
+import { aCeldas, centavos, columnasDe, diferencias, esPeriodo, FUENTES_IPC, nombreMes, ORDEN_A_MANO, TIPOS_NOVEDAD, type Prorrateo, type TipoNovedad } from "./_lib/calculo";
 import { cargarMes, leerColaboradores, leerConfig, leerEstimaciones, leerObras, sin } from "./_lib/datos";
 import { exportarMes, BUCKET } from "./_lib/exportar";
 import { buscarEstimaciones } from "./_lib/estimaciones";
@@ -112,20 +112,40 @@ export async function guardarColaborador(_: Resultado | null, f: FormData) {
     if (!datos.razon_social) throw new Error("Falta la razón social.");
     const { error } = id
       ? await db.from("hon_colaboradores").update(datos).eq("id", id)
-      : await db.from("hon_colaboradores").insert({ ...datos, orden: (await leerColaboradores(db)).reduce((a, c) => Math.max(a, c.orden), 0) + 1 });
+      : await db.from("hon_colaboradores").insert({ ...datos, orden: 0 });
     if (error) throw new Error(error.code === "23505" ? "Ya hay un colaborador con ese nombre." : error.message);
     return `${nombre}: guardado.`;
   });
 }
 
-export async function asignarObra(colaborador_id: string, obra_id: string, asignada: boolean) {
+export interface CambioObras { colaborador_id: string; agregar: string[]; quitar: string[] }
+async function aplicarObras(db: SupabaseClient, cambios: CambioObras[]) {
+  const altas = cambios.flatMap((c) => c.agregar.map((obra_id) => ({ colaborador_id: c.colaborador_id, obra_id })));
+  if (altas.length) sin(await db.from("hon_asignaciones").upsert(altas, { ignoreDuplicates: true }));
+  await Promise.all(cambios.filter((c) => c.quitar.length).map(async (c) =>
+    sin(await db.from("hon_asignaciones").delete().eq("colaborador_id", c.colaborador_id).in("obra_id", c.quitar))));
+}
+
+/** Guarda juntas todas las obras que se marcaron o desmarcaron. */
+export async function guardarObrasDe(cambios: CambioObras[]) {
   return hacer(async (db) => {
-    sin(
-      asignada
-        ? await db.from("hon_asignaciones").upsert({ colaborador_id, obra_id }, { ignoreDuplicates: true })
-        : await db.from("hon_asignaciones").delete().eq("colaborador_id", colaborador_id).eq("obra_id", obra_id),
-    );
-    return "Obras actualizadas.";
+    await aplicarObras(db, cambios);
+    return "Obras guardadas.";
+  });
+}
+
+/** Posición de cada colaborador en la planilla y en los archivos; sin ids, vuelve al orden por puesto. */
+export async function ordenar(ids: string[]) {
+  return hacer(async (db) => {
+    if (!ids.length) sin(await db.from("hon_colaboradores").update({ orden: 0 }).gte("orden", 0));
+    else {
+      // Los que no están en la planilla de este mes conservan su posición
+      const orden = (await leerColaboradores(db)).map((c) => c.id);
+      const elegidos = ids.filter((id) => orden.includes(id));
+      const final = orden.map((id) => (elegidos.includes(id) ? elegidos[orden.filter((x) => elegidos.includes(x)).indexOf(id)] : id));
+      await Promise.all(final.map(async (id, i) => sin(await db.from("hon_colaboradores").update({ orden: ORDEN_A_MANO + i }).eq("id", id))));
+    }
+    return "Orden guardado.";
   });
 }
 
@@ -245,13 +265,14 @@ export async function traerActividad(periodo: string) {
   });
 }
 
-export async function guardarPlanilla(periodo: string, filas: Prorrateo[], razones: Record<string, string>) {
+export async function guardarPlanilla(periodo: string, filas: Prorrateo[], razones: Record<string, string>, obras: CambioObras[] = []) {
   return hacer(async (db) => {
     if (!esPeriodo(periodo)) throw new Error("El mes no es válido.");
     if (filas.some((f) => !esNumero(f.importe) || f.importe < 0)) throw new Error("Hay un importe que no es válido.");
     const validas = (await leerConfig(db)).razones;
     const actuales = Object.fromEntries((await cargarMes(db, periodo)).personas.map((p) => [p.colaborador.id, p.honorario.razon_social]));
     if (Object.entries(razones).some(([id, r]) => !validas.includes(r) && actuales[id] !== r)) throw new Error("La razón social no es válida.");
+    await aplicarObras(db, obras);
     sin(await db.rpc("hon_guardar_planilla", { p_periodo: periodo, p_filas: filas, p_razones: razones }));
     return "Planilla guardada.";
   });

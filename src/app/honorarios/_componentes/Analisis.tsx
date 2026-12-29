@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { acumulado, mesCorto } from "../_lib/calculo";
 import { cruzar, DIMENSIONES, etiqueta, type Dimension, type Hecho } from "../_lib/analisis";
-import { miles, pct, pesos, TD, TH } from "./campos";
+import { pct, pesos, TD, TH } from "./campos";
 
 type Fuente = "ganado" | "costo";
 interface Consulta { titulo: string; fuente: Fuente; filas: Dimension; columnas: Dimension | "" }
@@ -106,12 +106,12 @@ export function Analisis({ ganado, costo, bases, ajustes }: { ganado: Hecho[]; c
                         {etiqueta(c.filas, f)}
                         <span aria-hidden className="mt-0.5 block h-1 rounded bg-celeste" style={{ width: `${Math.max(0, (t.totalFila.get(f)! / mayor) * 100)}%` }} />
                       </td>
-                      <td className={`${TD} font-semibold`}>{miles(t.totalFila.get(f)!)}</td>
-                      {t.columnas.map((x) => <td key={x} className={TD}>{t.celda(f, x) ? miles(t.celda(f, x)) : "—"}</td>)}
+                      <td className={`${TD} font-semibold`}>{pesos(t.totalFila.get(f)!)}</td>
+                      {t.columnas.map((x) => <td key={x} className={TD}>{t.celda(f, x) ? pesos(t.celda(f, x)) : "—"}</td>)}
                     </tr>
                   ))}
                 </tbody>
-                <tfoot className="border-t border-slate-300 font-bold"><tr><td className={TD}>Total</td><td className={TD}>{miles(t.total)}</td>{t.columnas.map((x) => <td key={x} className={TD}>{miles(t.totalColumna.get(x)!)}</td>)}</tr></tfoot>
+                <tfoot className="border-t border-slate-300 font-bold"><tr><td className={TD}>Total</td><td className={TD}>{pesos(t.total)}</td>{t.columnas.map((x) => <td key={x} className={TD}>{pesos(t.totalColumna.get(x)!)}</td>)}</tr></tfoot>
               </table>
             </div>
           )}
@@ -151,9 +151,9 @@ function Ajustes({ bases, ajustes }: { bases: { periodo: string; colaborador: st
             {filas.map((f) => (
               <tr key={f.colaborador}>
                 <td className={`${TD} font-semibold`}>{f.colaborador}</td>
-                <td className={TD}>{miles(f.primera.base)} <span className="text-xs text-slate-500">{mesCorto(f.primera.periodo)}</span></td>
-                <td className={TD}>{miles(f.ultima.base)} <span className="text-xs text-slate-500">{mesCorto(f.ultima.periodo)}</span></td>
-                <td className={TD}>{miles(f.ultima.base - f.primera.base)}</td>
+                <td className={TD}>{pesos(f.primera.base)} <span className="text-xs text-slate-500">{mesCorto(f.primera.periodo)}</span></td>
+                <td className={TD}>{pesos(f.ultima.base)} <span className="text-xs text-slate-500">{mesCorto(f.ultima.periodo)}</span></td>
+                <td className={TD}>{pesos(f.ultima.base - f.primera.base)}</td>
                 <td className={`${TD} font-semibold`}>{pct(f.ultima.base / f.primera.base - 1)}</td>
               </tr>
             ))}

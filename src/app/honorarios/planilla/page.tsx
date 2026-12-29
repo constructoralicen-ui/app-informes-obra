@@ -20,7 +20,7 @@ export default async function PlanillaPage({ searchParams }: PageProps<"/honorar
         key={`${periodo}-${d.mes?.estado}`}
         periodo={periodo}
         cerrado={d.mes?.estado === "confirmado"}
-        personas={d.personas.map((p) => ({ colaborador: { id: p.colaborador.id, nombre: p.colaborador.nombre }, razon: p.honorario.razon_social, total: p.total }))}
+        personas={d.personas.map((p) => ({ colaborador: { id: p.colaborador.id, nombre: p.colaborador.nombre, puesto: p.colaborador.puesto }, razon: p.honorario.razon_social, total: p.total }))}
         obras={d.obras}
         conClickUp={!!d.config.lista_clickup}
         razones={d.config.razones}

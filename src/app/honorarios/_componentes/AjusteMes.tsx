@@ -16,7 +16,7 @@ interface Fila {
 }
 
 /** Ajuste del mes: el porcentaje, el recomendado y el honorario base que queda para cada uno. */
-export function AjusteMes({ periodo, mes, filas, estimaciones, redondeo, recomendacion: r }: { periodo: string; mes: Mes | null; filas: Fila[]; estimaciones: Estimacion[]; redondeo: number; recomendacion: Recomendacion | null }) {
+export function AjusteMes({ periodo, mes, filas, estimaciones, redondeo, recomendacion: r, oficial }: { periodo: string; mes: Mes | null; filas: Fila[]; estimaciones: Estimacion[]; redondeo: number; recomendacion: Recomendacion | null; oficial: { periodo: string; ipc: number } | null }) {
   // Mientras no se elija otro, vale el recomendado, que cambia al sumar estimaciones
   const [elegido, setPct] = useState(mes?.pct ?? null);
   const pct = elegido ?? r?.sugerido ?? 0;
@@ -62,7 +62,7 @@ export function AjusteMes({ periodo, mes, filas, estimaciones, redondeo, recomen
           )}
         </div>
       </div>}
-      {!primero && <ReferenciasIpc periodo={periodo} estimaciones={estimaciones} publicado={r?.origen === "indec"} />}
+      {!primero && <ReferenciasIpc periodo={periodo} estimaciones={estimaciones} publicado={r?.origen === "indec"} oficial={oficial} />}
 
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
@@ -85,7 +85,7 @@ export function AjusteMes({ periodo, mes, filas, estimaciones, redondeo, recomen
                       {!cerrado && c != null && f.id in aMano && b !== c && (
                         <button type="button" className="text-xs text-celeste hover:underline" onClick={() => setAMano((m) => Object.fromEntries(Object.entries(m).filter(([id]) => id !== f.id)))}>usar el calculado</button>
                       )}
-                      <CampoImporte aria-label={`Honorario base de ${f.nombre}`} className="input w-36 px-2 py-1.5 text-right" disabled={cerrado} valor={b} onCambio={(n) => setAMano((m) => ({ ...m, [f.id]: n }))} />
+                      <CampoImporte aria-label={`Honorario base de ${f.nombre}`} className="input w-36 px-2 py-1.5 text-right" disabled={cerrado} moneda valor={b} onCambio={(n) => setAMano((m) => ({ ...m, [f.id]: n }))} />
                     </span>
                   </td>
                   <td className={TD}>{f.anterior?.base && b != null ? verPct(b / f.anterior.base - 1) : "—"}</td>

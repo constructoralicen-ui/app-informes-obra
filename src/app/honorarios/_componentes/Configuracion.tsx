@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { Colaborador, Config, ObraHon } from "../_lib/calculo";
-import { asignarObra, guardarColaborador, guardarConfig, guardarObra } from "../acciones";
-import { CampoImporte, Salida, useAccion } from "./campos";
+import { nombreMes, pesosDeActividad, proponer, type Actividad, type Colaborador, type Config, type ObraHon } from "../_lib/calculo";
+import { guardarColaborador, guardarConfig, guardarObra, guardarObrasDe } from "../acciones";
+import { CampoImporte, pesos, Salida, useAccion } from "./campos";
 
 const Casilla = ({ nombre, texto, marcada }: { nombre: string; texto: string; marcada: boolean }) => (
   <label className="flex items-center gap-2 text-sm"><input type="checkbox" name={nombre} defaultChecked={marcada} className="h-4 w-4" />{texto}</label>
@@ -34,25 +34,55 @@ function FormColaborador({ c, razones }: { c?: Colaborador; razones: string[] })
   );
 }
 
-/** Qué obras maneja un colaborador: cada casilla se guarda al tocarla. */
-function ObrasDe({ c, obras, asignadas }: { c: Colaborador; obras: ObraHon[]; asignadas: Set<string> }) {
-  const { ocupado, resultado, correr } = useAccion();
+/** Qué obras maneja un colaborador, con lo que le tocaría a cada una este mes. Se guardan todas juntas con el botón. */
+function ObrasDe({ c, obras, asignadas, periodo, costo, pagos }: { c: Colaborador; obras: ObraHon[]; asignadas: Set<string>; periodo: string; costo: number; pagos: Map<string, number> }) {
+  const { ocupado, resultado, setResultado, correr } = useAccion();
   const [buscar, setBuscar] = useState("");
+  const [elegidas, setElegidas] = useState(asignadas);
+  const agregar = [...elegidas].filter((id) => !asignadas.has(id));
+  const quitar = [...asignadas].filter((id) => !elegidas.has(id));
+  const cambios = agregar.length + quitar.length;
+  const reparto = proponer(costo, obras.filter((o) => o.activa && elegidas.has(o.id)), pagos);
   const lista = obras.filter((o) => (o.activa || asignadas.has(o.id)) && o.nombre.toLowerCase().includes(buscar.toLowerCase()));
+  const mes = nombreMes(periodo).toLowerCase();
   return (
-    <fieldset className="space-y-2" disabled={ocupado}>
-      <legend className="label">Obras que maneja</legend>
+    <fieldset className="space-y-3">
+      <legend className="label">Obras que maneja ({elegidas.size})</legend>
       {!obras.length && <p className="text-sm text-slate-500">Todavía no hay obras cargadas.</p>}
+      <p className="text-sm text-slate-600">
+        {!costo ? `Todavía no tiene honorario cargado en ${mes}, así que no se puede calcular cuánto va a cada obra.`
+          : Object.keys(reparto).length ? <>Honorario de {mes}: <strong>{pesos(costo)}</strong>. Al lado de cada obra, lo que le tocaría según los pagos del mes. Los importes finales se confirman en la planilla.</>
+          : `Honorario de ${mes}: ${pesos(costo)}. Ninguna de las obras marcadas tiene pagos en el mes, así que no hay reparto recomendado.`}
+      </p>
       <input className="input max-w-sm" placeholder="Buscar obra…" aria-label="Buscar obra" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
-      <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-x-8 gap-y-1 lg:grid-cols-2">
         {lista.map((o) => (
           <label key={o.id} className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={asignadas.has(o.id)} onChange={(e) => { const si = e.target.checked; correr(() => asignarObra(c.id, o.id, si)); }} />
-            {o.nombre}
+            <input
+              type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={elegidas.has(o.id)} disabled={ocupado}
+              onChange={(e) => {
+                const si = e.target.checked;
+                setResultado(null);
+                setElegidas((x) => { const n = new Set(x); if (si) n.add(o.id); else n.delete(o.id); return n; });
+              }}
+            />
+            <span className="min-w-0 flex-1">{o.nombre}</span>
+            {reparto[o.id] ? <span className="font-semibold tabular-nums">{pesos(reparto[o.id])}</span> : elegidas.has(o.id) && <span className="text-slate-400">sin pagos</span>}
           </label>
         ))}
       </div>
-      {resultado && !resultado.ok && <Salida r={resultado} />}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="btn-primary px-3 py-1.5" disabled={ocupado || !cambios} onClick={() => correr(() => guardarObrasDe([{ colaborador_id: c.id, agregar, quitar }]))}>
+          {ocupado ? "Guardando…" : "Confirmar obras"}
+        </button>
+        {cambios > 0 && !ocupado && (
+          <>
+            <button type="button" className="btn-secondary px-3 py-1.5" onClick={() => setElegidas(asignadas)}>Descartar</button>
+            <span className="text-sm font-semibold text-amber-700">{cambios === 1 ? "1 cambio sin confirmar" : `${cambios} cambios sin confirmar`}</span>
+          </>
+        )}
+      </div>
+      <Salida r={resultado} />
     </fieldset>
   );
 }
@@ -84,8 +114,8 @@ function Generales({ config }: { config: Config }) {
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label><span className="label">Valor del sábado, domingo o feriado ($)</span><CampoImporte className="input text-right" valor={d.valor_dia} onCambio={(n) => cambiar({ valor_dia: n ?? 0 })} /></label>
-        <label><span className="label">Redondear honorarios a ($)</span><CampoImporte className="input text-right" valor={d.redondeo} onCambio={(n) => cambiar({ redondeo: n ?? 0 })} /></label>
+        <label><span className="label">Valor del sábado, domingo o feriado</span><CampoImporte className="input text-right" moneda valor={d.valor_dia} onCambio={(n) => cambiar({ valor_dia: n ?? 0 })} /></label>
+        <label><span className="label">Redondear honorarios a</span><CampoImporte className="input text-right" moneda valor={d.redondeo} onCambio={(n) => cambiar({ redondeo: n ?? 0 })} /></label>
         <label><span className="label">IVA (%)</span><CampoImporte className="input text-right" valor={Math.round(d.iva * 10000) / 100} onCambio={(n) => cambiar({ iva: (n ?? 0) / 100 })} /></label>
         <label><span className="label">Razones sociales (separadas por coma)</span><input className="input" value={d.razones} onChange={(e) => cambiar({ razones: e.target.value })} /></label>
       </div>
@@ -115,9 +145,11 @@ function Seccion({ titulo, abierta = false, children }: { titulo: string; abiert
   );
 }
 
-export function Configuracion({ config, colaboradores, obras, asignaciones }: {
+export function Configuracion({ config, colaboradores, obras, asignaciones, periodo, costos, actividad }: {
   config: Config; colaboradores: Colaborador[]; obras: ObraHon[]; asignaciones: { colaborador_id: string; obra_id: string }[];
+  periodo: string; costos: Record<string, number>; actividad: Actividad[];
 }) {
+  const pagos = pesosDeActividad(actividad);
   return (
     <div className="space-y-4">
       {!colaboradores.length && (
@@ -136,7 +168,7 @@ export function Configuracion({ config, colaboradores, obras, asignaciones }: {
               </summary>
               <div className="mt-4 space-y-5">
                 <FormColaborador c={c} razones={config.razones} />
-                <ObrasDe {...{ c, obras, asignadas }} />
+                <ObrasDe {...{ c, obras, asignadas, periodo, pagos }} costo={costos[c.id] ?? 0} />
               </div>
             </details>
           );

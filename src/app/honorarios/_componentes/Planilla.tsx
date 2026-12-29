@@ -2,24 +2,34 @@
 
 import { useMemo, useState } from "react";
 import {
-  aCeldas, aFilas, clave, columnasDe, diferencias, nombreMes, pesosDeActividad, proponer, totalPorRazon,
+  aCeldas, aFilas, clave, columnasDe, conIva, diferencias, nombreMes, pesosDeActividad, proponer, totalPorRazon,
   type Actividad, type Celdas, type Colaborador, type ObraHon, type Prorrateo, type TotalColaborador,
 } from "../_lib/calculo";
-import { asignarObra, confirmarMes, exportar, guardarPlanilla, reabrirMes, traerActividad } from "../acciones";
-import { CampoImporte, miles, pesos, Salida, useAccion } from "./campos";
+import { confirmarMes, exportar, guardarPlanilla, ordenar, reabrirMes, traerActividad } from "../acciones";
+import { CampoImporte, pesos, Salida, useAccion } from "./campos";
 
-interface Persona { colaborador: Pick<Colaborador, "id" | "nombre">; razon: string; total: TotalColaborador }
+interface Persona { colaborador: Pick<Colaborador, "id" | "nombre" | "puesto">; razon: string; total: TotalColaborador }
 
-export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razones, guardado, actividad, asignaciones }: {
+export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClickUp, razones, guardado, actividad, asignaciones }: {
   periodo: string; cerrado: boolean; personas: Persona[]; obras: ObraHon[]; conClickUp: boolean; razones: string[];
   guardado: Prorrateo[]; actividad: Actividad[]; asignaciones: { colaborador_id: string; obra_id: string }[];
 }) {
   const { ocupado, resultado, setResultado, correr } = useAccion();
-  const [celdas, setCeldas] = useState<Celdas>(() => aCeldas(guardado));
+  const [escritas, setCeldas] = useState<Celdas>(() => aCeldas(guardado));
+  const [orden, setOrden] = useState<string[] | null>(null);
+  const [arrastrada, setArrastrada] = useState<string | null>(null);
+  const personas = useMemo(
+    () => (orden ? [...recibidas].sort((a, b) => orden.indexOf(a.colaborador.id) - orden.indexOf(b.colaborador.id)) : recibidas),
+    [recibidas, orden],
+  );
+  // Lo confirmado se muestra tal como quedó; mientras está abierto, el IVA acompaña a cada honorario
+  const celdas = useMemo(() => (cerrado ? escritas : conIva(escritas, personas)), [cerrado, escritas, personas]);
   const [factura, setFactura] = useState<Record<string, string>>(() => Object.fromEntries(personas.map((p) => [p.colaborador.id, p.razon])));
   const [maneja, setManeja] = useState(() => new Set(asignaciones.map((a) => `${a.obra_id}|${a.colaborador_id}`)));
   const [agregadas, setAgregadas] = useState<string[]>([]);
-  const [eligiendo, setEligiendo] = useState(false);
+  /** Cómo estaba todo al empezar a elegir obras, para poder descartarlo. */
+  const [antes, setAntes] = useState<{ escritas: Celdas; maneja: Set<string>; sinGuardar: boolean } | null>(null);
+  const eligiendo = !!antes;
   const [sinGuardar, setSinGuardar] = useState(false);
 
   const columnas = useMemo(() => columnasDe(personas), [personas]);
@@ -41,14 +51,56 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
     setSinGuardar(true);
   };
 
-  /** Reparte de nuevo a los elegidos; el IVA sigue la misma proporción que su honorario. */
-  function recomendar(quienes: Persona[], asignadas = maneja) {
+  /** Marca o desmarca una obra y vuelve a repartir a ese colaborador. Nada se guarda hasta confirmar. */
+  function marcar(p: Persona, obra: string, si: boolean) {
+    const id = p.colaborador.id;
+    const n = new Set(maneja);
+    if (si) n.add(`${obra}|${id}`);
+    else n.delete(`${obra}|${id}`);
+    setManeja(n);
+    const reparto = proponer(p.total.costo, obras.filter((o) => o.activa && n.has(`${o.id}|${id}`)), pesosDeActividad(actividad));
+    setCeldas((c) => {
+      const hay = Object.keys(reparto).length > 0;
+      const quedan = Object.fromEntries(Object.entries(c).filter(([k]) => !(hay ? k.endsWith(`|${id}|honorario`) : !si && k === clave(obra, id, "honorario"))));
+      for (const [o, v] of Object.entries(reparto)) quedan[clave(o, id, "honorario")] = v;
+      return quedan;
+    });
+    setSinGuardar(true);
+  }
+
+  function empezarAElegir() {
+    // Las filas que se ven ahora se quedan aunque se desmarquen
+    setAgregadas(visibles.map((o) => o.id));
+    setAntes({ escritas, maneja, sinGuardar });
+    setResultado(null);
+  }
+  function descartar() {
+    if (antes) { setCeldas(antes.escritas); setManeja(antes.maneja); setSinGuardar(antes.sinGuardar); }
+    setAntes(null);
+  }
+
+  /** Mueve a un colaborador al lugar de otro; se guarda solo y sin frenar la planilla. */
+  function mover(id: string, destino: string | undefined) {
+    if (!destino || id === destino) return;
+    const ids = personas.map((p) => p.colaborador.id);
+    const [de, a] = [ids.indexOf(id), ids.indexOf(destino)];
+    ids.splice(a, 0, ...ids.splice(de, 1));
+    setOrden(ids);
+    guardarOrden(ids);
+  }
+  async function guardarOrden(ids: string[]) {
+    const r = await ordenar(ids).catch(() => ({ ok: false, mensaje: "No se pudo guardar el orden. Probá de nuevo." }));
+    if (!r.ok) setResultado(r);
+  }
+
+  /** Reparte de nuevo a los elegidos. */
+  function recomendar(quienes: Persona[]) {
     const pesosObra = pesosDeActividad(actividad);
     const sinReparto: string[] = [];
     const nuevas = { ...celdas };
     for (const p of quienes) {
       const id = p.colaborador.id;
-      const suyas = obras.filter((o) => o.activa && asignadas.has(`${o.id}|${id}`));
+      const suyas = obras.filter((o) => o.activa && maneja.has(`${o.id}|${id}`));
       const reparto = proponer(p.total.costo, suyas, pesosObra);
       if (!Object.keys(reparto).length) {
         if (p.total.costo > 0) sinReparto.push(p.colaborador.nombre);
@@ -56,8 +108,6 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
       }
       for (const k of Object.keys(nuevas)) if (k.split("|")[1] === id) delete nuevas[k];
       for (const [obra, v] of Object.entries(reparto)) nuevas[clave(obra, id, "honorario")] = v;
-      if (p.total.iva)
-        for (const [obra, v] of Object.entries(proponer(p.total.iva, suyas, new Map(Object.entries(reparto))))) nuevas[clave(obra, id, "iva")] = v;
     }
     setCeldas(nuevas);
     setSinGuardar(true);
@@ -68,8 +118,17 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
     });
   }
 
-  const guardar = () => guardarPlanilla(periodo, aFilas(celdas), factura);
+  const cambiosDeObras = () => {
+    const previas = new Set(asignaciones.map((a) => `${a.obra_id}|${a.colaborador_id}`));
+    return personas.map(({ colaborador: { id } }) => {
+      const de = (x: Set<string>, y: Set<string>) => [...x].filter((k) => k.endsWith(`|${id}`) && !y.has(k)).map((k) => k.split("|")[0]);
+      return { colaborador_id: id, agregar: de(maneja, previas), quitar: de(previas, maneja) };
+    }).filter((c) => c.agregar.length || c.quitar.length);
+  };
+  const guardar = () => guardarPlanilla(periodo, aFilas(celdas), factura, cambiosDeObras());
   const trabajando = ocupado;
+  const ids = personas.map((p) => p.colaborador.id);
+  const puestos = new Map(personas.map((p) => [p.colaborador.id, p.colaborador.puesto]));
   const TH = "px-2 py-2 align-bottom text-xs font-semibold text-slate-600";
   const fija = "sticky left-0 z-10 bg-panel";
 
@@ -80,6 +139,12 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
           <>
             <span className="mr-2 font-semibold text-emerald-700">✓ Planilla confirmada</span>
             <button type="button" className="btn-secondary" disabled={trabajando} onClick={() => correr(() => reabrirMes(periodo))}>Reabrir para modificar</button>
+          </>
+        ) : eligiendo ? (
+          <>
+            <button type="button" className="btn-primary" disabled={trabajando} onClick={() => correr(guardar, () => { setSinGuardar(false); setAntes(null); })}>{trabajando ? "Guardando…" : "Confirmar obras"}</button>
+            <button type="button" className="btn-secondary" disabled={trabajando} onClick={descartar}>Descartar</button>
+            <span className="min-w-0 flex-1 text-sm text-slate-600">Marcá las obras que maneja cada uno. Al marcar o desmarcar se recalcula cuánto va a cada obra de esa persona. Se guarda todo junto al confirmar.</span>
           </>
         ) : (
           <>
@@ -93,14 +158,14 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
             >
               4. Confirmar planilla
             </button>
-            <label className="ml-auto flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={eligiendo} onChange={(e) => setEligiendo(e.target.checked)} />Cambiar qué obras maneja cada uno</label>
+            <button type="button" className="btn-secondary ml-auto" disabled={trabajando} onClick={empezarAElegir}>Elegir obras de cada uno</button>
           </>
         )}
       </div>
       {!cerrado && !conClickUp && (
         <p className="text-sm text-amber-700">Falta indicar la lista de ClickUp con los pagos, en Ajuste mensual &gt; Configuración &gt; Valores generales.</p>
       )}
-      {sinGuardar && <p className="text-sm font-semibold text-amber-700">Hay cambios sin guardar.</p>}
+      {sinGuardar && !eligiendo && <p className="text-sm font-semibold text-amber-700">Hay cambios sin guardar.</p>}
       <Salida r={resultado} />
       {!cerrado && faltan.length > 0 && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -120,8 +185,20 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
               <th className={`${TH} text-right`}>Pagos del mes</th>
               {todasLasRazones.map((r) => <th key={r} className={`${TH} text-right text-celeste`}>{r}</th>)}
               {columnas.map((c) => (
-                <th key={c.clave} className={`${TH} min-w-32 text-right`}>
+                <th
+                  key={c.clave} className={`${TH} min-w-32 text-right ${arrastrada === c.colaborador_id ? "opacity-50" : ""}`}
+                  onDragOver={(e) => { if (arrastrada) e.preventDefault(); }}
+                  onDrop={() => { if (arrastrada) mover(arrastrada, c.colaborador_id); setArrastrada(null); }}
+                >
+                  {c.concepto === "honorario" && (
+                    <span className="mb-1 flex items-center justify-between font-normal text-slate-500">
+                      <button type="button" className="rounded px-1.5 hover:bg-slate-100 disabled:opacity-30" aria-label={`Mover ${c.nombre} a la izquierda`} disabled={ids[0] === c.colaborador_id} onClick={() => mover(c.colaborador_id, ids[ids.indexOf(c.colaborador_id) - 1])}>←</button>
+                      <span draggable className="cursor-grab select-none px-2" title="Arrastrá para cambiar de lugar" onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.nombre); setArrastrada(c.colaborador_id); }} onDragEnd={() => setArrastrada(null)}>⠿</span>
+                      <button type="button" className="rounded px-1.5 hover:bg-slate-100 disabled:opacity-30" aria-label={`Mover ${c.nombre} a la derecha`} disabled={ids.at(-1) === c.colaborador_id} onClick={() => mover(c.colaborador_id, ids[ids.indexOf(c.colaborador_id) + 1])}>→</button>
+                    </span>
+                  )}
                   {c.nombre}
+                  {c.concepto === "honorario" && <span className="block font-normal text-slate-500">{puestos.get(c.colaborador_id) || "Sin puesto"}</span>}
                   <span className="mt-1 block text-slate-900">{pesos(c.total)}</span>
                   {c.concepto === "honorario" ? (
                     <select
@@ -144,32 +221,25 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
                   <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums text-slate-500" title={a && [`${a.cantidad} pagos`, ...Object.entries(a.detalle).map(([k, n]) => `${k}: ${pesos(n)}`)].join("\n")}>
                     {a ? pesos(Math.round(a.monto)) : "—"}
                   </td>
-                  {todasLasRazones.map((r) => <td key={r} className="whitespace-nowrap px-2 py-1 text-right font-semibold tabular-nums">{porObra[o.id][r] ? miles(porObra[o.id][r]) : "—"}</td>)}
+                  {todasLasRazones.map((r) => <td key={r} className="whitespace-nowrap px-2 py-1 text-right font-semibold tabular-nums">{porObra[o.id][r] ? pesos(porObra[o.id][r]) : "—"}</td>)}
                   {columnas.map((c) => {
                     const k = clave(o.id, c.colaborador_id, c.concepto);
                     const par = `${o.id}|${c.colaborador_id}`;
                     const suya = maneja.has(par);
-                    if (eligiendo && !cerrado)
-                      return (
-                        <td key={c.clave} className="px-2 py-1 text-center">
-                          {c.concepto === "honorario" && (
+                    const fijo = cerrado || c.concepto === "iva" || (eligiendo && !suya);
+                    return (
+                      <td key={c.clave} className={`whitespace-nowrap px-1 py-1 text-right tabular-nums ${suya ? "bg-celeste/10" : ""}`}>
+                        <span className="flex items-center justify-end gap-2">
+                          {eligiendo && c.concepto === "honorario" && (
                             <input
-                              type="checkbox" className="h-4 w-4" checked={suya} disabled={trabajando} aria-label={`${c.nombre} maneja ${o.nombre}`}
-                              onChange={(e) => {
-                                const si = e.target.checked;
-                                const cambiar = (agregar: boolean) => setManeja((m) => { const n = new Set(m); if (agregar) n.add(par); else n.delete(par); return n; });
-                                cambiar(si);
-                                correr(async () => { const r = await asignarObra(c.colaborador_id, o.id, si); if (!r.ok) cambiar(!si); return r; });
-                              }}
+                              type="checkbox" className="h-4 w-4 shrink-0" checked={suya} disabled={trabajando} aria-label={`${c.nombre} maneja ${o.nombre}`}
+                              onChange={(e) => marcar(personas.find((p) => p.colaborador.id === c.colaborador_id)!, o.id, e.target.checked)}
                             />
                           )}
-                        </td>
-                      );
-                    return (
-                      <td key={c.clave} className={`px-1 py-1 text-right tabular-nums ${suya ? "bg-celeste/10" : ""}`}>
-                        {cerrado ? <span className="px-1">{celdas[k] ? miles(celdas[k]) : "—"}</span> : (
-                          <CampoImporte aria-label={`${c.nombre} en ${o.nombre}`} className="input min-w-28 px-2 py-1 text-right" valor={celdas[k] || null} onCambio={(v) => poner(k, v)} />
-                        )}
+                          {fijo ? <span className="min-w-24 px-1">{celdas[k] ? pesos(celdas[k]) : "—"}</span> : (
+                            <CampoImporte aria-label={`${c.nombre} en ${o.nombre}`} className="input min-w-32 px-2 py-1 text-right" moneda valor={celdas[k] || null} onCambio={(v) => poner(k, v)} />
+                          )}
+                        </span>
                       </td>
                     );
                   })}
@@ -180,10 +250,10 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
           <tfoot className="sticky bottom-0 z-20 bg-panel font-bold shadow-[0_-1px_0_var(--color-slate-300)]">
             <tr>
               <th scope="row" className={`${fija} px-2 py-2 text-left`}>Total repartido</th><td />
-              {todasLasRazones.map((r) => <td key={r} className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{miles(totalRazon(r))}</td>)}
+              {todasLasRazones.map((r) => <td key={r} className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{pesos(totalRazon(r))}</td>)}
               {columnas.map((c) => {
                 const falta = faltan.find((f) => f.columna.clave === c.clave)?.falta ?? 0;
-                return <td key={c.clave} className={`whitespace-nowrap px-2 py-2 text-right tabular-nums ${falta ? "text-amber-700" : "text-emerald-700"}`}>{miles(c.total - falta)}</td>;
+                return <td key={c.clave} className={`whitespace-nowrap px-2 py-2 text-right tabular-nums ${falta ? "text-amber-700" : "text-emerald-700"}`}>{pesos(c.total - falta)}</td>;
               })}
             </tr>
           </tfoot>
@@ -191,7 +261,8 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
       </div>
       <div className="flex flex-wrap items-center gap-4 text-sm text-slate-500">
         <span><span className="mr-1 inline-block h-3 w-3 rounded bg-celeste/30 align-middle" />Obra que maneja ese colaborador</span>
-        <span>Se reparte el honorario completo: los adelantos no bajan el costo de las obras.</span>
+        <span>Se reparte el honorario completo: los adelantos no bajan el costo de las obras. El IVA va a cada obra en proporción al honorario.</span>
+        <button type="button" className="text-celeste hover:underline" onClick={async () => { await guardarOrden([]); setOrden(null); }}>Ordenar colaboradores por puesto</button>
         {!cerrado && ocultas.length > 0 && (
           <select aria-label="Agregar otra obra" className="input w-auto" value="" onChange={(e) => setAgregadas((a) => [...a, e.target.value])}>
             <option value="">+ Agregar una obra sin pagos…</option>

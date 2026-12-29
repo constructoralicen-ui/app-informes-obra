@@ -154,6 +154,24 @@ export function recomendar(periodo: string, meses: Mes[], ipc: Record<string, nu
 /** Ajuste acumulado de varios meses (compuesto): 2 % y 3 % = 5,06 %. */
 export const acumulado = (pcts: number[]) => pcts.reduce((a, p) => a * (1 + p), 1) - 1;
 
+// ---------- Orden de los colaboradores ----------
+/** Desde este número, `orden` es una posición elegida a mano en la planilla; por debajo, vale el orden por puesto. */
+export const ORDEN_A_MANO = 1000;
+/** Por puesto y nombre, los sin puesto al final. Si se ordenaron a mano, manda ese orden y los nuevos van detrás del último de su puesto. */
+export function ordenarColaboradores<T extends Pick<Colaborador, "nombre" | "puesto" | "orden">>(lista: T[]): T[] {
+  const puesto = (c: T) => (c.puesto ?? "").trim().toLowerCase();
+  const out = lista.filter((c) => c.orden >= ORDEN_A_MANO).sort((a, b) => a.orden - b.orden);
+  const resto = lista
+    .filter((c) => c.orden < ORDEN_A_MANO)
+    .sort((a, b) => Number(!puesto(a)) - Number(!puesto(b)) || puesto(a).localeCompare(puesto(b), "es") || a.nombre.localeCompare(b.nombre, "es"));
+  if (!out.length) return resto;
+  for (const c of resto) {
+    const ultimo = out.findLastIndex((x) => puesto(x) === puesto(c));
+    out.splice(ultimo < 0 ? out.length : ultimo + 1, 0, c);
+  }
+  return out;
+}
+
 // ---------- Total de cada colaborador ----------
 export interface TotalColaborador {
   base: number;
@@ -219,6 +237,20 @@ export interface Columna {
   /** Lo que tiene que quedar repartido. */
   total: number;
 }
+/**
+ * El IVA sigue siempre al honorario: se reparte entre las obras de cada colaborador en la misma proporción. Se recalcula
+ * entero, así que cambiar un honorario a mano también mueve su IVA.
+ */
+export function conIva(celdas: Celdas, personas: { colaborador: Pick<Colaborador, "id">; total: Pick<TotalColaborador, "iva"> }[]): Celdas {
+  const out = Object.fromEntries(Object.entries(celdas).filter(([k]) => !k.endsWith("|iva")));
+  for (const { colaborador: { id }, total } of personas) {
+    if (!total.iva) continue;
+    const honorarios = Object.entries(out).flatMap(([k, v]) => (k.endsWith(`|${id}|honorario`) ? [{ id: k.split("|")[0], peso: v }] : []));
+    for (const [obra, v] of Object.entries(repartir(total.iva, honorarios, 1))) out[clave(obra, id, "iva")] = v;
+  }
+  return out;
+}
+
 /** Una columna por colaborador y otra para el IVA de los que lo facturan. */
 export function columnasDe(personas: { colaborador: Pick<Colaborador, "id" | "nombre">; total: TotalColaborador }[]): Columna[] {
   return personas.flatMap(({ colaborador: c, total }) => {
