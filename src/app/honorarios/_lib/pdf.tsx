@@ -1,7 +1,7 @@
 import path from "node:path";
 import { Document, Font, Page, Path, StyleSheet, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { LOGO_TRAZOS, LOGO_VIEWBOX } from "@/lib/pdf-logo";
-import { lineasNovedades, type Extracto, type Planilla } from "./exportar";
+import { lineasNovedades, tituloObras, type Extracto, type Planilla } from "./exportar";
 
 const AZUL = "#2b4164";
 const TEXTO = "#1f2a3a";
@@ -73,7 +73,9 @@ export function planillaPdf(p: Planilla) {
         <View style={s.cab} fixed>{fila("OBRA", p.razones, p.columnas.map((c) => c.nombre))}</View>
         {p.resumen.map((r) => <View key={r.nombre} style={s.fila} wrap={false}>{fila(r.nombre, vacias, r.valores.map(entero))}</View>)}
         <View style={s.fila} wrap={false}>{fila("Razón social", vacias, p.columnas.map((c) => p.razonDe[c.colaborador_id]))}</View>
-        <View style={[s.total, { marginBottom: 8 }]} wrap={false}>{fila("Total por colaborador", vacias, p.totales.map(entero))}</View>
+        <View style={s.total} wrap={false}>{fila("Total por colaborador", vacias, p.totales.map(entero))}</View>
+        {p.pago.map((r) => <View key={r.nombre} style={s.fila} wrap={false}>{fila(r.nombre, vacias, r.valores.map(entero))}</View>)}
+        <View style={{ marginBottom: 8 }} />
         {p.obras.map((o) => (
           <View key={o.id} style={s.fila} wrap={false}>{fila(o.nombre, p.razones.map((r) => entero(o.razon[r] ?? 0)), o.importes.map(entero))}</View>
         ))}
@@ -103,7 +105,7 @@ export function extractoPdf(e: Extracto) {
           <Text style={{ flex: 1, paddingLeft: 4 }}>Total a facturar</Text>
           <Text style={s.der}>{pesos(e.total.neto + e.total.iva)}</Text>
         </View>
-        {e.obras.length ? <Text style={{ fontWeight: 700, color: AZUL, fontSize: 13, marginTop: 18, marginBottom: 5 }}>Distribución por obra</Text> : null}
+        {e.obras.length ? <Text style={{ fontWeight: 700, color: AZUL, fontSize: 13, marginTop: 18, marginBottom: 5 }}>{tituloObras(e)}</Text> : null}
         {e.obras.map((o, i) => (
           <View key={i} style={s.fila} wrap={false}>
             <Text style={{ flex: 1, paddingLeft: 4 }}>{o.nombre}</Text>

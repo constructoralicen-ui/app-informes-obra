@@ -21,7 +21,7 @@ const DE: Record<Fuente, Dimension[]> = {
 };
 const EXPLICACION: Record<Fuente, string> = {
   ganado: "Honorario base más viáticos, días trabajados y extras, sin IVA. Los adelantos no cambian el total: son parte del honorario.",
-  costo: "Lo repartido en las planillas de obra, con IVA y con los adelantos descontados, igual que en la planilla. Solo cuenta los meses que tienen planilla.",
+  costo: "Lo repartido en las planillas de obra, con IVA. Llevan el honorario completo, aunque una parte se haya pagado antes como adelanto. Solo cuenta los meses que tienen planilla.",
 };
 const AJUSTES = "Ajustes acumulados";
 

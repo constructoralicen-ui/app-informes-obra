@@ -1,21 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   aCeldas, aFilas, clave, columnasDe, diferencias, nombreMes, pesosDeActividad, proponer, totalPorRazon,
   type Actividad, type Celdas, type Colaborador, type ObraHon, type Prorrateo, type TotalColaborador,
 } from "../_lib/calculo";
-import { asignarObra, confirmarMes, exportar, guardarPlanilla, reabrirMes, traerActividad, type Resultado } from "../acciones";
+import { asignarObra, confirmarMes, exportar, guardarPlanilla, reabrirMes, traerActividad } from "../acciones";
 import { CampoImporte, miles, pesos, Salida, useAccion } from "./campos";
 
 interface Persona { colaborador: Pick<Colaborador, "id" | "nombre">; razon: string; total: TotalColaborador }
 
-export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razones, campoPago, guardado, actividad, asignaciones }: {
-  periodo: string; cerrado: boolean; personas: Persona[]; obras: ObraHon[]; conClickUp: string[]; razones: string[]; campoPago: string;
+export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razones, guardado, actividad, asignaciones }: {
+  periodo: string; cerrado: boolean; personas: Persona[]; obras: ObraHon[]; conClickUp: boolean; razones: string[];
   guardado: Prorrateo[]; actividad: Actividad[]; asignaciones: { colaborador_id: string; obra_id: string }[];
 }) {
-  const router = useRouter();
   const { ocupado, resultado, setResultado, correr } = useAccion();
   const [celdas, setCeldas] = useState<Celdas>(() => aCeldas(guardado));
   const [factura, setFactura] = useState<Record<string, string>>(() => Object.fromEntries(personas.map((p) => [p.colaborador.id, p.razon])));
@@ -23,7 +21,6 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
   const [agregadas, setAgregadas] = useState<string[]>([]);
   const [eligiendo, setEligiendo] = useState(false);
   const [sinGuardar, setSinGuardar] = useState(false);
-  const [leyendo, setLeyendo] = useState<string | null>(null);
 
   const columnas = useMemo(() => columnasDe(personas), [personas]);
   const faltan = diferencias(columnas, celdas);
@@ -52,9 +49,9 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
     for (const p of quienes) {
       const id = p.colaborador.id;
       const suyas = obras.filter((o) => o.activa && asignadas.has(`${o.id}|${id}`));
-      const reparto = proponer(p.total.neto, suyas, pesosObra);
+      const reparto = proponer(p.total.costo, suyas, pesosObra);
       if (!Object.keys(reparto).length) {
-        if (p.total.neto > 0) sinReparto.push(p.colaborador.nombre);
+        if (p.total.costo > 0) sinReparto.push(p.colaborador.nombre);
         continue;
       }
       for (const k of Object.keys(nuevas)) if (k.split("|")[1] === id) delete nuevas[k];
@@ -67,27 +64,12 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
     setResultado({
       ok: true,
       mensaje: "Reparto recomendado listo. Revisalo y guardalo.",
-      avisos: sinReparto.length ? [`Sin recomendación, porque ninguna de sus obras tuvo actividad: ${sinReparto.join(", ")}. Quedaron como estaban.`] : [],
+      avisos: sinReparto.length ? [`Sin recomendación, porque ninguna de las obras que manejan tuvo pagos: ${sinReparto.join(", ")}. Quedaron como estaban.`] : [],
     });
   }
 
-  async function leerClickUp() {
-    const avisos: string[] = [];
-    let error: Resultado | null = null;
-    setResultado(null);
-    for (let i = 0; i < conClickUp.length && !error; i += 5) {
-      setLeyendo(`Leyendo ClickUp: ${i} de ${conClickUp.length} obras…`);
-      const r = await traerActividad(periodo, conClickUp.slice(i, i + 5)).catch(() => ({ ok: false, mensaje: "No se pudo conectar. Probá de nuevo." }) as Resultado);
-      if (r.ok) avisos.push(...(r.avisos ?? []));
-      else error = r;
-    }
-    setLeyendo(null);
-    setResultado(error ?? { ok: true, mensaje: `Actividad leída de ${conClickUp.length - avisos.length} obras.`, avisos });
-    router.refresh();
-  }
-
   const guardar = () => guardarPlanilla(periodo, aFilas(celdas), factura);
-  const trabajando = ocupado || !!leyendo;
+  const trabajando = ocupado;
   const TH = "px-2 py-2 align-bottom text-xs font-semibold text-slate-600";
   const fija = "sticky left-0 z-10 bg-panel";
 
@@ -101,7 +83,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
           </>
         ) : (
           <>
-            <button type="button" className="btn-secondary" disabled={trabajando || !conClickUp.length} onClick={leerClickUp}>{leyendo ?? "1. Traer actividad de ClickUp"}</button>
+            <button type="button" className="btn-secondary" disabled={trabajando || !conClickUp} onClick={() => correr(() => traerActividad(periodo))}>1. Traer pagos de ClickUp</button>
             <button type="button" className="btn-secondary" disabled={trabajando} onClick={() => { if (!conImporte.size || confirm("Se reemplaza el reparto actual por el recomendado. ¿Seguir?")) recomendar(personas); }}>2. Recomendar reparto</button>
             <button type="button" className="btn-secondary" disabled={trabajando || !sinGuardar} onClick={() => correr(guardar, () => setSinGuardar(false))}>3. Guardar</button>
             <button
@@ -115,8 +97,8 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
           </>
         )}
       </div>
-      {!cerrado && !conClickUp.length && (
-        <p className="text-sm text-amber-700">Ninguna obra está vinculada con ClickUp todavía. Vinculalas en Ajuste mensual &gt; Configuración &gt; Obras.</p>
+      {!cerrado && !conClickUp && (
+        <p className="text-sm text-amber-700">Falta indicar la lista de ClickUp con los pagos, en Ajuste mensual &gt; Configuración &gt; Valores generales.</p>
       )}
       {sinGuardar && <p className="text-sm font-semibold text-amber-700">Hay cambios sin guardar.</p>}
       <Salida r={resultado} />
@@ -133,9 +115,9 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
             <tr>
               <th className={`${TH} ${fija} min-w-64 text-left`}>
                 Obra
-                <span className="block font-normal text-slate-500">{leida ? `Actividad leída el ${leida.toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}` : "Actividad sin leer"}</span>
+                <span className="block font-normal text-slate-500">{leida ? `Pagos leídos el ${leida.toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}` : "Pagos sin leer"}</span>
               </th>
-              <th className={`${TH} text-right`}>Actividad</th>
+              <th className={`${TH} text-right`}>Pagos del mes</th>
               {todasLasRazones.map((r) => <th key={r} className={`${TH} text-right text-celeste`}>{r}</th>)}
               {columnas.map((c) => (
                 <th key={c.clave} className={`${TH} min-w-32 text-right`}>
@@ -159,8 +141,8 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
               return (
                 <tr key={o.id}>
                   <th scope="row" className={`${fija} px-2 py-1 text-left font-medium`}>{o.nombre}<span className="block text-xs font-normal text-slate-500">{o.grupo}</span></th>
-                  <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums text-slate-500" title={a ? Object.entries(a.detalle).map(([k, n]) => `${k}: ${n}`).join("\n") : `Tareas del mes con el campo "${campoPago}" completo`}>
-                    {!a ? "—" : a.monto > 0 ? pesos(a.monto) : miles(a.cantidad)}
+                  <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums text-slate-500" title={a && [`${a.cantidad} pagos`, ...Object.entries(a.detalle).map(([k, n]) => `${k}: ${pesos(n)}`)].join("\n")}>
+                    {a ? pesos(Math.round(a.monto)) : "—"}
                   </td>
                   {todasLasRazones.map((r) => <td key={r} className="whitespace-nowrap px-2 py-1 text-right font-semibold tabular-nums">{porObra[o.id][r] ? miles(porObra[o.id][r]) : "—"}</td>)}
                   {columnas.map((c) => {
@@ -209,9 +191,10 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
       </div>
       <div className="flex flex-wrap items-center gap-4 text-sm text-slate-500">
         <span><span className="mr-1 inline-block h-3 w-3 rounded bg-celeste/30 align-middle" />Obra que maneja ese colaborador</span>
+        <span>Se reparte el honorario completo: los adelantos no bajan el costo de las obras.</span>
         {!cerrado && ocultas.length > 0 && (
           <select aria-label="Agregar otra obra" className="input w-auto" value="" onChange={(e) => setAgregadas((a) => [...a, e.target.value])}>
-            <option value="">+ Agregar una obra sin actividad…</option>
+            <option value="">+ Agregar una obra sin pagos…</option>
             {ocultas.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
           </select>
         )}

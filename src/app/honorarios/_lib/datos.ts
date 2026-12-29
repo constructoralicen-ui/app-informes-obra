@@ -4,7 +4,7 @@ import { variacionDe } from "@/lib/presupuestos/indicadores";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
 import {
   esPeriodo, moverMes, totalDe,
-  type Actividad, type Colaborador, type Config, type Honorario, type Mes, type Novedad, type ObraHon, type Prorrateo,
+  type Actividad, type Colaborador, type Config, type Estimacion, type Honorario, type Mes, type Novedad, type ObraHon, type Prorrateo,
 } from "./calculo";
 
 type Respuesta<T> = { data: T | null; error: { message: string } | null };
@@ -25,6 +25,8 @@ export const leerConfig = async (db: SupabaseClient) => sin(await db.from("hon_c
 export const leerColaboradores = async (db: SupabaseClient) => sin(await db.from("hon_colaboradores").select("*").order("orden").order("nombre").returns<Colaborador[]>()) ?? [];
 export const leerObras = async (db: SupabaseClient) => sin(await db.from("hon_obras").select("*").order("orden").order("nombre").returns<ObraHon[]>()) ?? [];
 export const leerMeses = async (db: SupabaseClient) => sin(await db.from("hon_meses").select("periodo, estado, pct, ipc_real").order("periodo").returns<Mes[]>()) ?? [];
+export const leerEstimaciones = async (db: SupabaseClient, periodo: string) =>
+  sin(await db.from("hon_ipc_estimado").select("*").eq("periodo", periodo).returns<Estimacion[]>()) ?? [];
 export const leerAsignaciones = (db: SupabaseClient) =>
   todasLasFilas<{ colaborador_id: string; obra_id: string }>((a, b) => db.from("hon_asignaciones").select("*").order("colaborador_id").order("obra_id").range(a, b));
 export const leerHonorarios = (db: SupabaseClient) =>

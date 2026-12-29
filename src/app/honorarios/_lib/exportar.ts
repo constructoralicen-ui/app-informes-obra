@@ -21,14 +21,21 @@ export function armarPlanilla(d: DatosMes) {
       return { ...o, razon, total: Object.values(razon).reduce((a, b) => a + b, 0), importes: columnas.map((c) => celdas[clave(o.id, c.colaborador_id, c.concepto)] ?? 0) };
     })
     .filter((o) => o.total);
-  // Cómo se llega al total de cada colaborador; el IVA va en su propia columna
+  // Cómo se llega al total de cada colaborador, que es lo que se reparte entre las obras; el IVA va en su propia columna
   const deCada = (f: (p: DatosMes["personas"][number]) => number) => columnas.map((c) => (c.concepto === "iva" ? 0 : f(porId[c.colaborador_id])));
   const resumen = [
     { nombre: "Honorario base", valores: deCada((p) => p.total.base) },
-    ...TIPOS_NOVEDAD.map((t) => ({ nombre: t.plural, valores: deCada((p) => (t.clave === "adelanto" ? -1 : 1) * p.total.porTipo[t.clave]) })),
+    ...TIPOS_NOVEDAD.filter((t) => t.clave !== "adelanto").map((t) => ({ nombre: t.plural, valores: deCada((p) => p.total.porTipo[t.clave]) })),
     { nombre: "IVA", valores: columnas.map((c) => (c.concepto === "iva" ? c.total : 0)) },
   ];
-  return { mes: nombreMes(d.periodo), columnas, razones, razonDe, obras, resumen, totales: columnas.map((c) => c.total) };
+  // Los adelantos no cambian el costo de las obras, solo lo que falta pagar
+  const pago = d.personas.some((p) => p.total.porTipo.adelanto)
+    ? [
+        { nombre: "Adelantos ya pagados", valores: deCada((p) => -p.total.porTipo.adelanto) },
+        { nombre: "A pagar", valores: columnas.map((c) => (c.concepto === "iva" ? c.total : porId[c.colaborador_id].total.neto)) },
+      ]
+    : [];
+  return { mes: nombreMes(d.periodo), columnas, razones, razonDe, obras, resumen, pago, totales: columnas.map((c) => c.total) };
 }
 export type Planilla = ReturnType<typeof armarPlanilla>;
 
@@ -79,6 +86,7 @@ async function planillaExcel(p: Planilla) {
   const total = filaDe("TOTAL POR COLABORADOR", p.totales);
   titulos.add(total.number);
   pintar(total, ancho, false);
+  for (const r of p.pago) filaDe(r.nombre, r.valores);
   ws.addRow([]);
 
   const desde = ws.rowCount + 1;
@@ -130,13 +138,16 @@ async function extractoExcel(e: Extracto) {
   fila("TOTAL A FACTURAR", "", e.total.neto + e.total.iva, true);
   if (e.obras.length) {
     ws.addRow([]);
-    titulo("Distribución por obra");
+    titulo(tituloObras(e));
     for (const o of e.obras) fila(o.nombre, "", o.importe);
   }
   ws.columns = [{ width: 52 }, { width: 52 }, { width: 24 }];
   aplicarFuente(ws, titulos);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
+
+/** Lo repartido es el honorario completo: si hubo adelantos, no coincide con lo que se paga este mes. */
+export const tituloObras = (e: Extracto) => `Distribución por obra${e.total.porTipo.adelanto ? " (sin descontar adelantos)" : ""}`;
 
 /** Las novedades como renglones: "Sábado, domingo o feriado · 3 × $ 85.000 · Sábado 14/11". */
 export function lineasNovedades(e: Extracto) {

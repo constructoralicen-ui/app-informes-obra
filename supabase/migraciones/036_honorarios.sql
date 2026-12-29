@@ -5,7 +5,7 @@
 -- Ejecutar completo en Supabase > SQL Editor. Se puede correr más de una vez.
 --
 -- PARA SACAR EL APARTADO (borra sus datos): vaciar y borrar el bucket "honorarios" en Supabase > Storage y ejecutar
---   drop table if exists public.hon_documentos, public.hon_actividad, public.hon_prorrateo, public.hon_novedades,
+--   drop table if exists public.hon_ipc_estimado, public.hon_documentos, public.hon_actividad, public.hon_prorrateo, public.hon_novedades,
 --     public.hon_honorarios, public.hon_meses, public.hon_asignaciones, public.hon_obras, public.hon_colaboradores, public.hon_config cascade;
 --   drop function if exists public.hon_guardar_planilla(date, jsonb, jsonb);
 --   drop policy if exists "admin honorarios" on storage.objects;
@@ -18,8 +18,10 @@ create table if not exists public.hon_config (
   valor_dia numeric not null default 0,             -- sábado, domingo o feriado trabajado
   iva numeric(6, 4) not null default 0.21,
   razones text[] not null default array['LICEN', 'BECON'],
-  campo_pago text not null default 'Pago',          -- campo personalizado de ClickUp que mide la actividad
-  fecha_actividad text not null default 'creacion' check (fecha_actividad in ('creacion', 'vencimiento', 'cierre', 'actualizacion'))
+  lista_clickup text,                               -- ID de la lista "Integrador de costos", donde están los pagos
+  campo_pago text not null default 'Pago',          -- campos de esa lista: importe pagado, obra y empresa que pagó
+  campo_obra text not null default 'Obra',
+  campo_empresa text not null default 'Empresa'     -- solo cuentan los pagos de las razones sociales de arriba
 );
 insert into public.hon_config (id) values (true) on conflict do nothing;
 
@@ -39,7 +41,7 @@ create table if not exists public.hon_obras (
   id uuid primary key default gen_random_uuid(),
   nombre text not null,
   grupo text,
-  obra_id uuid references public.obras(id) on delete set null, -- obra de la app: de ahí sale su lista de ClickUp
+  clickup text,                                     -- cómo se llama en el campo Obra de ClickUp, si es distinto
   fija boolean not null default false,              -- aparece todos los meses aunque no tenga actividad (ej. oficina)
   activa boolean not null default true,
   orden int not null default 0
@@ -55,10 +57,22 @@ create table if not exists public.hon_asignaciones (
 create table if not exists public.hon_meses (
   periodo date primary key check (extract(day from periodo) = 1),
   estado text not null default 'abierto' check (estado in ('abierto', 'confirmado')),
-  pct numeric(8, 4),                                -- ajuste aplicado: 0.02 = 2 %
+  pct numeric(8, 4),                                -- ajuste aplicado: 0.02 = 2 %; vacío en el primer mes
   ipc_real numeric(8, 4),                           -- solo si se carga a mano; si no, se usa el del INDEC
   nota text,
   confirmado_at timestamptz
+);
+
+-- Estimaciones del IPC de un mes que todavía no se publicó, una por referencia (REM, iProfesional, etc.)
+create table if not exists public.hon_ipc_estimado (
+  periodo date not null check (extract(day from periodo) = 1),
+  fuente text not null,
+  valor numeric(8, 4) not null,                     -- 0.018 = 1,8 %
+  url text,
+  detalle text,
+  a_mano boolean not null default false,            -- la búsqueda automática no pisa lo que se escribió a mano
+  actualizado_at timestamptz not null default now(),
+  primary key (periodo, fuente)
 );
 
 create table if not exists public.hon_honorarios (
@@ -96,9 +110,9 @@ create table if not exists public.hon_prorrateo (
 create table if not exists public.hon_actividad (
   periodo date not null references public.hon_meses(periodo) on delete cascade,
   obra_id uuid not null references public.hon_obras(id) on delete cascade,
-  cantidad int not null default 0,                  -- tareas del mes con el campo Pago completo
-  monto numeric(16, 2) not null default 0,          -- suma del campo, si es un número o un importe
-  detalle jsonb not null default '{}'::jsonb,       -- {valor del campo: cantidad de tareas}
+  cantidad int not null default 0,                  -- pagos del mes en el Integrador de costos
+  monto numeric(16, 2) not null default 0,          -- suma de los pagos
+  detalle jsonb not null default '{}'::jsonb,       -- {empresa: importe}
   actualizado_at timestamptz not null default now(),
   primary key (periodo, obra_id)
 );
@@ -119,7 +133,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['hon_config', 'hon_colaboradores', 'hon_obras', 'hon_asignaciones', 'hon_meses', 'hon_honorarios',
-    'hon_novedades', 'hon_prorrateo', 'hon_actividad', 'hon_documentos'] loop
+    'hon_ipc_estimado', 'hon_novedades', 'hon_prorrateo', 'hon_actividad', 'hon_documentos'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "admin %1$s" on public.%1$I', t);
     execute format('create policy "admin %1$s" on public.%1$I for all to authenticated using ((select public.es_admin())) with check ((select public.es_admin()))', t);

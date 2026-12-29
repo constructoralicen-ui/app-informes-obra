@@ -1,64 +1,67 @@
-import { campoLlamado, llamar, obtenerCampos, textoCampo, type CampoClickUp } from "@/lib/clickup";
-import { moverMes, type FechaActividad } from "./calculo";
+import { campoLlamado, llamar, normalizar, obtenerCampos, textoCampo, type CampoClickUp } from "@/lib/clickup";
+import { centavos, moverMes, type Config } from "./calculo";
 
-type Tarea = {
-  id: string;
-  date_created?: string | null;
-  date_updated?: string | null;
-  date_closed?: string | null;
-  due_date?: string | null;
-  custom_fields?: (CampoClickUp & { value?: unknown })[];
-};
-const CAMPO_FECHA = { creacion: "date_created", vencimiento: "due_date", cierre: "date_closed", actualizacion: "date_updated" } as const;
-/** Filtro de ClickUp que achica lo que hay que leer. No tiene uno por fecha de cierre: lo que se cerró en el mes se modificó desde entonces. */
-const FILTRO = { creacion: "date_created", vencimiento: "due_date", cierre: "date_updated", actualizacion: "date_updated" } as const;
-
-const inicio = (periodo: string) => new Date(`${periodo}T00:00:00-03:00`).getTime();
-
-export interface ResultadoActividad {
+type Tarea = { id: string; custom_fields?: (CampoClickUp & { value?: unknown })[] };
+export interface PagosDeObra {
+  /** El nombre de la obra en ClickUp. */
+  nombre: string;
   cantidad: number;
   monto: number;
+  /** Importe por empresa. */
   detalle: Record<string, number>;
 }
 
-/** Valor del campo Pago de una tarea: null si está vacío. */
-export function leerPago(campo: CampoClickUp & { value?: unknown }): { texto: string; monto: number } | null {
-  if (campo.type === "number" || campo.type === "currency") {
-    const monto = Number(campo.value ?? 0);
-    return monto ? { texto: "Con importe", monto } : null;
-  }
-  if (campo.type === "checkbox") return String(campo.value) === "true" ? { texto: "Marcado", monto: 0 } : null;
-  const texto = textoCampo(campo);
-  return texto ? { texto: campo.type === "date" ? "Con fecha" : texto.slice(0, 60), monto: 0 } : null;
-}
+const inicio = (periodo: string) => new Date(`${periodo}T00:00:00-03:00`).getTime();
+const pesos = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 
-/** Cuenta las tareas del mes de una lista que tienen completo el campo Pago y, si es un número, suma los importes. */
-export async function actividadDeLista(listId: string, periodo: string, nombreCampo: string, segun: FechaActividad): Promise<ResultadoActividad> {
-  const campo = campoLlamado(await obtenerCampos(listId, AbortSignal.timeout(20_000)), nombreCampo);
-  if (!campo) throw new Error(`la lista no tiene un campo "${nombreCampo}"`);
-  const [desde, hasta] = [inicio(periodo), inicio(moverMes(periodo, 1))];
-  // Si Pago es una fecha, esa es la que dice de qué mes es
-  const porCampo = campo.type === "date";
-  const filtro = porCampo
-    ? ""
-    : `&${FILTRO[segun]}_gt=${desde - 1}${segun === "creacion" || segun === "vencimiento" ? `&${FILTRO[segun]}_lt=${hasta}` : ""}`;
-  const r: ResultadoActividad = { cantidad: 0, monto: 0, detalle: {} };
-  for (let pagina = 0; pagina < 100; pagina++) {
+/**
+ * Pagos del mes por obra: las tareas del Integrador de costos creadas en el mes, con importe en Pago y cuya Empresa es una de
+ * las razones sociales configuradas. Las notas de crédito son importes negativos y se restan.
+ */
+export async function pagosDelMes(config: Config, periodo: string): Promise<{ obras: PagosDeObra[]; avisos: string[] }> {
+  const lista = config.lista_clickup;
+  if (!lista) throw new Error("Falta indicar la lista de ClickUp en Configuración > Valores generales.");
+  const campos = await obtenerCampos(lista, AbortSignal.timeout(20_000));
+  const [pago, obra, empresa] = [config.campo_pago, config.campo_obra, config.campo_empresa].map((nombre) => {
+    const campo = campoLlamado(campos, nombre);
+    if (!campo) throw new Error(`La lista de ClickUp no tiene un campo "${nombre}".`);
+    return campo;
+  });
+  // "LICEN" vale para "Licen SRL"
+  const propias = config.razones.map((r) => ` ${normalizar(r)} `);
+
+  const obras = new Map<string, PagosDeObra>();
+  const sinObra = { cantidad: 0, monto: 0 };
+  const sinEmpresa = { cantidad: 0, monto: 0 };
+  const vistas = new Set<string>();
+  for (let pagina = 0, ultima = false; !ultima; pagina++) {
+    // include_timl: casi todas las tareas del Integrador están ahí como lista adicional; sin esto ClickUp no las devuelve
     const { tasks, last_page } = await llamar<{ tasks: Tarea[]; last_page?: boolean }>(
-      `/list/${listId}/task?page=${pagina}&include_closed=true&subtasks=true${filtro}`,
+      `/list/${lista}/task?page=${pagina}&include_closed=true&subtasks=true&include_timl=true&date_created_gt=${inicio(periodo) - 1}&date_created_lt=${inicio(moverMes(periodo, 1))}`,
       { signal: AbortSignal.timeout(45_000) },
     );
+    ultima = !tasks.length || (last_page ?? tasks.length < 100);
     for (const t of tasks) {
-      const c = t.custom_fields?.find((x) => x.id === campo.id);
-      const pago = c && leerPago(c);
-      if (!pago) continue;
-      const fecha = Number(porCampo ? c.value : t[CAMPO_FECHA[segun]]);
-      if (!(fecha >= desde && fecha < hasta)) continue;
-      r.cantidad++;
-      r.monto += pago.monto;
-      r.detalle[pago.texto] = (r.detalle[pago.texto] ?? 0) + 1;
+      if (vistas.has(t.id)) continue;
+      vistas.add(t.id);
+      const valor = (campo: CampoClickUp) => t.custom_fields?.find((c) => c.id === campo.id);
+      const monto = Number(valor(pago)?.value ?? 0);
+      if (!monto) continue;
+      const texto = (campo: CampoClickUp) => { const c = valor(campo); return (c && textoCampo(c)?.trim()) || null; };
+      const deQuien = texto(empresa);
+      const sumar = (a: { cantidad: number; monto: number }) => { a.cantidad++; a.monto = centavos(a.monto + monto); };
+      if (!deQuien) { sumar(sinEmpresa); continue; }
+      if (!propias.some((r) => ` ${normalizar(deQuien)} `.includes(r))) continue;
+      const nombre = texto(obra);
+      if (!nombre) { sumar(sinObra); continue; }
+      const o = obras.get(nombre) ?? { nombre, cantidad: 0, monto: 0, detalle: {} };
+      sumar(o);
+      o.detalle[deQuien] = centavos((o.detalle[deQuien] ?? 0) + monto);
+      obras.set(nombre, o);
     }
-    if (last_page ?? tasks.length < 100) return r;
   }
-  throw new Error("la lista tiene demasiadas tareas");
+  const aviso = (a: { cantidad: number; monto: number }, falta: string) =>
+    a.cantidad ? [`No se cuentan ${pesos(a.monto)} de ClickUp sin ${falta} cargada (${a.cantidad} ${a.cantidad === 1 ? "pago" : "pagos"}).`] : [];
+  const avisos = [...aviso(sinObra, "la obra"), ...aviso(sinEmpresa, "la empresa")];
+  return { obras: [...obras.values()], avisos };
 }

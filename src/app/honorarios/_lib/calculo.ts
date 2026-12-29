@@ -13,10 +13,11 @@ export interface Config {
   valor_dia: number;
   iva: number;
   razones: string[];
+  lista_clickup: string | null;
   campo_pago: string;
-  fecha_actividad: FechaActividad;
+  campo_obra: string;
+  campo_empresa: string;
 }
-export type FechaActividad = "creacion" | "vencimiento" | "cierre" | "actualizacion";
 
 export interface Colaborador {
   id: string;
@@ -32,7 +33,7 @@ export interface ObraHon {
   id: string;
   nombre: string;
   grupo: string | null;
-  obra_id: string | null;
+  clickup: string | null;
   fija: boolean;
   activa: boolean;
   orden: number;
@@ -99,21 +100,40 @@ export const ajustado = (anterior: number, pct: number, multiplo: number) => (pc
 
 const mil = (n: number) => Math.round(n * 1000) / 1000;
 
+/** De dónde sale la estimación del IPC de un mes que todavía no se publicó. */
+export const FUENTES_IPC = [
+  { clave: "rem", nombre: "REM (BCRA)", dominio: "bcra.gob.ar" },
+  { clave: "iprofesional", nombre: "iProfesional", dominio: "iprofesional.com" },
+  { clave: "bloomberg", nombre: "Bloomberg Línea", dominio: "bloomberglinea.com" },
+  { clave: "infobae", nombre: "Infobae", dominio: "infobae.com" },
+  { clave: "perfil", nombre: "Perfil", dominio: "perfil.com" },
+] as const;
+export interface Estimacion {
+  periodo: string;
+  fuente: string;
+  valor: number;
+  url: string | null;
+  detalle: string | null;
+  a_mano: boolean;
+  actualizado_at: string;
+}
+
 export interface Recomendacion {
   sugerido: number;
-  /** El IPC del mes, si ya se publicó, o el promedio de los últimos publicados. */
+  /** El IPC del mes según `origen`. */
   estimado: number;
-  publicado: boolean;
-  referencias: { periodo: string; ipc: number }[];
+  /** Publicado por el INDEC, promedio de las referencias o, si no hay ninguna, promedio de los últimos publicados. */
+  origen: "indec" | "referencias" | "ultimos";
+  referencias: { nombre: string; ipc: number }[];
   /** Lo que se ajustó de más (+) o de menos (−) frente al IPC real en los últimos 12 meses. */
   balance: number;
 }
 
 /**
- * Ajuste recomendado: el IPC del mes (o el promedio de los últimos tres publicados, si todavía no salió), menos lo que se
- * ajustó de más hasta ahora o más lo que se ajustó de menos. Es provisorio, hasta sumar las referencias que se elijan.
+ * Ajuste recomendado: el IPC del mes, menos lo que se ajustó de más hasta ahora o más lo que se ajustó de menos. Si el IPC
+ * todavía no salió, se estima con el promedio de las referencias cargadas o, sin ninguna, de los últimos tres publicados.
  */
-export function recomendar(periodo: string, meses: Mes[], ipc: Record<string, number>): Recomendacion | null {
+export function recomendar(periodo: string, meses: Mes[], ipc: Record<string, number>, estimaciones: Estimacion[]): Recomendacion | null {
   const desde = moverMes(periodo, -12);
   const balance = meses
     .filter((m) => m.periodo >= desde && m.periodo < periodo && m.pct != null)
@@ -121,12 +141,14 @@ export function recomendar(periodo: string, meses: Mes[], ipc: Record<string, nu
       const real = m.ipc_real ?? ipc[m.periodo];
       return real == null ? a : a + (m.pct! - real);
     }, 0);
-  const publicado = ipc[periodo] != null;
-  const usados = publicado ? [periodo] : Object.keys(ipc).filter((p) => p < periodo).sort().slice(-3);
-  if (!usados.length) return null;
-  const referencias = usados.map((p) => ({ periodo: p, ipc: ipc[p] }));
+  const propias = FUENTES_IPC.flatMap((f) => estimaciones.filter((e) => e.periodo === periodo && e.fuente === f.clave).map((e) => ({ nombre: f.nombre, ipc: e.valor })));
+  const origen = ipc[periodo] != null ? "indec" : propias.length ? "referencias" : "ultimos";
+  const referencias =
+    origen === "referencias" ? propias
+    : (origen === "indec" ? [periodo] : Object.keys(ipc).filter((p) => p < periodo).sort().slice(-3)).map((p) => ({ nombre: mesCorto(p), ipc: ipc[p] }));
+  if (!referencias.length) return null;
   const estimado = referencias.reduce((a, r) => a + r.ipc, 0) / referencias.length;
-  return { sugerido: Math.max(0, mil(estimado - balance)), estimado, publicado, referencias, balance: mil(balance) };
+  return { sugerido: Math.max(0, mil(estimado - balance)), estimado, origen, referencias, balance: mil(balance) };
 }
 
 /** Ajuste acumulado de varios meses (compuesto): 2 % y 3 % = 5,06 %. */
@@ -140,8 +162,10 @@ export interface TotalColaborador {
   honorarios: number;
   /** Viáticos, días trabajados y extras. */
   adicionales: number;
-  /** Lo que se factura y se reparte entre las obras, sin IVA. */
+  /** Lo que se paga este mes, sin IVA. */
   neto: number;
+  /** Lo que se reparte entre las obras: el honorario completo, aunque una parte ya se haya pagado como adelanto. */
+  costo: number;
   iva: number;
 }
 export function totalDe(h: Pick<Honorario, "colaborador_id" | "base" | "iva">, novedades: Novedad[], alicuota: number): TotalColaborador {
@@ -150,7 +174,7 @@ export function totalDe(h: Pick<Honorario, "colaborador_id" | "base" | "iva">, n
   const honorarios = centavos(h.base - porTipo.adelanto);
   const adicionales = sumar([porTipo.viatico, porTipo.dia, porTipo.extra]);
   const neto = centavos(honorarios + adicionales);
-  return { base: h.base, porTipo, honorarios, adicionales, neto, iva: h.iva ? centavos(neto * alicuota) : 0 };
+  return { base: h.base, porTipo, honorarios, adicionales, neto, costo: centavos(h.base + adicionales), iva: h.iva ? centavos(neto * alicuota) : 0 };
 }
 
 // ---------- Prorrateo ----------
@@ -164,11 +188,8 @@ export function repartir(total: number, pesos: { id: string; peso: number }[], p
   return out;
 }
 
-/** Actividad de una obra: el importe si el campo Pago es un número en alguna obra del mes; si no, la cantidad de tareas. */
-export const pesosDeActividad = (actividad: Actividad[]) => {
-  const porMonto = actividad.some((a) => a.monto > 0);
-  return new Map(actividad.map((a) => [a.obra_id, porMonto ? Math.max(0, a.monto) : a.cantidad]));
-};
+/** Actividad de cada obra: lo que se pagó en el mes. */
+export const pesosDeActividad = (actividad: Actividad[]) => new Map(actividad.map((a) => [a.obra_id, Math.max(0, a.monto)]));
 
 /**
  * Reparto recomendado del honorario de un colaborador entre las obras que maneja, según la actividad del mes. Si ninguna
@@ -203,7 +224,7 @@ export function columnasDe(personas: { colaborador: Pick<Colaborador, "id" | "no
   return personas.flatMap(({ colaborador: c, total }) => {
     const base = { colaborador_id: c.id, clave: c.id };
     return [
-      { ...base, concepto: "honorario" as const, nombre: c.nombre, total: total.neto },
+      { ...base, concepto: "honorario" as const, nombre: c.nombre, total: total.costo },
       ...(total.iva ? [{ ...base, clave: `${c.id}-iva`, concepto: "iva" as const, nombre: `IVA ${c.nombre}`, total: total.iva }] : []),
     ];
   });

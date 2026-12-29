@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requerirAdmin } from "@/lib/auth";
-import { normalizar } from "@/lib/clickup";
+import { idDeLista, nombreLista, normalizar } from "@/lib/clickup";
 import { clienteDe } from "@/lib/clientes";
-import { actividadDeLista } from "./_lib/actividad";
-import { aCeldas, columnasDe, diferencias, esPeriodo, nombreMes, TIPOS_NOVEDAD, type FechaActividad, type Prorrateo, type TipoNovedad } from "./_lib/calculo";
-import { cargarMes, leerColaboradores, leerConfig, leerObras, sin } from "./_lib/datos";
+import { pagosDelMes } from "./_lib/actividad";
+import { aCeldas, centavos, columnasDe, diferencias, esPeriodo, FUENTES_IPC, nombreMes, TIPOS_NOVEDAD, type Prorrateo, type TipoNovedad } from "./_lib/calculo";
+import { cargarMes, leerColaboradores, leerConfig, leerEstimaciones, leerObras, sin } from "./_lib/datos";
 import { exportarMes, BUCKET } from "./_lib/exportar";
-import { leerPlanilla } from "./_lib/importar";
+import { buscarEstimaciones } from "./_lib/estimaciones";
 
 export type Resultado = { ok: boolean; mensaje: string; avisos?: string[] };
 
@@ -39,9 +39,10 @@ async function mesAbierto(db: SupabaseClient, periodo: string) {
 
 // ---------------- 1. Ajuste mensual ----------------
 
-export async function guardarAjuste(periodo: string, pct: number, bases: { colaborador_id: string; base: number }[]) {
+/** `pct` vacío: el primer mes, cuando se cargan los honorarios a mano y no hay nada que ajustar. */
+export async function guardarAjuste(periodo: string, pct: number | null, bases: { colaborador_id: string; base: number }[]) {
   return hacer(async (db) => {
-    if (!esNumero(pct) || Math.abs(pct) > 1) throw new Error("El porcentaje de ajuste no es válido.");
+    if (pct != null && (!esNumero(pct) || Math.abs(pct) > 1)) throw new Error("El porcentaje de ajuste no es válido.");
     if (bases.some((b) => !esNumero(b.base) || b.base < 0)) throw new Error("Hay un honorario que no es válido.");
     await mesAbierto(db, periodo);
     const [colaboradores, previos] = await Promise.all([
@@ -65,6 +66,35 @@ export async function guardarIpcReal(periodo: string, ipc_real: number | null) {
     if (ipc_real != null && (!esNumero(ipc_real) || Math.abs(ipc_real) > 1)) throw new Error("El IPC no es válido.");
     sin(await db.from("hon_meses").update({ ipc_real }).eq("periodo", periodo));
     return "IPC guardado.";
+  });
+}
+
+/** Busca en las referencias la estimación del IPC del mes. No toca las que se escribieron a mano. */
+export async function traerEstimaciones(periodo: string) {
+  return hacer(async (db) => {
+    if (!esPeriodo(periodo)) throw new Error("El mes no es válido.");
+    const aMano = (await leerEstimaciones(db, periodo)).filter((e) => e.a_mano).map((e) => e.fuente);
+    const halladas = (await buscarEstimaciones(periodo)).filter((e) => !aMano.includes(e.fuente));
+    if (halladas.length) sin(await db.from("hon_ipc_estimado").upsert(halladas.map((e) => ({ ...e, periodo, a_mano: false, actualizado_at: new Date().toISOString() }))));
+    const faltan = FUENTES_IPC.filter((f) => !aMano.includes(f.clave) && !halladas.some((e) => e.fuente === f.clave)).map((f) => f.nombre);
+    return {
+      ok: true,
+      mensaje: halladas.length ? `Se encontraron ${halladas.length} estimaciones. Revisalas antes de usarlas.` : "No se encontró ninguna estimación nueva.",
+      avisos: faltan.length ? [`Sin una estimación propia de este mes: ${faltan.join(", ")}.`] : [],
+    };
+  });
+}
+
+/** Estimación escrita a mano; vacía, se borra. */
+export async function guardarEstimacion(periodo: string, fuente: string, valor: number | null) {
+  return hacer(async (db) => {
+    if (!esPeriodo(periodo) || !FUENTES_IPC.some((f) => f.clave === fuente)) throw new Error("La referencia no es válida.");
+    if (valor == null) sin(await db.from("hon_ipc_estimado").delete().eq("periodo", periodo).eq("fuente", fuente));
+    else {
+      if (!esNumero(valor) || Math.abs(valor) > 1) throw new Error("El porcentaje no es válido.");
+      sin(await db.from("hon_ipc_estimado").upsert({ periodo, fuente, valor, url: null, detalle: null, a_mano: true, actualizado_at: new Date().toISOString() }));
+    }
+    return "Estimación guardada.";
   });
 }
 
@@ -105,7 +135,7 @@ export async function guardarObra(_: Resultado | null, f: FormData) {
     const nombre = texto(f.get("nombre"));
     if (!nombre) throw new Error("Falta el nombre de la obra.");
     const datos = {
-      nombre, grupo: texto(f.get("grupo")) || null, obra_id: texto(f.get("obra_id")) || null,
+      nombre, grupo: texto(f.get("grupo")) || null, clickup: texto(f.get("clickup")) || null,
       fija: f.get("fija") === "on", activa: !id || f.get("activa") === "on",
     };
     const { error } = id
@@ -116,96 +146,22 @@ export async function guardarObra(_: Resultado | null, f: FormData) {
   });
 }
 
-/** Vincula por nombre las obras de honorarios con las de la app y agrega las activas que falten. */
-export async function traerObras() {
-  return hacer(async (db) => {
-    const [propias, app] = await Promise.all([
-      leerObras(db),
-      db.from("obras").select("id, nombre, activa").order("nombre").returns<{ id: string; nombre: string; activa: boolean }[]>().then(sin),
-    ]);
-    const usadas = new Set(propias.map((o) => o.obra_id).filter(Boolean));
-    let vinculadas = 0;
-    const nuevas: object[] = [];
-    let orden = propias.reduce((a, o) => Math.max(a, o.orden), 0);
-    for (const o of app ?? []) {
-      if (usadas.has(o.id)) continue;
-      const igual = propias.find((p) => normalizar(p.nombre) === normalizar(o.nombre));
-      if (igual) {
-        if (igual.obra_id) continue;
-        sin(await db.from("hon_obras").update({ obra_id: o.id }).eq("id", igual.id));
-        vinculadas++;
-      } else if (o.activa) nuevas.push({ nombre: o.nombre, grupo: clienteDe(o.nombre), obra_id: o.id, orden: ++orden });
-    }
-    if (nuevas.length) sin(await db.from("hon_obras").insert(nuevas));
-    return vinculadas || nuevas.length ? `${vinculadas} obras vinculadas y ${nuevas.length} agregadas.` : "No hay obras nuevas para traer.";
-  });
-}
-
-export async function guardarConfig(datos: { redondeo: number; valor_dia: number; iva: number; razones: string; campo_pago: string; fecha_actividad: string }) {
+export async function guardarConfig(datos: { redondeo: number; valor_dia: number; iva: number; razones: string; lista_clickup: string; campo_pago: string; campo_obra: string; campo_empresa: string }) {
   return hacer(async (db) => {
     const razones = [...new Set(datos.razones.split(",").map((r) => r.trim().toUpperCase()).filter(Boolean))];
     if (!razones.length) throw new Error("Cargá al menos una razón social.");
     if ([datos.redondeo, datos.valor_dia, datos.iva].some((n) => !esNumero(n) || n < 0) || datos.iva > 1) throw new Error("Hay un número que no es válido.");
-    if (!datos.campo_pago.trim()) throw new Error("Falta el nombre del campo de ClickUp.");
+    const [campo_pago, campo_obra, campo_empresa] = [datos.campo_pago, datos.campo_obra, datos.campo_empresa].map((c) => c.trim());
+    if (!campo_pago || !campo_obra || !campo_empresa) throw new Error("Falta el nombre de un campo de ClickUp.");
+    const lista_clickup = datos.lista_clickup.trim() ? idDeLista(datos.lista_clickup) : null;
+    if (datos.lista_clickup.trim() && !lista_clickup) throw new Error("No se reconoce la lista de ClickUp: pegá su enlace o su ID.");
+    const nombre = lista_clickup && (await nombreLista(lista_clickup));
+    if (lista_clickup && !nombre) throw new Error("La app no puede ver esa lista de ClickUp. Revisá el ID y que la cuenta de la app tenga acceso.");
     sin(await db.from("hon_config").update({
       redondeo: datos.redondeo, valor_dia: datos.valor_dia, iva: datos.iva, razones,
-      campo_pago: datos.campo_pago.trim(), fecha_actividad: datos.fecha_actividad as FechaActividad,
+      lista_clickup, campo_pago, campo_obra, campo_empresa,
     }).eq("id", true));
-    return "Configuración guardada.";
-  });
-}
-
-/** Carga la planilla de Excel que se usaba hasta ahora. Los meses que ya tienen honorarios en la app no se tocan. */
-export async function importarPlanilla(_: Resultado | null, f: FormData) {
-  return hacer(async (db) => {
-    const archivo = f.get("archivo");
-    if (!(archivo instanceof File) || !archivo.size) throw new Error("Elegí el archivo de Excel.");
-    const p = await leerPlanilla(await archivo.arrayBuffer());
-    const avisos = [...p.avisos];
-
-    const yaColaboradores = await leerColaboradores(db);
-    const nuevosC = p.colaboradores.filter((c) => !yaColaboradores.some((y) => normalizar(y.nombre) === normalizar(c.nombre)));
-    if (nuevosC.length)
-      sin(await db.from("hon_colaboradores").insert(nuevosC.map((c) => ({ nombre: c.nombre, puesto: c.puesto, razon_social: c.razon_social, iva: c.iva, ajusta: c.ajusta, orden: p.colaboradores.indexOf(c) + 1 }))));
-    const yaObras = await leerObras(db);
-    const nuevasO = p.obras.filter((o) => !yaObras.some((y) => normalizar(y.nombre) === normalizar(o.nombre)));
-    if (nuevasO.length)
-      sin(await db.from("hon_obras").insert(nuevasO.map((o) => ({ nombre: o.nombre, grupo: o.grupo, fija: /^oficina/i.test(o.nombre), orden: p.obras.indexOf(o) + 1 }))));
-
-    const [colaboradores, obras] = await Promise.all([leerColaboradores(db), leerObras(db)]);
-    const idC = (n: string) => colaboradores.find((c) => normalizar(c.nombre) === normalizar(n))!.id;
-    const idO = (n: string) => obras.find((o) => normalizar(o.nombre) === normalizar(n))!.id;
-    const asignaciones = p.colaboradores.filter((c) => nuevosC.includes(c)).flatMap((c) => c.obras.map((o) => ({ colaborador_id: idC(c.nombre), obra_id: idO(o) })));
-    if (asignaciones.length) sin(await db.from("hon_asignaciones").upsert(asignaciones, { ignoreDuplicates: true }));
-    if (p.valor_dia && !(await leerConfig(db)).valor_dia) sin(await db.from("hon_config").update({ valor_dia: p.valor_dia }).eq("id", true));
-
-    const conDatos = new Set(sin(await db.from("hon_honorarios").select("periodo").in("periodo", p.meses.map((m) => m.periodo)).returns<{ periodo: string }[]>())?.map((h) => h.periodo));
-    const meses = p.meses.filter((m) => !conDatos.has(m.periodo));
-    if (conDatos.size) avisos.push(`Ya estaban cargados y no se tocaron: ${[...conDatos].sort().map(nombreMes).join(", ")}.`);
-    for (const m of meses) {
-      sin(await db.from("hon_meses").upsert({ periodo: m.periodo, pct: m.pct, ipc_real: m.ipc_real, estado: "abierto" }));
-      const filas = Object.entries(m.bases).map(([nombre, base]) => {
-        const c = p.colaboradores.find((x) => x.nombre === nombre)!;
-        return { periodo: m.periodo, colaborador_id: idC(nombre), base, razon_social: c.razon_social, iva: c.iva };
-      });
-      if (filas.length) sin(await db.from("hon_honorarios").insert(filas));
-    }
-    if (meses.some((m) => m.periodo === p.periodo)) {
-      sin(await db.from("hon_novedades").delete().eq("periodo", p.periodo));
-      if (p.novedades.length)
-        sin(await db.from("hon_novedades").insert(p.novedades.map((n) => ({
-          periodo: p.periodo, colaborador_id: idC(n.colaborador), tipo: n.tipo, cantidad: n.cantidad, unitario: n.unitario, detalle: n.detalle,
-        }))));
-      sin(await db.from("hon_prorrateo").delete().eq("periodo", p.periodo));
-      if (p.prorrateo.length)
-        sin(await db.from("hon_prorrateo").insert(p.prorrateo.map((x) => ({
-          periodo: p.periodo, colaborador_id: idC(x.colaborador), obra_id: idO(x.obra), concepto: x.concepto, importe: x.importe,
-        }))));
-    }
-    // Los meses pagados quedan confirmados; el último, solo si el prorrateo cierra
-    const cerrados = meses.filter((m) => Object.keys(m.bases).length && m.periodo !== p.periodo).map((m) => m.periodo);
-    if (cerrados.length) sin(await db.from("hon_meses").update({ estado: "confirmado", confirmado_at: new Date().toISOString() }).in("periodo", cerrados));
-    return { ok: true, mensaje: `Planilla importada: ${meses.length} meses, ${nuevosC.length} colaboradores y ${nuevasO.length} obras nuevas.`, avisos };
+    return `Configuración guardada.${nombre ? ` Lista de ClickUp: ${nombre}.` : ""}`;
   });
 }
 
@@ -257,29 +213,36 @@ export async function copiarViaticos(periodo: string) {
 
 // ---------------- 3. Planilla ----------------
 
-/** Lee de ClickUp la actividad del mes de algunas obras. Se llama de a pocas para que ninguna llamada tarde demasiado. */
-export async function traerActividad(periodo: string, obras: string[]): Promise<Resultado> {
-  const { supabase: db } = await requerirAdmin();
-  try {
+/** Lee los pagos del mes en el Integrador de costos. Las obras que no estaban cargadas se agregan solas. */
+export async function traerActividad(periodo: string) {
+  return hacer(async (db) => {
     await mesAbierto(db, periodo);
-    const config = await leerConfig(db);
-    const filas = sin(await db.from("hon_obras").select("id, nombre, obras(clickup_list_id)").in("id", obras.slice(0, 10))
-      .returns<{ id: string; nombre: string; obras: { clickup_list_id: string | null } | null }[]>());
-    const avisos: string[] = [];
-    await Promise.all((filas ?? []).map(async (o) => {
-      try {
-        const lista = o.obras?.clickup_list_id;
-        if (!lista) return;
-        const r = await actividadDeLista(lista, periodo, config.campo_pago, config.fecha_actividad);
-        sin(await db.from("hon_actividad").upsert({ periodo, obra_id: o.id, ...r, actualizado_at: new Date().toISOString() }));
-      } catch (e) {
-        avisos.push(`${o.nombre}: ${errorDe(e)}`);
-      }
-    }));
-    return { ok: true, mensaje: "", avisos };
-  } catch (e) {
-    return { ok: false, mensaje: errorDe(e) };
-  }
+    const { obras: leidas, avisos } = await pagosDelMes(await leerConfig(db), periodo);
+    let propias = await leerObras(db);
+    const buscar = (nombre: string) =>
+      propias.find((o) => o.clickup && normalizar(o.clickup) === normalizar(nombre)) ?? propias.find((o) => normalizar(o.nombre) === normalizar(nombre));
+    const nuevas = leidas.filter((o) => !buscar(o.nombre));
+    if (nuevas.length) {
+      let orden = propias.reduce((a, o) => Math.max(a, o.orden), 0);
+      sin(await db.from("hon_obras").insert(nuevas.map((o) => ({ nombre: o.nombre, clickup: o.nombre, grupo: clienteDe(o.nombre), orden: ++orden }))));
+      propias = await leerObras(db);
+    }
+    // Dos nombres de ClickUp pueden ser la misma obra de la planilla
+    const filas = new Map<string, { cantidad: number; monto: number; detalle: Record<string, number> }>();
+    for (const { nombre, cantidad, monto, detalle } of leidas) {
+      const o = buscar(nombre)!;
+      const f = filas.get(o.id) ?? { cantidad: 0, monto: 0, detalle: {} };
+      for (const [empresa, n] of Object.entries(detalle)) f.detalle[empresa] = centavos((f.detalle[empresa] ?? 0) + n);
+      filas.set(o.id, { cantidad: f.cantidad + cantidad, monto: centavos(f.monto + monto), detalle: f.detalle });
+    }
+    const inactivas = propias.filter((o) => !o.activa && filas.has(o.id));
+    if (inactivas.length) avisos.push(`Tuvieron pagos pero están marcadas como inactivas, así que no se muestran: ${inactivas.map((o) => o.nombre).join(", ")}.`);
+    sin(await db.from("hon_actividad").delete().eq("periodo", periodo));
+    if (filas.size) sin(await db.from("hon_actividad").insert([...filas].map(([obra_id, f]) => ({ periodo, obra_id, ...f }))));
+    if (!filas.size) return { ok: true, mensaje: `No hay pagos de ${nombreMes(periodo).toLowerCase()} en ClickUp.`, avisos };
+    const agregadas = nuevas.length ? ` Se agregaron ${nuevas.length} que no estaban: falta marcar quién las maneja.` : "";
+    return { ok: true, mensaje: `${filas.size} obras con pagos en ${nombreMes(periodo).toLowerCase()}.${agregadas}`, avisos };
+  });
 }
 
 export async function guardarPlanilla(periodo: string, filas: Prorrateo[], razones: Record<string, string>) {

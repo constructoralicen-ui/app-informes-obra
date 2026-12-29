@@ -2,10 +2,8 @@
 
 import { useActionState, useState } from "react";
 import type { Colaborador, Config, ObraHon } from "../_lib/calculo";
-import { asignarObra, guardarColaborador, guardarConfig, guardarObra, importarPlanilla, traerObras } from "../acciones";
+import { asignarObra, guardarColaborador, guardarConfig, guardarObra } from "../acciones";
 import { CampoImporte, Salida, useAccion } from "./campos";
-
-interface ObraApp { id: string; nombre: string; clickup_list_id: string | null }
 
 const Casilla = ({ nombre, texto, marcada }: { nombre: string; texto: string; marcada: boolean }) => (
   <label className="flex items-center gap-2 text-sm"><input type="checkbox" name={nombre} defaultChecked={marcada} className="h-4 w-4" />{texto}</label>
@@ -44,6 +42,7 @@ function ObrasDe({ c, obras, asignadas }: { c: Colaborador; obras: ObraHon[]; as
   return (
     <fieldset className="space-y-2" disabled={ocupado}>
       <legend className="label">Obras que maneja</legend>
+      {!obras.length && <p className="text-sm text-slate-500">Todavía no hay obras cargadas.</p>}
       <input className="input max-w-sm" placeholder="Buscar obra…" aria-label="Buscar obra" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
       <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">
         {lista.map((o) => (
@@ -58,7 +57,7 @@ function ObrasDe({ c, obras, asignadas }: { c: Colaborador; obras: ObraHon[]; as
   );
 }
 
-function FormObra({ o, obrasApp }: { o?: ObraHon; obrasApp: ObraApp[] }) {
+function FormObra({ o }: { o?: ObraHon }) {
   const [r, accion, ocupado] = useActionState(guardarObra, null);
   return (
     <form action={accion} className="space-y-3">
@@ -66,15 +65,10 @@ function FormObra({ o, obrasApp }: { o?: ObraHon; obrasApp: ObraApp[] }) {
       <div className="grid gap-3 sm:grid-cols-3">
         <label><span className="label">Nombre</span><input name="nombre" className="input" defaultValue={o?.nombre} required /></label>
         <label><span className="label">Cliente</span><input name="grupo" className="input" defaultValue={o?.grupo ?? ""} /></label>
-        <label><span className="label">Obra de la app (de ahí sale su lista de ClickUp)</span>
-          <select name="obra_id" className="input" defaultValue={o?.obra_id ?? ""}>
-            <option value="">Sin vincular</option>
-            {obrasApp.map((x) => <option key={x.id} value={x.id}>{x.nombre}{!x.clickup_list_id && " (sin lista de ClickUp)"}</option>)}
-          </select>
-        </label>
+        <label><span className="label">Nombre en ClickUp, si es distinto</span><input name="clickup" className="input" defaultValue={o?.clickup ?? ""} /></label>
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <Casilla nombre="fija" texto="Mostrar todos los meses, aunque no tenga actividad" marcada={o?.fija ?? false} />
+        <Casilla nombre="fija" texto="Mostrar todos los meses, aunque no tenga pagos" marcada={o?.fija ?? false} />
         {o && <Casilla nombre="activa" texto="Activa" marcada={o.activa} />}
         <button className="btn-secondary px-3 py-1.5" disabled={ocupado}>{o ? "Guardar" : "Agregar"}</button>
       </div>
@@ -84,7 +78,7 @@ function FormObra({ o, obrasApp }: { o?: ObraHon; obrasApp: ObraApp[] }) {
 }
 
 function Generales({ config }: { config: Config }) {
-  const [d, setD] = useState({ ...config, razones: config.razones.join(", ") });
+  const [d, setD] = useState({ ...config, razones: config.razones.join(", "), lista_clickup: config.lista_clickup ?? "" });
   const { ocupado, resultado, correr } = useAccion();
   const cambiar = (x: Partial<typeof d>) => setD((a) => ({ ...a, ...x }));
   return (
@@ -94,15 +88,15 @@ function Generales({ config }: { config: Config }) {
         <label><span className="label">Redondear honorarios a ($)</span><CampoImporte className="input text-right" valor={d.redondeo} onCambio={(n) => cambiar({ redondeo: n ?? 0 })} /></label>
         <label><span className="label">IVA (%)</span><CampoImporte className="input text-right" valor={Math.round(d.iva * 10000) / 100} onCambio={(n) => cambiar({ iva: (n ?? 0) / 100 })} /></label>
         <label><span className="label">Razones sociales (separadas por coma)</span><input className="input" value={d.razones} onChange={(e) => cambiar({ razones: e.target.value })} /></label>
-        <label><span className="label">Campo de ClickUp que mide la actividad</span><input className="input" value={d.campo_pago} onChange={(e) => cambiar({ campo_pago: e.target.value })} /></label>
-        <label><span className="label">Una tarea cuenta en el mes de su</span>
-          <select className="input" value={d.fecha_actividad} onChange={(e) => cambiar({ fecha_actividad: e.target.value as Config["fecha_actividad"] })}>
-            <option value="creacion">fecha de creación</option>
-            <option value="vencimiento">fecha límite</option>
-            <option value="cierre">fecha de cierre</option>
-            <option value="actualizacion">última modificación</option>
-          </select>
-        </label>
+      </div>
+      <p className="pt-2 text-sm text-slate-600">
+        Los pagos de cada mes se leen de esta lista de ClickUp: los que tienen fecha de creación en el mes y son de las razones sociales de arriba.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label><span className="label">Lista Integrador de costos (enlace o ID)</span><input className="input" value={d.lista_clickup} onChange={(e) => cambiar({ lista_clickup: e.target.value })} /></label>
+        <label><span className="label">Campo del importe</span><input className="input" value={d.campo_pago} onChange={(e) => cambiar({ campo_pago: e.target.value })} /></label>
+        <label><span className="label">Campo de la obra</span><input className="input" value={d.campo_obra} onChange={(e) => cambiar({ campo_obra: e.target.value })} /></label>
+        <label><span className="label">Campo de la empresa</span><input className="input" value={d.campo_empresa} onChange={(e) => cambiar({ campo_empresa: e.target.value })} /></label>
       </div>
       <button type="button" className="btn-secondary" disabled={ocupado} onClick={() => correr(() => guardarConfig(d))}>Guardar</button>
       <Salida r={resultado} />
@@ -110,24 +104,8 @@ function Generales({ config }: { config: Config }) {
   );
 }
 
-function Importar() {
-  const [r, accion, ocupado] = useActionState(importarPlanilla, null);
-  return (
-    <form action={accion} className="space-y-3">
-      <p className="text-sm text-slate-600">
-        Carga los colaboradores, sus obras, los honorarios de cada mes y las novedades y el prorrateo del último. Los meses que ya están en la app no se modifican.
-      </p>
-      <div className="flex flex-wrap items-center gap-3">
-        <input type="file" name="archivo" accept=".xlsx,.xlsm" required aria-label="Planilla de honorarios" className="input w-auto" />
-        <button className="btn-primary" disabled={ocupado}>{ocupado ? "Importando…" : "Importar planilla"}</button>
-      </div>
-      <Salida r={r} />
-    </form>
-  );
-}
-
 function Seccion({ titulo, abierta = false, children }: { titulo: string; abierta?: boolean; children: React.ReactNode }) {
-  // Solo cómo arranca: si no, al terminar de importar se cerraría y no se vería cómo salió
+  // Solo cómo arranca: si no, se cerraría sola al guardar
   const [inicial] = useState(abierta);
   return (
     <details open={inicial} className="card">
@@ -137,15 +115,17 @@ function Seccion({ titulo, abierta = false, children }: { titulo: string; abiert
   );
 }
 
-export function Configuracion({ config, colaboradores, obras, asignaciones, obrasApp, hayMeses }: {
-  config: Config; colaboradores: Colaborador[]; obras: ObraHon[]; asignaciones: { colaborador_id: string; obra_id: string }[]; obrasApp: ObraApp[]; hayMeses: boolean;
+export function Configuracion({ config, colaboradores, obras, asignaciones }: {
+  config: Config; colaboradores: Colaborador[]; obras: ObraHon[]; asignaciones: { colaborador_id: string; obra_id: string }[];
 }) {
-  const traer = useAccion();
-  const conLista = (o: ObraHon) => !!obrasApp.find((x) => x.id === o.obra_id)?.clickup_list_id;
   return (
     <div className="space-y-4">
-      <Seccion titulo="Importar mi planilla de Excel" abierta={!hayMeses}><Importar /></Seccion>
-      <Seccion titulo={`Colaboradores y sus obras (${colaboradores.filter((c) => c.activo).length})`} abierta={hayMeses}>
+      {!colaboradores.length && (
+        <p className="card text-slate-600">
+          Para empezar, cargá los colaboradores. Después, en <strong>Ajuste del mes</strong>, el honorario base de cada uno. Las obras se agregan solas al traer los pagos de ClickUp en la planilla, y ahí mismo se marca quién maneja cada una.
+        </p>
+      )}
+      <Seccion titulo={`Colaboradores y sus obras (${colaboradores.filter((c) => c.activo).length})`} abierta>
         {colaboradores.map((c) => {
           const asignadas = new Set(asignaciones.filter((a) => a.colaborador_id === c.id).map((a) => a.obra_id));
           return (
@@ -164,19 +144,17 @@ export function Configuracion({ config, colaboradores, obras, asignaciones, obra
         <details className="rounded-xl border border-slate-200 px-4 py-3"><summary className="cursor-pointer font-semibold text-celeste">+ Agregar colaborador</summary><div className="mt-4"><FormColaborador razones={config.razones} /></div></details>
       </Seccion>
       <Seccion titulo={`Obras (${obras.filter((o) => o.activa).length})`}>
-        <p className="text-sm text-slate-600">{obras.filter((o) => o.activa && conLista(o)).length} tienen lista de ClickUp: de esas se puede leer la actividad del mes.</p>
-        <button type="button" className="btn-secondary" disabled={traer.ocupado} onClick={() => traer.correr(traerObras)}>Traer y vincular las obras de la app</button>
-        <Salida r={traer.resultado} />
+        <p className="text-sm text-slate-600">Las que tienen pagos en ClickUp se agregan solas desde la planilla. Agregá a mano las demás, por ejemplo la oficina.</p>
         {obras.map((o) => (
           <details key={o.id} className="rounded-xl border border-slate-200 px-4 py-2 text-sm">
             <summary className="cursor-pointer">
               <span className={o.activa ? "" : "text-slate-400"}>{o.nombre}</span>
-              <span className={`ml-2 text-xs ${conLista(o) ? "text-emerald-700" : "text-slate-500"}`}>{conLista(o) ? "✓ con ClickUp" : "sin ClickUp"}{o.fija && " · fija"}</span>
+              <span className="ml-2 text-xs text-slate-500">{[o.grupo, o.fija && "todos los meses", !o.activa && "inactiva"].filter(Boolean).join(" · ")}</span>
             </summary>
-            <div className="mt-3"><FormObra o={o} obrasApp={obrasApp} /></div>
+            <div className="mt-3"><FormObra o={o} /></div>
           </details>
         ))}
-        <details className="rounded-xl border border-slate-200 px-4 py-3"><summary className="cursor-pointer font-semibold text-celeste">+ Agregar obra</summary><div className="mt-4"><FormObra obrasApp={obrasApp} /></div></details>
+        <details className="rounded-xl border border-slate-200 px-4 py-3"><summary className="cursor-pointer font-semibold text-celeste">+ Agregar obra</summary><div className="mt-4"><FormObra /></div></details>
       </Seccion>
       <Seccion titulo="Valores generales"><Generales config={config} /></Seccion>
     </div>

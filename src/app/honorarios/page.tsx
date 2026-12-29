@@ -1,11 +1,14 @@
 import { redirect } from "next/navigation";
 import { requerirAdmin } from "@/lib/auth";
 import { moverMes, recomendar } from "./_lib/calculo";
-import { instalado, ipcPublicado, leerAsignaciones, leerColaboradores, leerConfig, leerHonorarios, leerMeses, leerObras, mesElegido } from "./_lib/datos";
+import { instalado, ipcPublicado, leerAsignaciones, leerColaboradores, leerConfig, leerEstimaciones, leerHonorarios, leerMeses, leerObras, mesElegido } from "./_lib/datos";
 import { AjusteMes } from "./_componentes/AjusteMes";
 import { Configuracion } from "./_componentes/Configuracion";
 import { HistoricoAjustes } from "./_componentes/HistoricoAjustes";
 import { ElegirMes, Vistas } from "./_componentes/Pestanas";
+
+/** Buscar las estimaciones del IPC lee varias notas. */
+export const maxDuration = 300;
 
 const VISTAS = [
   { clave: "ajuste", texto: "Ajuste del mes" },
@@ -24,16 +27,14 @@ export default async function AjustePage({ searchParams }: PageProps<"/honorario
 
   let contenido: React.ReactNode;
   if (ver === "configuracion") {
-    const [config, obras, asignaciones, { data: app }] = await Promise.all([
-      leerConfig(db), leerObras(db), leerAsignaciones(db),
-      db.from("obras").select("id, nombre, clickup_list_id").order("nombre").returns<{ id: string; nombre: string; clickup_list_id: string | null }[]>(),
-    ]);
-    contenido = <Configuracion {...{ config, colaboradores, obras, asignaciones }} obrasApp={app ?? []} hayMeses={meses.length > 0} />;
+    const [config, obras, asignaciones] = await Promise.all([leerConfig(db), leerObras(db), leerAsignaciones(db)]);
+    contenido = <Configuracion {...{ config, colaboradores, obras, asignaciones }} />;
   } else {
     const [config, honorarios, ipc] = await Promise.all([leerConfig(db), leerHonorarios(db), ipcPublicado()]);
     if (ver === "historico") contenido = <HistoricoAjustes {...{ meses, colaboradores, honorarios, ipc }} />;
     else {
       const periodo = mesElegido(q.mes, meses);
+      const estimaciones = await leerEstimaciones(db, periodo);
       const mes = meses.find((m) => m.periodo === periodo) ?? null;
       const filas = colaboradores.flatMap((c) => {
         const suyos = honorarios.filter((h) => h.colaborador_id === c.id);
@@ -46,7 +47,7 @@ export default async function AjustePage({ searchParams }: PageProps<"/honorario
       contenido = (
         <>
           <ElegirMes periodo={periodo} meses={opciones} />
-          <AjusteMes key={`${periodo}-${mes?.estado}`} {...{ periodo, mes, filas }} redondeo={config.redondeo} recomendacion={recomendar(periodo, meses, ipc)} />
+          <AjusteMes key={`${periodo}-${mes?.estado}`} {...{ periodo, mes, filas, estimaciones }} redondeo={config.redondeo} recomendacion={recomendar(periodo, meses, ipc, estimaciones)} />
         </>
       );
     }
