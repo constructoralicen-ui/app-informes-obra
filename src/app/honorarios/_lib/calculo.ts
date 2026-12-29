@@ -1,0 +1,228 @@
+/** Cálculos del apartado de honorarios (de prueba). Sin acceso a la base, para poder probarlos solos. */
+
+export type TipoNovedad = "adelanto" | "viatico" | "dia" | "extra";
+export const TIPOS_NOVEDAD: { clave: TipoNovedad; nombre: string; plural: string }[] = [
+  { clave: "adelanto", nombre: "Adelanto", plural: "Adelantos" },
+  { clave: "viatico", nombre: "Viático", plural: "Viáticos" },
+  { clave: "dia", nombre: "Sábado, domingo o feriado", plural: "Sáb./dom./feriados" },
+  { clave: "extra", nombre: "Extra", plural: "Extras" },
+];
+
+export interface Config {
+  redondeo: number;
+  valor_dia: number;
+  iva: number;
+  razones: string[];
+  campo_pago: string;
+  fecha_actividad: FechaActividad;
+}
+export type FechaActividad = "creacion" | "vencimiento" | "cierre" | "actualizacion";
+
+export interface Colaborador {
+  id: string;
+  nombre: string;
+  puesto: string | null;
+  razon_social: string;
+  iva: boolean;
+  ajusta: boolean;
+  activo: boolean;
+  orden: number;
+}
+export interface ObraHon {
+  id: string;
+  nombre: string;
+  grupo: string | null;
+  obra_id: string | null;
+  fija: boolean;
+  activa: boolean;
+  orden: number;
+}
+export interface Mes {
+  periodo: string; // AAAA-MM-01
+  estado: "abierto" | "confirmado";
+  pct: number | null;
+  ipc_real: number | null;
+}
+export interface Honorario {
+  periodo: string;
+  colaborador_id: string;
+  base: number;
+  razon_social: string;
+  iva: boolean;
+}
+export interface Novedad {
+  id: string;
+  periodo: string;
+  colaborador_id: string;
+  tipo: TipoNovedad;
+  fecha: string | null;
+  cantidad: number;
+  unitario: number;
+  importe: number;
+  detalle: string | null;
+}
+export type Concepto = "honorario" | "iva";
+export interface Prorrateo {
+  colaborador_id: string;
+  obra_id: string;
+  concepto: Concepto;
+  importe: number;
+}
+export interface Actividad {
+  obra_id: string;
+  cantidad: number;
+  monto: number;
+  detalle: Record<string, number>;
+  actualizado_at: string;
+}
+
+export const centavos = (n: number) => Math.round(n * 100) / 100;
+const sumar = (ns: number[]) => centavos(ns.reduce((a, b) => a + b, 0));
+
+// ---------- Meses ----------
+/** Mes a una distancia de otro: moverMes("2026-12-01", 1) = "2027-01-01". */
+export function moverMes(periodo: string, n: number) {
+  const [a, m] = periodo.split("-").map(Number);
+  return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 10);
+}
+export const esPeriodo = (s: unknown): s is string => typeof s === "string" && /^20\d{2}-(0[1-9]|1[0-2])-01$/.test(s);
+export function nombreMes(periodo: string) {
+  const t = new Date(`${periodo}T12:00:00Z`).toLocaleDateString("es-AR", { month: "long", year: "numeric", timeZone: "UTC" }).replace(" de ", " ");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+export const mesCorto = (periodo: string) => `${periodo.slice(5, 7)}/${periodo.slice(0, 4)}`;
+
+// ---------- Ajuste mensual ----------
+export const redondear = (n: number, multiplo: number) => (multiplo > 0 ? Math.round(n / multiplo) * multiplo : centavos(n));
+/** Honorario base del mes: el anterior más el ajuste, redondeado. Sin ajuste queda igual, sin redondear. */
+export const ajustado = (anterior: number, pct: number, multiplo: number) => (pct ? redondear(anterior * (1 + pct), multiplo) : anterior);
+
+const mil = (n: number) => Math.round(n * 1000) / 1000;
+
+export interface Recomendacion {
+  sugerido: number;
+  /** El IPC del mes, si ya se publicó, o el promedio de los últimos publicados. */
+  estimado: number;
+  publicado: boolean;
+  referencias: { periodo: string; ipc: number }[];
+  /** Lo que se ajustó de más (+) o de menos (−) frente al IPC real en los últimos 12 meses. */
+  balance: number;
+}
+
+/**
+ * Ajuste recomendado: el IPC del mes (o el promedio de los últimos tres publicados, si todavía no salió), menos lo que se
+ * ajustó de más hasta ahora o más lo que se ajustó de menos. Es provisorio, hasta sumar las referencias que se elijan.
+ */
+export function recomendar(periodo: string, meses: Mes[], ipc: Record<string, number>): Recomendacion | null {
+  const desde = moverMes(periodo, -12);
+  const balance = meses
+    .filter((m) => m.periodo >= desde && m.periodo < periodo && m.pct != null)
+    .reduce((a, m) => {
+      const real = m.ipc_real ?? ipc[m.periodo];
+      return real == null ? a : a + (m.pct! - real);
+    }, 0);
+  const publicado = ipc[periodo] != null;
+  const usados = publicado ? [periodo] : Object.keys(ipc).filter((p) => p < periodo).sort().slice(-3);
+  if (!usados.length) return null;
+  const referencias = usados.map((p) => ({ periodo: p, ipc: ipc[p] }));
+  const estimado = referencias.reduce((a, r) => a + r.ipc, 0) / referencias.length;
+  return { sugerido: Math.max(0, mil(estimado - balance)), estimado, publicado, referencias, balance: mil(balance) };
+}
+
+/** Ajuste acumulado de varios meses (compuesto): 2 % y 3 % = 5,06 %. */
+export const acumulado = (pcts: number[]) => pcts.reduce((a, p) => a * (1 + p), 1) - 1;
+
+// ---------- Total de cada colaborador ----------
+export interface TotalColaborador {
+  base: number;
+  porTipo: Record<TipoNovedad, number>;
+  /** Base menos adelantos. */
+  honorarios: number;
+  /** Viáticos, días trabajados y extras. */
+  adicionales: number;
+  /** Lo que se factura y se reparte entre las obras, sin IVA. */
+  neto: number;
+  iva: number;
+}
+export function totalDe(h: Pick<Honorario, "colaborador_id" | "base" | "iva">, novedades: Novedad[], alicuota: number): TotalColaborador {
+  const de = (t: TipoNovedad) => sumar(novedades.filter((n) => n.colaborador_id === h.colaborador_id && n.tipo === t).map((n) => n.importe));
+  const porTipo = { adelanto: de("adelanto"), viatico: de("viatico"), dia: de("dia"), extra: de("extra") };
+  const honorarios = centavos(h.base - porTipo.adelanto);
+  const adicionales = sumar([porTipo.viatico, porTipo.dia, porTipo.extra]);
+  const neto = centavos(honorarios + adicionales);
+  return { base: h.base, porTipo, honorarios, adicionales, neto, iva: h.iva ? centavos(neto * alicuota) : 0 };
+}
+
+// ---------- Prorrateo ----------
+/** Reparte un total según el peso de cada obra, en múltiplos de `paso`; lo que sobra del redondeo va a la de más peso. */
+export function repartir(total: number, pesos: { id: string; peso: number }[], paso = 1000): Record<string, number> {
+  const con = pesos.filter((p) => p.peso > 0).sort((a, b) => b.peso - a.peso);
+  const suma = con.reduce((a, p) => a + p.peso, 0);
+  if (!con.length || total <= 0) return {};
+  const out = Object.fromEntries(con.map((p) => [p.id, Math.floor((total * p.peso) / suma / paso) * paso]));
+  out[con[0].id] = centavos(out[con[0].id] + total - Object.values(out).reduce((a, b) => a + b, 0));
+  return out;
+}
+
+/** Actividad de una obra: el importe si el campo Pago es un número en alguna obra del mes; si no, la cantidad de tareas. */
+export const pesosDeActividad = (actividad: Actividad[]) => {
+  const porMonto = actividad.some((a) => a.monto > 0);
+  return new Map(actividad.map((a) => [a.obra_id, porMonto ? Math.max(0, a.monto) : a.cantidad]));
+};
+
+/**
+ * Reparto recomendado del honorario de un colaborador entre las obras que maneja, según la actividad del mes. Si ninguna
+ * tuvo actividad: partes iguales entre las fijas que maneja (la oficina) o, si no tiene, no recomienda nada.
+ */
+export function proponer(total: number, obras: { id: string; fija: boolean }[], actividad: Map<string, number>) {
+  const conActividad = obras.map((o) => ({ id: o.id, peso: actividad.get(o.id) ?? 0 }));
+  if (conActividad.some((o) => o.peso > 0)) return repartir(total, conActividad);
+  return repartir(total, obras.filter((o) => o.fija).map((o) => ({ id: o.id, peso: 1 })));
+}
+
+export const clave = (obra: string, colaborador: string, concepto: Concepto) => `${obra}|${colaborador}|${concepto}`;
+export type Celdas = Record<string, number>;
+export const aCeldas = (filas: Prorrateo[]): Celdas => Object.fromEntries(filas.map((f) => [clave(f.obra_id, f.colaborador_id, f.concepto), f.importe]));
+export function aFilas(celdas: Celdas): Prorrateo[] {
+  return Object.entries(celdas).filter(([, v]) => v).map(([k, importe]) => {
+    const [obra_id, colaborador_id, concepto] = k.split("|");
+    return { obra_id, colaborador_id, concepto: concepto as Concepto, importe };
+  });
+}
+
+export interface Columna {
+  clave: string;
+  colaborador_id: string;
+  concepto: Concepto;
+  nombre: string;
+  /** Lo que tiene que quedar repartido. */
+  total: number;
+}
+/** Una columna por colaborador y otra para el IVA de los que lo facturan. */
+export function columnasDe(personas: { colaborador: Pick<Colaborador, "id" | "nombre">; total: TotalColaborador }[]): Columna[] {
+  return personas.flatMap(({ colaborador: c, total }) => {
+    const base = { colaborador_id: c.id, clave: c.id };
+    return [
+      { ...base, concepto: "honorario" as const, nombre: c.nombre, total: total.neto },
+      ...(total.iva ? [{ ...base, clave: `${c.id}-iva`, concepto: "iva" as const, nombre: `IVA ${c.nombre}`, total: total.iva }] : []),
+    ];
+  });
+}
+/** Lo que falta repartir de cada columna (negativo: se repartió de más), solo las que no cierran. */
+export const diferencias = (columnas: Columna[], celdas: Celdas) =>
+  columnas
+    .map((c) => ({
+      columna: c,
+      falta: centavos(c.total - Object.entries(celdas).reduce((a, [k, v]) => (k.endsWith(`|${c.colaborador_id}|${c.concepto}`) ? a + v : a), 0)),
+    }))
+    .filter((d) => Math.abs(d.falta) >= 0.01);
+
+/** Total de una obra por razón social, según a cuál factura cada colaborador. */
+export function totalPorRazon(obra: string, columnas: Columna[], celdas: Celdas, razones: Record<string, string>) {
+  const out: Record<string, number> = {};
+  for (const c of columnas) {
+    const v = celdas[clave(obra, c.colaborador_id, c.concepto)];
+    if (v) out[razones[c.colaborador_id]] = centavos((out[razones[c.colaborador_id]] ?? 0) + v);
+  }
+  return out;
+}

@@ -17,6 +17,7 @@ const nextConfig: NextConfig = {
     "/presupuestos/**": ["./src/lib/pdf-fuentes/**"],
     "/comparativas/**": ["./src/lib/pdf-fuentes/**"],
     "/informes/**": ["./src/lib/pdf-fuentes/**"],
+    "/honorarios/**": ["./src/lib/pdf-fuentes/**"],
   },
   // El Excel madre de Presupuestos se sube con una Server Action (pesa más que el límite de 1 MB).
   experimental: { serverActions: { bodySizeLimit: "8mb" } },
