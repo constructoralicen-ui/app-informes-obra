@@ -8,20 +8,24 @@ import { nombreFotos } from "@/lib/fotos";
 import { TIPOS, type TipoInforme } from "@/lib/tipoInforme";
 import { useGrabadora } from "@/lib/useGrabadora";
 import { guardarCarga, leerCarga } from "@/lib/borrador";
+import { CampoSubobra, useSubobras } from "@/components/CampoSubobra";
+import type { SubobrasElegidas } from "@/lib/subobras";
 
 type Medio = { blob: Blob; url: string; ext: string };
 /** Un recuadro: una o más fotos con su texto y/o su audio. Sin fotos = audio o nota general. */
-type Recuadro = { id: string; fotos: Medio[]; audio?: Medio; mas?: Medio[]; texto: string };
+type Recuadro = { id: string; fotos: Medio[]; audio?: Medio; mas?: Medio[]; texto: string; subobra?: string };
 type MedioG = { blob: Blob; ext: string };
 /** `foto` es como se guardaba cuando había una sola por recuadro: puede quedar una carga así en el celular. */
-type RecuadroG = { id: string; foto?: MedioG; fotos?: MedioG[]; audio?: MedioG; mas?: MedioG[]; texto: string };
+type RecuadroG = { id: string; foto?: MedioG; fotos?: MedioG[]; audio?: MedioG; mas?: MedioG[]; texto: string; subobra?: string };
 const conUrl = (m?: MedioG): Medio | undefined => m && { ...m, url: URL.createObjectURL(m.blob) };
 const sinUrl = (m?: Medio): MedioG | undefined => m && { blob: m.blob, ext: m.ext };
-const aGuardar = (r: Recuadro): RecuadroG => ({ id: r.id, texto: r.texto, fotos: r.fotos.map((m) => sinUrl(m)!), audio: sinUrl(r.audio), mas: r.mas?.map((m) => sinUrl(m)!) });
-const deGuardado = (r: RecuadroG): Recuadro => ({ id: r.id, texto: r.texto, fotos: (r.fotos ?? (r.foto ? [r.foto] : [])).map((m) => conUrl(m)!), audio: conUrl(r.audio), mas: r.mas?.map((m) => conUrl(m)!) });
+const aGuardar = (r: Recuadro): RecuadroG => ({ id: r.id, texto: r.texto, subobra: r.subobra, fotos: r.fotos.map((m) => sinUrl(m)!), audio: sinUrl(r.audio), mas: r.mas?.map((m) => sinUrl(m)!) });
+const deGuardado = (r: RecuadroG): Recuadro => ({ id: r.id, texto: r.texto, subobra: r.subobra, fotos: (r.fotos ?? (r.foto ? [r.foto] : [])).map((m) => conUrl(m)!), audio: conUrl(r.audio), mas: r.mas?.map((m) => conUrl(m)!) });
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const GENERAL_VACIO: Recuadro = { id: "general", fotos: [], texto: "" };
+/** Recordatorio de lo que conviene aclarar en cada audio, antes de describir las tareas. */
+const PREGUNTAS = ["¿Ubicación?", "¿Cantidad y unidad?", "¿Fecha límite?"];
 const ACEPTA_AUDIO = "audio/*,.opus,.ogg,.m4a,.mp3,.aac,.wav";
 
 /** Números (desde 1) de las fotos de un recuadro, contando las de los recuadros anteriores. */
@@ -54,6 +58,12 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const t = TIPOS[tipo];
+  const subobras = useSubobras(obraId);
+  const [faltaSubobra, setFaltaSubobra] = useState(false);
+  /** La última elegida: es la que ya viene puesta en la foto siguiente. */
+  const ultima = useRef<string | undefined>(undefined);
+  /** SubObra de un recuadro; vacía si es de otra obra (se cambió la obra después de elegirla). */
+  const subobraDe = (r: Recuadro) => (r.subobra && subobras.opciones?.includes(r.subobra) ? r.subobra : "");
   function agregarAudio(id: string, audio: Medio) {
     const sumar = (r: Recuadro): Recuadro => (r.audio ? { ...r, mas: [...(r.mas ?? []), audio] } : { ...r, audio });
     if (id === "general") setGeneral(sumar);
@@ -98,7 +108,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
       nuevas.push({ blob, url: URL.createObjectURL(blob), ext: "jpg" });
     }
     if (id) setRecuadros((rs) => rs.map((r) => (r.id === id ? { ...r, fotos: [...r.fotos, ...nuevas] } : r)));
-    else setRecuadros((rs) => [...rs, ...nuevas.map((m) => ({ id: crypto.randomUUID(), fotos: [m], texto: "" }))]);
+    else setRecuadros((rs) => [...rs, ...nuevas.map((m) => ({ id: crypto.randomUUID(), fotos: [m], texto: "", subobra: ultima.current }))]);
   }
 
   async function grabar(id: string) {
@@ -118,11 +128,21 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
     tanda: { id: string; orden: number } | null,
     avance?: (i: number, n: number) => void,
   ) {
-    const { data: informe, error: e1 } = await supabase
-      .from("informes")
-      .insert({ obra_id: obraId, autor_id: autor, notas: notas || null, tipo, tanda_id: tanda?.id ?? null, tanda_orden: tanda?.orden ?? null })
-      .select("id")
-      .single();
+    const elegidas: SubobrasElegidas = Object.fromEntries(
+      [...conFotos.map((r, i) => [String(i + 1), subobraDe(r)]), ...(gen ? [["general", subobraDe(gen)]] : [])].filter(([, s]) => s),
+    );
+    const datos = { obra_id: obraId, autor_id: autor, notas: notas || null, tipo, tanda_id: tanda?.id ?? null, tanda_orden: tanda?.orden ?? null };
+    const crear = (d: object) => supabase.from("informes").insert(d).select("id").single();
+    const hayElegidas = Object.keys(elegidas).length > 0;
+    let { data: informe, error: e1 } = await crear(hayElegidas ? { ...datos, subobras: elegidas } : datos);
+    if (hayElegidas && e1?.code === "PGRST204") {
+      // Falta la migración 035: la SubObra va escrita en las notas, para que la lea la IA
+      const escritas = [
+        ...conFotos.map((r, i) => subobraDe(r) && `SubObra de ${nombreFotos(numerosDeFotos(conFotos, i))}: ${subobraDe(r)}`),
+        gen && subobraDe(gen) && `SubObra del comentario general: ${subobraDe(gen)}`,
+      ].filter(Boolean);
+      ({ data: informe, error: e1 } = await crear({ ...datos, notas: [notas, ...escritas].filter(Boolean).join("\n") }));
+    }
     if (e1 || !informe) throw new Error(e1 ? (obraId ? e1.message : mensajeDe(e1)) : "No se pudo crear el informe");
 
     const archivos: { tipo: "foto" | "audio"; medio: Medio; nombre: string }[] = [];
@@ -156,6 +176,15 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
     if (!user) return setError("Tu sesión expiró. Volvé a ingresar.");
     const conFoto = recuadros.filter((r) => r.fotos.length);
     const hayGeneral = !!(general.audio || general.texto.trim());
+    if (!subobras.opciones) return setError(subobras.fallo ? "No se pudieron leer las subobras de la obra. Tocá Reintentar." : "Esperá un momento: se están buscando las subobras de la obra.");
+    if (subobras.opciones.length) {
+      const faltan = [
+        ...recuadros.flatMap((r, i) => (r.fotos.length && !subobraDe(r) ? [etiqueta(r, i)] : [])),
+        ...(hayGeneral && !subobraDe(general) ? ["Comentario general"] : []),
+      ];
+      setFaltaSubobra(faltan.length > 0);
+      if (faltan.length) return setError(`Falta elegir la SubObra en: ${faltan.join(", ")}.`);
+    }
 
     // Informe de visita: una tanda, con un informe por recuadro (y el comentario general como uno más).
     // Así en la app y en ClickUp queda: Tanda > Foto > tareas.
@@ -205,7 +234,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
     setEstado("Creando...");
     let id: string;
     try {
-      id = await subirInforme(supabase, user.id, conFoto, general, notas, null, (i, n) => setEstado(`Subiendo ${i} de ${n}...`));
+      id = await subirInforme(supabase, user.id, conFoto, hayGeneral ? general : null, notas, null, (i, n) => setEstado(`Subiendo ${i} de ${n}...`));
     } catch (e) {
       setEstado(null);
       return setError(e instanceof Error ? e.message : "No se pudo crear");
@@ -231,6 +260,28 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
    */
   const etiqueta = (r: Recuadro, i: number) =>
     tipo === "semanal" ? nombreFotos(numerosDeFotos(recuadros, i)) : `Foto ${i + 1}${r.fotos.length > 1 ? ` · ${r.fotos.length} imágenes` : ""}`;
+
+  function elegirSubobra(r: Recuadro, subobra: string) {
+    setError(null);
+    ultima.current = subobra || undefined;
+    cambiar(r.id, { subobra });
+  }
+
+  const sinElegir = recuadros.filter((r) => !subobraDe(r));
+  const campoSubobra = (r: Recuadro) => (
+    <div>
+      <CampoSubobra subobras={subobras} valor={subobraDe(r)} onChange={(s) => elegirSubobra(r, s)} disabled={ocupado} falta={faltaSubobra} />
+      {r.id !== "general" && subobraDe(r) && sinElegir.length > 0 && (
+        <button
+          className="mt-1 text-sm text-celeste hover:underline"
+          onClick={() => setRecuadros((rs) => rs.map((x) => (subobraDe(x) ? x : { ...x, subobra: subobraDe(r) })))}
+          disabled={ocupado}
+        >
+          {sinElegir.length === 1 ? "Usar también en la nota que falta" : `Usar también en las ${sinElegir.length} notas que faltan`}
+        </button>
+      )}
+    </div>
+  );
 
   /** Texto + audio (grabar o elegir) dentro de un recuadro. */
   // Se llama como función (no como componente) para que el texto no pierda el foco al escribir
@@ -324,6 +375,11 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
               </label>
             </div>
           </div>
+          {obraId && campoSubobra(r)}
+          <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+            <p className="font-semibold">Antes de describir las tareas, aclará:</p>
+            <ul className="mt-1 list-disc pl-5">{PREGUNTAS.map((p) => <li key={p}>{p}</li>)}</ul>
+          </div>
           <p className="text-xs text-slate-500">
             Contá qué se ve en {r.fotos.length > 1 ? "estas fotos" : "esta foto"}: escribilo o grabá un audio (o las dos cosas).
           </p>
@@ -345,6 +401,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
       <div className="card space-y-3">
         <h2 className="font-semibold">Comentario general (opcional)</h2>
         <p className="text-xs text-slate-500">Para lo que no corresponde a una foto en particular.</p>
+        {obraId && (general.audio || general.texto.trim()) && campoSubobra(general)}
         {complementos(general, "Algo que quieras agregar por escrito...")}
       </div>
 

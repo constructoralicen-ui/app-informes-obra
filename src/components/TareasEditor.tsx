@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { agregarTarea, borrarTarea, guardarCambios } from "@/app/acciones";
 import { EditarTarea, fechaTarea, type DatosTarea } from "@/components/EditarTarea";
 import type { OpcionesGuia } from "@/lib/guia";
+import { subobrasDe } from "@/lib/subobras";
 import { agruparPorRubro, partirRubro } from "@/lib/rubros";
 import type { Prioridad, Tarea } from "@/lib/tipos";
 
@@ -54,14 +55,9 @@ export function TareasEditor(props: {
     setTareas(props.tareasIniciales);
   }
 
-  // Listas desplegables (de ClickUp). Subobras: las de esta obra según la guía, más las que la guía no conoce.
-  const subobras = [
-    ...new Set(
-      props.opciones.subobras
-        .filter((s) => !s.obra || s.obra === props.obraClickUp || s.obra === props.obraNombre)
-        .map((s) => s.nombre),
-    ),
-  ];
+  // Listas desplegables (de ClickUp). Subobras: las de esta obra, más las que no se sabe de qué obra son. Sin obra, todas.
+  const deLaObra = subobrasDe(props.opciones.subobras, [props.obraNombre, props.obraClickUp]);
+  const subobras = props.obraId ? [...deLaObra.propias, ...deLaObra.otras] : [...new Set(props.opciones.subobras.map((s) => s.nombre))];
   const encargados = props.opciones.encargados.length
     ? props.opciones.encargados.map((e) => e.nombre)
     : props.perfiles.map((p) => p.nombre);

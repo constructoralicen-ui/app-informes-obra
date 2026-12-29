@@ -15,6 +15,7 @@ export function CargaConObra({ obras, tipo }: { obras: { id: string; nombre: str
           <option value="">Sin obra (se puede elegir después)</option>
           {obras.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
         </select>
+        {!obra && <p className="mt-1 text-xs text-slate-500">Al elegir la obra aparecen sus subobras en cada foto.</p>}
         {!obra && tipo === "visita" && <p className="mt-1 text-xs text-slate-500">Sin obra, las tareas no se mandan a ClickUp hasta que la elijas.</p>}
       </div>
       <CargaInforme obraId={obra || null} tipo={tipo} borrador="nuevo" />

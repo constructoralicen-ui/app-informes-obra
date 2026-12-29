@@ -156,6 +156,8 @@ export interface PedidoInforme {
   fotos: { media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string }[];
   usuarios: string[];
   opciones?: OpcionesIA | null;
+  /** SubObra elegida en cada nota, cuando hay más de una. */
+  subobras?: string | null;
   indicaciones?: string | null;
   semanal?: boolean;
 }
@@ -183,6 +185,7 @@ export async function generarInforme(
       params.indicaciones?.trim()
         ? `Indicaciones del equipo (lenguaje de obra, equivalencias y criterios; tenelas en cuenta siempre):\n${params.indicaciones.trim()}`
         : "",
+      params.subobras ? `SubObra de cada nota, elegida por quien la cargó (cada tarea lleva la de su nota):\n${params.subobras}` : "",
       params.notas ? `Notas escritas:\n${params.notas}` : "",
       params.transcripciones.length
         ? params.transcripciones.map((t, i) => `Audio ${i + 1}:\n${t}`).join("\n\n")

@@ -106,7 +106,7 @@ export default async function VerNivelPage({ params, searchParams }: PageProps<"
               </div>
               <div className="no-print flex shrink-0 items-center gap-2">
                 {inf.estado !== "listo" && <EstadoBadge estado={inf.estado} />}
-                {inf.estado === "listo" && <CompartirPdf informeId={inf.id} compacto />}
+                {inf.estado === "listo" && <CompartirPdf informeId={inf.id} compacto conFotos={semanal} />}
                 <Link href={`/informes/${inf.id}`} className={`text-sm hover:underline ${semanal ? "text-teal-700" : "text-orange-600"}`}>Ver</Link>
               </div>
             </div>

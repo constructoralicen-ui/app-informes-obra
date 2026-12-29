@@ -4,8 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
 import { createAdminClient } from "@/lib/supabase/server";
 import { leerConexion, tokenDe, type Conexion } from "./conexion";
-import { agregarAlAlbum, leerFoto, permiteFotos, subirFoto } from "./fotos";
-import { leerArchivo, reservarId, subirArchivo } from "./google";
+import { agregarAlAlbum, descargarFoto, leerFoto, permiteFotos, subirFoto } from "./fotos";
+import { descargarArchivo, leerArchivo, reservarId, subirArchivo } from "./google";
 import { carpetaDeObra, tomarTurno, TURNO } from "./guardar";
 import { errorDe } from "./tipos";
 
@@ -324,4 +324,20 @@ export async function originalesDe(informeId: string): Promise<Map<string, { des
     .not("subido_at", "is", null)
     .not("enlace", "is", null);
   return new Map((data ?? []).map((m) => [m.archivo_id as string, { destino: m.destino as Destino, enlace: m.enlace as string }]));
+}
+
+/**
+ * Contenido original de una foto que ya se mudó a Google. Null si todavía no se mudó: el original es el de Supabase.
+ * Da error si Google no la entrega. No verifica permisos: hacerlo antes.
+ */
+export async function leerOriginal(archivoId: string): Promise<{ datos: ArrayBuffer; tipo: string } | null> {
+  const { data: fila } = await createAdminClient().from("google_medios").select("destino, google_id, subido_at").eq("archivo_id", archivoId).maybeSingle();
+  if (!fila?.google_id || !fila.subido_at) return null;
+  const c = await leerConexion();
+  if (!c?.refresh_token) throw new Error("Google no está conectado.");
+  const token = await tokenDe(c);
+  const res = fila.destino === "fotos" ? await descargarFoto(token, fila.google_id) : await descargarArchivo(token, fila.google_id);
+  const tipo = res.headers.get("Content-Type")?.split(";")[0] ?? "image/jpeg";
+  if (!tipo.startsWith("image/")) throw new Error(`Google devolvió ${tipo} en lugar de la foto.`);
+  return { datos: await res.arrayBuffer(), tipo };
 }

@@ -1,9 +1,10 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import { generarInforme, transcribirAudio } from "@/lib/ia";
-import { adjuntarArchivo, contextoLista, marcarNotaDeReunion, crearTareaClickUp, crearTareaInforme, opcionesParaIA } from "@/lib/clickup";
+import { adjuntarArchivo, contextoLista, marcarNotaDeReunion, normalizar, crearTareaClickUp, crearTareaInforme, opcionesParaIA } from "@/lib/clickup";
 import type { ContenidoInforme, Tarea } from "@/lib/tipos";
 import { opcionesVigentes } from "@/lib/desplegables";
 import { parsearOpciones } from "@/lib/guia";
+import { subobrasDe, type SubobrasElegidas } from "@/lib/subobras";
 import type { OpcionesIA, PedidoInforme } from "@/lib/ia";
 import { nombreFotos } from "@/lib/fotos";
 import { guardarSugerenciasIA } from "@/lib/sugerenciasIA";
@@ -64,7 +65,7 @@ export async function enviarConObraNueva(ids: string[], origen: string) {
 export async function leerInforme(id: string) {
   const { data } = await createAdminClient()
     .from("informes")
-    .select("id, obra_id, notas, autor_id, tipo, created_at, tanda_id, tanda_orden, obras(nombre, clickup_list_id, indicaciones_ia)")
+    .select("*, obras(nombre, clickup_list_id, indicaciones_ia)")
     .eq("id", id)
     .single();
   return data;
@@ -156,8 +157,13 @@ export async function prepararInforme(informe: NonNullable<Awaited<ReturnType<ty
     obraClickUp = (JSON.parse(ajuste("mapa_obras") ?? "{}") as Record<string, string>)[obraNombre] ?? obraNombre;
   } catch {}
   const vigentes = deClickUp ? guia : await opcionesVigentes(guia, obraInfo?.clickup_list_id);
+  // Subobras de esta obra; ClickUp las da todas juntas, sin decir de qué obra son
+  const deLaObra = (lista: typeof vigentes.subobras) => {
+    const { propias, otras } = subobrasDe(lista, [obraNombre, obraClickUp]);
+    return propias.length ? propias : otras;
+  };
   const deGuia: OpcionesIA = {
-    subobras: vigentes.subobras.filter((s) => !s.obra || s.obra === obraClickUp || s.obra === obraNombre).map((s) => s.nombre),
+    subobras: deLaObra(vigentes.subobras),
     rubros: vigentes.rubros,
     unidades: vigentes.unidades,
     encargados: vigentes.encargados.map((e) => e.nombre),
@@ -165,13 +171,43 @@ export async function prepararInforme(informe: NonNullable<Awaited<ReturnType<ty
   };
   const opciones: OpcionesIA = deClickUp
     ? {
-        subobras: deClickUp.subobras.length ? deClickUp.subobras : deGuia.subobras,
+        subobras: deClickUp.subobras.length
+          ? deLaObra(deClickUp.subobras.flatMap((nombre) => {
+              const enGuia = guia.subobras.filter((s) => normalizar(s.nombre) === normalizar(nombre));
+              return enGuia.length ? enGuia.map((s) => ({ ...s, nombre })) : [{ nombre, obra: null }];
+            }))
+          : deGuia.subobras,
         rubros: deClickUp.rubros.length ? deClickUp.rubros : deGuia.rubros,
         unidades: deClickUp.unidades.length ? deClickUp.unidades : deGuia.unidades,
         encargados: deClickUp.encargados.length ? deClickUp.encargados : deGuia.encargados,
         proveedores: deClickUp.proveedores,
       }
     : deGuia;
+
+  // SubObra elegida al cargar, por nota. La IA solo puede usar esas; con una sola no tiene nada que decidir
+  const elegidas = (informe.subobras ?? {}) as SubobrasElegidas;
+  const subobraDeFoto = new Map<number, string>();
+  for (const [p, numeros] of fotosDelPar) {
+    const s = elegidas[String(Number(p))] ?? elegidas.todas;
+    if (s) numeros.forEach((n) => subobraDeFoto.set(n, s));
+  }
+  const distintas = [...new Set(Object.values(elegidas))];
+  if (distintas.length) opciones.subobras = distintas;
+  const subobrasDichas =
+    distintas.length > 1
+      ? [
+          ...[...fotosDelPar].flatMap(([p, n]) => (elegidas[String(Number(p))] ? [`${nombreFotos(n)}: ${elegidas[String(Number(p))]}`] : [])),
+          ...(elegidas.general ? [`Comentario general: ${elegidas.general}`] : []),
+        ].join("\n")
+      : null;
+  /** SubObra de una tarea: la que se eligió en la nota de sus fotos. Si no alcanza para saberlo, la que entendió la IA entre las elegidas. */
+  const subobraDeTarea = (t: { subobra: string; fotos: number[] }) => {
+    if (!distintas.length) return t.subobra || null;
+    const deFotos = [...new Set(t.fotos.flatMap((n) => subobraDeFoto.get(n) ?? []))];
+    if (deFotos.length === 1) return deFotos[0];
+    const candidatas = deFotos.length ? deFotos : distintas;
+    return candidatas.find((s) => s === t.subobra) ?? elegidas.general ?? candidatas[0];
+  };
 
   // Encargado de quien cargó el informe (según su mail en la guía; si no está, su nombre de usuario)
   const perfilAutor = perfiles?.find((p) => p.id === informe.autor_id);
@@ -186,10 +222,11 @@ export async function prepararInforme(informe: NonNullable<Awaited<ReturnType<ty
     fotos,
     usuarios: (perfiles ?? []).map((p) => p.nombre).filter(Boolean) as string[],
     opciones,
+    subobras: subobrasDichas,
     semanal: informe.tipo === "semanal",
     indicaciones: [ajuste("indicaciones_ia"), ajuste("indicaciones_guia"), ajuste("indicaciones_glosario"), obraInfo?.indicaciones_ia].filter(Boolean).join("\n\n"),
   };
-  return { pedido, perfiles, obraNombre, encargadoAutor, nombreAutor };
+  return { pedido, perfiles, obraNombre, encargadoAutor, nombreAutor, subobraDeTarea };
 }
 
 /** Transcribe audios, arma el informe y las tareas con IA. Usa el cliente admin: verificar permisos antes. */
@@ -200,7 +237,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
   await admin.from("informes").update({ estado: "procesando", error: null }).eq("id", id);
 
   try {
-    const { pedido, perfiles, obraNombre, encargadoAutor, nombreAutor } = await prepararInforme(informe);
+    const { pedido, perfiles, obraNombre, encargadoAutor, nombreAutor, subobraDeTarea } = await prepararInforme(informe);
     const { fotos, transcripciones } = pedido;
     const { resultado } = await generarInforme(pedido, { informeId: id });
 
@@ -228,7 +265,7 @@ export async function procesarInforme(id: string): Promise<{ ok: true; tareas: n
         ubicacion: t.ubicacion || null,
         unidad: t.unidad || null,
         cantidad: t.cantidad && Number.isFinite(Number(t.cantidad.replace(",", "."))) ? Number(t.cantidad.replace(",", ".")) : null,
-        subobra: t.subobra || null,
+        subobra: subobraDeTarea(t),
         fotos: t.fotos.filter((n) => Number.isInteger(n) && n >= 1 && n <= fotos.length),
       };
     });
