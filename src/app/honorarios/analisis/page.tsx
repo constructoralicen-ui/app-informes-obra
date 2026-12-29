@@ -1,13 +1,12 @@
-import { requerirAdmin } from "@/lib/auth";
 import { TIPOS_NOVEDAD } from "../_lib/calculo";
-import { instalado, ipcPublicado, leerColaboradores, leerConfig, leerHonorarios, leerMeses, leerNovedades, leerObras, leerProrrateo } from "../_lib/datos";
+import { abrir, ipcPublicado, leerColaboradores, leerConfig, leerHonorarios, leerMeses, leerNovedades, leerObras, leerProrrateo } from "../_lib/datos";
 import type { Hecho } from "../_lib/analisis";
 import { Analisis } from "../_componentes/Analisis";
 
 /** Pestaña 5: consultas sobre todos los meses cargados. */
 export default async function AnalisisPage() {
-  const { supabase: db } = await requerirAdmin();
-  if (!(await instalado(db))) return null;
+  const db = await abrir();
+  if (!db) return null;
   const [config, colaboradores, obras, meses, honorarios, novedades, prorrateo, ipc] = await Promise.all([
     leerConfig(db), leerColaboradores(db), leerObras(db), leerMeses(db), leerHonorarios(db), leerNovedades(db), leerProrrateo(db), ipcPublicado(),
   ]);

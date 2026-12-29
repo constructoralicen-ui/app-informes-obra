@@ -1,6 +1,5 @@
-import { requerirAdmin } from "@/lib/auth";
 import { nombreMes } from "../_lib/calculo";
-import { instalado } from "../_lib/datos";
+import { abrir } from "../_lib/datos";
 import { mailListo } from "../_lib/mail";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
 import { BorrarDocumento } from "../_componentes/BorrarDocumento";
@@ -13,8 +12,8 @@ interface Doc { id: string; periodo: string; nombre: string; formato: string; cr
 
 /** Pestaña 4: todos los archivos exportados, por mes. */
 export default async function DocumentosPage() {
-  const { supabase: db } = await requerirAdmin();
-  if (!(await instalado(db))) return null;
+  const db = await abrir();
+  if (!db) return null;
   const docs = await todasLasFilas<Doc>((a, b) => db.from("hon_documentos").select("id, periodo, nombre, formato, created_at").order("periodo", { ascending: false }).order("created_at", { ascending: false }).order("id").range(a, b));
   const meses = [...new Set(docs.map((d) => d.periodo))];
   if (!docs.length) return <p className="card text-slate-600">Todavía no hay archivos. Aparecen acá al exportar una planilla confirmada.</p>;

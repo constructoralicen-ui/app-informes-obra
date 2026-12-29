@@ -157,7 +157,6 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
   const puestoDe = (id: string) => porId.get(id)?.colaborador.puesto?.trim() || "Sin puesto";
   const puestos = [...new Set(personas.map((p) => puestoDe(p.colaborador.id)))].sort((a, b) => a.localeCompare(b, "es"));
   const colorDe = (puesto: string) => (puesto === "Sin puesto" ? undefined : COLORES[puestos.filter((x) => x !== "Sin puesto").indexOf(puesto) % COLORES.length]);
-  const mes = nombreMes(periodo).toLowerCase();
   const TH = "px-2 py-2 align-bottom text-xs font-semibold text-slate-600";
   const fija = "sticky left-0 z-10 bg-panel";
 
@@ -216,7 +215,6 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
                 Obra
                 <span className="block font-normal text-slate-500">{leida ? `Pagos leídos el ${leida.toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}` : "Pagos sin leer"}</span>
               </th>
-              <th className={`${TH} text-right`}>Pagos creados<span className="block font-normal">en {mes}</span></th>
               {todasLasRazones.map((r) => <th key={r} className={`${TH} text-right text-celeste`}>{r}</th>)}
               {columnas.map((c) => (
                 <th key={c.clave} className="min-w-32 px-2 py-2 text-right align-bottom text-xs font-semibold text-slate-900" style={{ backgroundColor: colorDe(puestoDe(c.colaborador_id)) }} title={puestoDe(c.colaborador_id)}>
@@ -234,49 +232,43 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {visibles.map((o) => {
-              const a = deActividad.get(o.id);
-              return (
-                <tr key={o.id}>
-                  <th scope="row" className={`${fija} px-2 py-1 text-left font-medium`}>
-                    <span className="flex items-start justify-between gap-2">
-                      <span>{o.nombre}<span className="block text-xs font-normal text-slate-500">{o.grupo}</span></span>
-                      {!cerrado && <button type="button" className="px-1 text-slate-400 hover:text-red-700" title="Quitar de este mes" aria-label={`Quitar ${o.nombre}`} disabled={trabajando} onClick={() => quitarObra(o)}>✕</button>}
-                    </span>
-                  </th>
-                  <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums text-slate-500" title={a && [`${a.cantidad} pagos`, ...Object.entries(a.detalle).map(([k, n]) => `${k}: ${pesos(n)}`)].join("\n")}>
-                    {a ? pesos(Math.round(a.monto)) : "—"}
-                  </td>
-                  {todasLasRazones.map((r) => <td key={r} className="whitespace-nowrap px-2 py-1 text-right font-semibold tabular-nums">{porObra[o.id][r] ? pesos(porObra[o.id][r]) : "—"}</td>)}
-                  {columnas.map((c) => {
-                    const k = clave(o.id, c.colaborador_id, c.concepto);
-                    const par = `${o.id}|${c.colaborador_id}`;
-                    const esIva = c.concepto === "iva";
-                    const suya = (esIva ? llevanIva : maneja).has(par);
-                    const fijo = cerrado || esIva || (eligiendo && !suya);
-                    return (
-                      <td key={c.clave} className={`whitespace-nowrap px-1 py-1 text-right tabular-nums ${suya ? "bg-celeste/10" : ""}`}>
-                        <span className="flex items-center justify-end gap-2">
-                          {eligiendo && (
-                            <input
-                              type="checkbox" className="h-4 w-4 shrink-0" checked={suya} disabled={trabajando} aria-label={esIva ? `${c.nombre} en ${o.nombre}` : `${c.nombre} maneja ${o.nombre}`}
-                              onChange={(e) => (esIva ? marcarIva(par, e.target.checked) : marcar(personas.find((p) => p.colaborador.id === c.colaborador_id)!, o.id, e.target.checked))}
-                            />
-                          )}
-                          {fijo ? <span className="min-w-24 px-1">{celdas[k] ? pesos(celdas[k]) : "—"}</span> : (
-                            <CampoImporte aria-label={`${c.nombre} en ${o.nombre}`} className="input min-w-32 px-2 py-1 text-right" moneda valor={celdas[k] || null} onCambio={(v) => poner(k, v)} />
-                          )}
-                        </span>
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
+            {visibles.map((o) => (
+              <tr key={o.id}>
+                <th scope="row" className={`${fija} px-2 py-1 text-left font-medium`}>
+                  <span className="flex items-start justify-between gap-2">
+                    <span>{o.nombre}<span className="block text-xs font-normal text-slate-500">{o.grupo}</span></span>
+                    {!cerrado && <button type="button" className="px-1 text-slate-400 hover:text-red-700" title="Quitar de este mes" aria-label={`Quitar ${o.nombre}`} disabled={trabajando} onClick={() => quitarObra(o)}>✕</button>}
+                  </span>
+                </th>
+                {todasLasRazones.map((r) => <td key={r} className="whitespace-nowrap px-2 py-1 text-right font-semibold tabular-nums">{porObra[o.id][r] ? pesos(porObra[o.id][r]) : "—"}</td>)}
+                {columnas.map((c) => {
+                  const k = clave(o.id, c.colaborador_id, c.concepto);
+                  const par = `${o.id}|${c.colaborador_id}`;
+                  const esIva = c.concepto === "iva";
+                  const suya = (esIva ? llevanIva : maneja).has(par);
+                  const fijo = cerrado || esIva || (eligiendo && !suya);
+                  return (
+                    <td key={c.clave} className={`whitespace-nowrap px-1 py-1 text-right tabular-nums ${suya ? "bg-celeste/10" : ""}`}>
+                      <span className="flex items-center justify-end gap-2">
+                        {eligiendo && (
+                          <input
+                            type="checkbox" className="h-4 w-4 shrink-0" checked={suya} disabled={trabajando} aria-label={esIva ? `${c.nombre} en ${o.nombre}` : `${c.nombre} maneja ${o.nombre}`}
+                            onChange={(e) => (esIva ? marcarIva(par, e.target.checked) : marcar(personas.find((p) => p.colaborador.id === c.colaborador_id)!, o.id, e.target.checked))}
+                          />
+                        )}
+                        {fijo ? <span className="min-w-24 px-1">{celdas[k] ? pesos(celdas[k]) : "—"}</span> : (
+                          <CampoImporte aria-label={`${c.nombre} en ${o.nombre}`} className="input min-w-32 px-2 py-1 text-right" moneda valor={celdas[k] || null} onCambio={(v) => poner(k, v)} />
+                        )}
+                      </span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
           </tbody>
           <tfoot className="sticky bottom-0 z-20 bg-panel font-bold shadow-[0_-1px_0_var(--color-slate-300)]">
             <tr>
-              <th scope="row" className={`${fija} px-2 py-2 text-left`}>Total repartido</th><td />
+              <th scope="row" className={`${fija} px-2 py-2 text-left`}>Total repartido</th>
               {todasLasRazones.map((r) => <td key={r} className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{pesos(totalRazon(r))}</td>)}
               {columnas.map((c) => {
                 const falta = faltan.find((f) => f.columna.clave === c.clave)?.falta ?? 0;
@@ -284,7 +276,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
               })}
             </tr>
             <tr className="border-t border-slate-200">
-              <th scope="row" className={`${fija} px-2 py-1.5 text-left`}>Total a pagar<span className="block text-xs font-normal text-slate-500">con los adelantos descontados</span></th><td colSpan={1 + todasLasRazones.length} />
+              <th scope="row" className={`${fija} px-2 py-1.5 text-left`}>Total a pagar<span className="block text-xs font-normal text-slate-500">con los adelantos descontados</span></th><td colSpan={todasLasRazones.length} />
               {columnas.map((c) => {
                 const { neto, porTipo } = porId.get(c.colaborador_id)!.total;
                 return (
@@ -296,7 +288,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
               })}
             </tr>
             <tr className="border-t border-slate-200">
-              <th scope="row" className={`${fija} px-2 py-1.5 text-left`}>Falta o sobra repartir</th><td colSpan={1 + todasLasRazones.length} />
+              <th scope="row" className={`${fija} px-2 py-1.5 text-left`}>Falta o sobra repartir</th><td colSpan={todasLasRazones.length} />
               {columnas.map((c) => {
                 const falta = faltan.find((f) => f.columna.clave === c.clave)?.falta ?? 0;
                 return (

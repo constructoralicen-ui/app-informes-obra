@@ -1,13 +1,11 @@
 import { Suspense } from "react";
-import { requerirAdmin } from "@/lib/auth";
 import { AnchoCompleto } from "@/components/AnchoCompleto";
-import { instalado } from "./_lib/datos";
+import { abrir } from "./_lib/datos";
 import { Pestanas } from "./_componentes/Pestanas";
 
 /** Honorarios: apartado de prueba, solo para administradores. Todo lo suyo está en esta carpeta y en la migración 036. */
 export default async function HonorariosLayout({ children }: LayoutProps<"/honorarios">) {
-  const { supabase } = await requerirAdmin();
-  const listo = await instalado(supabase);
+  const listo = !!(await abrir());
   return (
     <AnchoCompleto>
       <div className="space-y-5">

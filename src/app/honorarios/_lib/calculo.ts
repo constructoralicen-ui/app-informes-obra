@@ -1,16 +1,21 @@
 /** Cálculos del apartado de honorarios (de prueba). Sin acceso a la base, para poder probarlos solos. */
 
-export type TipoNovedad = "adelanto" | "viatico" | "dia" | "extra";
+export type TipoNovedad = "adelanto" | "viatico" | "dia" | "domingo" | "extra";
 export const TIPOS_NOVEDAD: { clave: TipoNovedad; nombre: string; plural: string }[] = [
   { clave: "adelanto", nombre: "Adelanto", plural: "Adelantos" },
   { clave: "viatico", nombre: "Viático", plural: "Viáticos" },
-  { clave: "dia", nombre: "Sábado, domingo o feriado", plural: "Sáb./dom./feriados" },
+  { clave: "dia", nombre: "Sábado", plural: "Sábados" },
+  { clave: "domingo", nombre: "Domingo o feriado", plural: "Domingos y feriados" },
   { clave: "extra", nombre: "Extra", plural: "Extras" },
 ];
 
 export interface Config {
   redondeo: number;
+  /** Por cada sábado trabajado. */
   valor_dia: number;
+  /** Desde la migración 038: por cada domingo o feriado trabajado y por cada km de viático. */
+  valor_domingo?: number;
+  valor_km?: number;
   iva: number;
   razones: string[];
   lista_clickup: string | null;
@@ -63,6 +68,8 @@ export interface Novedad {
   unitario: number;
   importe: number;
   detalle: string | null;
+  /** Desde la migración 038, en los viáticos: los km con los que se calculó. */
+  km?: number | null;
 }
 export type Concepto = "honorario" | "iva";
 export interface Prorrateo {
@@ -97,7 +104,9 @@ export const mesCorto = (periodo: string) => `${periodo.slice(5, 7)}/${periodo.s
 
 // ---------- Ajuste mensual ----------
 export const redondear = (n: number, multiplo: number) => (multiplo > 0 ? Math.round(n / multiplo) * multiplo : centavos(n));
-/** Honorario base del mes: el anterior más el ajuste, redondeado. Sin ajuste queda igual, sin redondear. */
+/** El honorario anterior más el ajuste, sin redondear. */
+export const ajusteExacto = (anterior: number, pct: number) => centavos(anterior * (1 + pct));
+/** Honorario base del mes: el ajuste exacto, redondeado. Sin ajuste queda igual, sin redondear. */
 export const ajustado = (anterior: number, pct: number, multiplo: number) => (pct ? redondear(anterior * (1 + pct), multiplo) : anterior);
 
 const mil = (n: number) => Math.round(n * 1000) / 1000;
@@ -190,9 +199,9 @@ export interface TotalColaborador {
 }
 export function totalDe(h: Pick<Honorario, "colaborador_id" | "base" | "iva">, novedades: Pick<Novedad, "colaborador_id" | "tipo" | "importe">[], alicuota: number): TotalColaborador {
   const de = (t: TipoNovedad) => sumar(novedades.filter((n) => n.colaborador_id === h.colaborador_id && n.tipo === t).map((n) => n.importe));
-  const porTipo = { adelanto: de("adelanto"), viatico: de("viatico"), dia: de("dia"), extra: de("extra") };
+  const porTipo = Object.fromEntries(TIPOS_NOVEDAD.map((t) => [t.clave, de(t.clave)])) as Record<TipoNovedad, number>;
   const honorarios = centavos(h.base - porTipo.adelanto);
-  const adicionales = sumar([porTipo.viatico, porTipo.dia, porTipo.extra]);
+  const adicionales = sumar([porTipo.viatico, porTipo.dia, porTipo.domingo, porTipo.extra]);
   const neto = centavos(honorarios + adicionales);
   return { base: h.base, porTipo, honorarios, adicionales, neto, costo: centavos(h.base + adicionales), iva: h.iva ? centavos(neto * alicuota) : 0 };
 }

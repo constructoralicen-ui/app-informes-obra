@@ -161,19 +161,21 @@ function FormObra({ o }: { o?: ObraHon }) {
 }
 
 function Generales({ config }: { config: Config }) {
-  const [d, setD] = useState({ ...config, razones: config.razones.join(", "), lista_clickup: config.lista_clickup ?? "" });
+  const [d, setD] = useState({ ...config, razones: config.razones.join(", "), lista_clickup: config.lista_clickup ?? "", valor_domingo: config.valor_domingo ?? 0, valor_km: config.valor_km ?? 0 });
   const { ocupado, resultado, correr } = useAccion();
   const cambiar = (x: Partial<typeof d>) => setD((a) => ({ ...a, ...x }));
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label><span className="label">Valor del sábado, domingo o feriado</span><CampoImporte className="input text-right" moneda valor={d.valor_dia} onCambio={(n) => cambiar({ valor_dia: n ?? 0 })} /></label>
+        <label><span className="label">Valor de cada sábado</span><CampoImporte className="input text-right" moneda valor={d.valor_dia} onCambio={(n) => cambiar({ valor_dia: n ?? 0 })} /></label>
+        <label><span className="label">Valor de cada domingo o feriado</span><CampoImporte className="input text-right" moneda valor={d.valor_domingo} onCambio={(n) => cambiar({ valor_domingo: n ?? 0 })} /></label>
+        <label><span className="label">Viáticos: valor por km</span><CampoImporte className="input text-right" moneda valor={d.valor_km} onCambio={(n) => cambiar({ valor_km: n ?? 0 })} /></label>
         <label><span className="label">Redondear honorarios a</span><CampoImporte className="input text-right" moneda valor={d.redondeo} onCambio={(n) => cambiar({ redondeo: n ?? 0 })} /></label>
         <label><span className="label">IVA (%)</span><CampoImporte className="input text-right" valor={Math.round(d.iva * 10000) / 100} onCambio={(n) => cambiar({ iva: (n ?? 0) / 100 })} /></label>
         <label><span className="label">Razones sociales (separadas por coma)</span><input className="input" value={d.razones} onChange={(e) => cambiar({ razones: e.target.value })} /></label>
       </div>
       <p className="pt-2 text-sm text-slate-600">
-        Los pagos de cada mes se leen de esta lista de ClickUp: los que tienen fecha de creación en el mes y son de las razones sociales de arriba.
+        Los pagos se leen de esta lista de ClickUp: las tareas terminadas o cerradas de las razones sociales de arriba, con el <strong>Año</strong> y el <strong>Mes de Pago</strong> del mes que se calcula. No cuentan Planificación, Presupuesto, Acopios ni Pedido Urgencia.
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label><span className="label">Lista Integrador de costos (enlace o ID)</span><input className="input" value={d.lista_clickup} onChange={(e) => cambiar({ lista_clickup: e.target.value })} /></label>

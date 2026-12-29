@@ -4,8 +4,11 @@ import { useState, useTransition } from "react";
 import { Aviso } from "@/components/admin/Aviso";
 import type { Resultado } from "../acciones";
 
-export const pesos = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 0, maximumFractionDigits: 2 });
-export const miles = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 2 });
+// Un solo formateador para todas las celdas: crear uno por importe hace lenta la planilla
+const enPesos = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const conMiles = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
+export const pesos = (n: number) => enPesos.format(n);
+export const miles = (n: number) => conMiles.format(n);
 export const pct = (n: number | null | undefined, dec = 1) =>
   n == null ? "—" : `${(n * 100).toLocaleString("es-AR", { minimumFractionDigits: dec, maximumFractionDigits: 2 })} %`;
 
@@ -19,11 +22,46 @@ export function leerImporte(s: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Número con separador de miles; con `moneda`, lleva el símbolo $. Avisa el valor al salir del campo o con Enter; si no es un número, vuelve al anterior. */
+/** Lo que se va escribiendo, con los puntos de los miles ya puestos: hasta dos decimales y el signo si es negativo. */
+export function alEscribir(s: string, moneda: boolean) {
+  const [enteros, ...resto] = s.replace(/[^\d,]/g, "").split(",");
+  const negativo = /^[^\d,]*[-−]/.test(s) ? "-" : "";
+  if (!enteros && !resto.length) return negativo;
+  const n = enteros.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+$)/g, ".") || "0";
+  return `${negativo}${moneda ? "$ " : ""}${n}${resto.length ? `,${resto.join("").slice(0, 2)}` : ""}`;
+}
+const importan = (s: string) => s.replace(/[^\d,-]/g, "").length;
+
+/**
+ * Número con separador de miles desde que se escribe; con `moneda`, lleva el símbolo $. Avisa el valor al salir del campo o con
+ * Enter. El punto lo pone solo: si se tipea, en los importes se ignora y en el resto (porcentajes, cantidades, km) es la coma.
+ */
 export function CampoImporte({
   valor, onCambio, moneda = false, className = "input px-2 py-1.5 text-right", ...resto
 }: { valor: number | null; onCambio: (n: number | null) => void; moneda?: boolean } & Omit<React.ComponentProps<"input">, "value" | "onChange">) {
   const [texto, setTexto] = useState<string | null>(null);
+
+  function escribir(e: React.ChangeEvent<HTMLInputElement>) {
+    const campo = e.target;
+    const { inputType, data } = e.nativeEvent as InputEvent;
+    const previo = texto ?? (valor == null ? "" : moneda ? pesos(valor) : miles(valor));
+    let crudo = campo.value;
+    let hasta = campo.selectionStart ?? crudo.length;
+    if (inputType === "insertFromPaste" || inputType === "insertFromDrop") {
+      const n = leerImporte(crudo);
+      if (n != null) { crudo = miles(n); hasta = crudo.length; }
+    } else if (data === "." && !moneda && !previo.includes(",")) crudo = `${crudo.slice(0, hasta - 1)},${crudo.slice(hasta)}`;
+    const nuevo = alEscribir(crudo, moneda);
+    // El cursor queda detrás de los mismos dígitos que tenía a la izquierda, aunque se corran los puntos
+    let faltan = importan(crudo.slice(0, hasta));
+    let lugar = 0;
+    while (lugar < nuevo.length && faltan > 0) if (importan(nuevo[lugar++])) faltan--;
+    if (inputType === "deleteContentForward" && nuevo === previo) lugar++;
+    if (moneda && nuevo) lugar = Math.max(lugar, nuevo.indexOf(" ") + 1);
+    campo.value = nuevo;
+    campo.setSelectionRange(lugar, lugar);
+    setTexto(nuevo);
+  }
   return (
     <input
       {...resto}
@@ -32,7 +70,7 @@ export function CampoImporte({
       className={className}
       value={texto ?? (valor == null ? "" : moneda ? pesos(valor) : miles(valor))}
       onFocus={(e) => e.target.select()}
-      onChange={(e) => setTexto(e.target.value)}
+      onChange={escribir}
       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
       onBlur={() => {
         const n = leerImporte(texto ?? "");

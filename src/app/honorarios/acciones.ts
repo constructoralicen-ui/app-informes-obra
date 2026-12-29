@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requerirAdmin } from "@/lib/auth";
 import { idDeLista, nombreLista, normalizar } from "@/lib/clickup";
 import { clienteDe } from "@/lib/clientes";
-import { obrasDeClickUp, pagosDelMes } from "./_lib/actividad";
+import { obrasDeClickUp, pagosDelMes, pesos } from "./_lib/actividad";
 import { aCeldas, centavos, columnasDe, diferencias, esPeriodo, FUENTES_IPC, nombreMes, ORDEN_A_MANO, TIPOS_NOVEDAD, type Novedad, type ObraHon, type Prorrateo } from "./_lib/calculo";
 import { cargarMes, leerColaboradores, leerConfig, leerEstimaciones, leerObras, sin } from "./_lib/datos";
 import { exportarMes, BUCKET, MIME } from "./_lib/exportar";
@@ -17,6 +17,8 @@ export type Resultado = { ok: boolean; mensaje: string; avisos?: string[] };
 const errorDe = (e: unknown) => (e instanceof Error ? e.message : "error");
 const texto = (v: unknown) => String(v ?? "").trim();
 const esNumero = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+
+const FALTA_038 = "No se guardó: falta ejecutar 038_honorarios_domingos_y_km.sql en Supabase.";
 
 /** Verifica que sea administrador, corre la acción y actualiza las pantallas. */
 async function hacer(f: (db: SupabaseClient) => Promise<string | Resultado>): Promise<Resultado> {
@@ -166,28 +168,29 @@ export async function guardarObra(_: Resultado | null, f: FormData) {
   });
 }
 
-export async function guardarConfig(datos: { redondeo: number; valor_dia: number; iva: number; razones: string; lista_clickup: string; campo_pago: string; campo_obra: string; campo_empresa: string }) {
+export async function guardarConfig(datos: { redondeo: number; valor_dia: number; valor_domingo: number; valor_km: number; iva: number; razones: string; lista_clickup: string; campo_pago: string; campo_obra: string; campo_empresa: string }) {
   return hacer(async (db) => {
     const razones = [...new Set(datos.razones.split(",").map((r) => r.trim().toUpperCase()).filter(Boolean))];
     if (!razones.length) throw new Error("Cargá al menos una razón social.");
-    if ([datos.redondeo, datos.valor_dia, datos.iva].some((n) => !esNumero(n) || n < 0) || datos.iva > 1) throw new Error("Hay un número que no es válido.");
+    if ([datos.redondeo, datos.valor_dia, datos.valor_domingo, datos.valor_km, datos.iva].some((n) => !esNumero(n) || n < 0) || datos.iva > 1) throw new Error("Hay un número que no es válido.");
     const [campo_pago, campo_obra, campo_empresa] = [datos.campo_pago, datos.campo_obra, datos.campo_empresa].map((c) => c.trim());
     if (!campo_pago || !campo_obra || !campo_empresa) throw new Error("Falta el nombre de un campo de ClickUp.");
     const lista_clickup = datos.lista_clickup.trim() ? idDeLista(datos.lista_clickup) : null;
     if (datos.lista_clickup.trim() && !lista_clickup) throw new Error("No se reconoce la lista de ClickUp: pegá su enlace o su ID.");
     const nombre = lista_clickup && (await nombreLista(lista_clickup));
     if (lista_clickup && !nombre) throw new Error("La app no puede ver esa lista de ClickUp. Revisá el ID y que la cuenta de la app tenga acceso.");
-    sin(await db.from("hon_config").update({
-      redondeo: datos.redondeo, valor_dia: datos.valor_dia, iva: datos.iva, razones,
+    const { error } = await db.from("hon_config").update({
+      redondeo: datos.redondeo, valor_dia: datos.valor_dia, valor_domingo: datos.valor_domingo, valor_km: datos.valor_km, iva: datos.iva, razones,
       lista_clickup, campo_pago, campo_obra, campo_empresa,
-    }).eq("id", true));
+    }).eq("id", true);
+    if (error) throw new Error(error.code === "PGRST204" ? FALTA_038 : error.message);
     return `Configuración guardada.${nombre ? ` Lista de ClickUp: ${nombre}.` : ""}`;
   });
 }
 
 // ---------------- 2. Novedades ----------------
 
-export type NovedadEscrita = Pick<Novedad, "id" | "colaborador_id" | "tipo" | "fecha" | "cantidad" | "unitario" | "detalle">;
+export type NovedadEscrita = Pick<Novedad, "id" | "colaborador_id" | "tipo" | "fecha" | "cantidad" | "unitario" | "detalle" | "km">;
 
 /** Guarda la planilla de novedades: lo nuevo y lo cambiado, y borra lo que se sacó. */
 export async function guardarNovedades(periodo: string, novedades: NovedadEscrita[], borradas: string[]) {
@@ -195,13 +198,19 @@ export async function guardarNovedades(periodo: string, novedades: NovedadEscrit
     for (const n of novedades) {
       if (!TIPOS_NOVEDAD.some((t) => t.clave === n.tipo)) throw new Error("Hay una novedad que no es válida.");
       if (!esNumero(n.cantidad) || n.cantidad <= 0 || !esNumero(n.unitario) || n.unitario <= 0) throw new Error("Hay una novedad sin cantidad o sin importe.");
+      if (n.km != null && (!esNumero(n.km) || n.km < 0)) throw new Error("Hay un viático con km que no son válidos.");
     }
     await mesAbierto(db, periodo);
-    if (novedades.length)
-      sin(await db.from("hon_novedades").upsert(novedades.map((n) => ({
+    if (novedades.length) {
+      const filas = novedades.map((n) => ({
         id: n.id, periodo, colaborador_id: n.colaborador_id, tipo: n.tipo, cantidad: n.cantidad, unitario: n.unitario,
         fecha: n.fecha && /^\d{4}-\d{2}-\d{2}$/.test(n.fecha) ? n.fecha : null, detalle: n.detalle?.trim() || null,
-      }))));
+      }));
+      let { error } = await db.from("hon_novedades").upsert(filas.map((f, i) => ({ ...f, km: novedades[i].km ?? null })));
+      // Sin la migración 038 se puede seguir cargando todo lo anterior
+      if (error?.code === "PGRST204" && !novedades.some((n) => n.km != null || n.tipo === "domingo")) ({ error } = await db.from("hon_novedades").upsert(filas));
+      if (error) throw new Error(error.code === "PGRST204" || error.code === "23514" ? FALTA_038 : error.message);
+    }
     if (borradas.length) sin(await db.from("hon_novedades").delete().eq("periodo", periodo).in("id", borradas));
     return "Novedades guardadas.";
   });
@@ -233,8 +242,8 @@ export async function traerObras() {
 /** Lee los pagos del mes en el Integrador de costos. Las obras que no estaban cargadas se agregan solas. */
 export async function traerActividad(periodo: string) {
   return hacer(async (db) => {
-    await mesAbierto(db, periodo);
-    const { obras: leidas, avisos } = await pagosDelMes(await leerConfig(db), periodo);
+    const [config] = await Promise.all([leerConfig(db), mesAbierto(db, periodo)]);
+    const { obras: leidas, avisos } = await pagosDelMes(config, periodo);
     const { propias, nuevas } = await agregarObras(db, leidas.map((o) => o.nombre));
     // Dos nombres de ClickUp pueden ser la misma obra de la planilla
     const filas = new Map<string, { cantidad: number; monto: number; detalle: Record<string, number> }>();
@@ -250,7 +259,7 @@ export async function traerActividad(periodo: string) {
     if (filas.size) sin(await db.from("hon_actividad").insert([...filas].map(([obra_id, f]) => ({ periodo, obra_id, ...f }))));
     if (!filas.size) return { ok: true, mensaje: `No hay pagos de ${nombreMes(periodo).toLowerCase()} en ClickUp.`, avisos };
     const agregadas = nuevas ? ` Se agregaron ${nuevas} que no estaban: falta marcar quién las maneja.` : "";
-    return { ok: true, mensaje: `${filas.size} obras con pagos en ${nombreMes(periodo).toLowerCase()}.${agregadas}`, avisos };
+    return { ok: true, mensaje: `${filas.size} obras con pagos en ${nombreMes(periodo).toLowerCase()}, por ${pesos(leidas.reduce((a, o) => a + o.monto, 0))} en total.${agregadas}`, avisos };
   });
 }
 
