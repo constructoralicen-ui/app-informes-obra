@@ -2,13 +2,13 @@
 
 import { useMemo, useRef, useState } from "react";
 import {
-  aCeldas, aFilas, clave, columnasDe, conIva, diferencias, nombreMes, pesosDeActividad, proponer, totalPorRazon,
+  aCeldas, aFilas, clave, columnasDe, conIva, diferencias, nombreMes, pesosDeActividad, proponer, siempreVisible, totalPorRazon,
   type Actividad, type Celdas, type Colaborador, type ObraHon, type Prorrateo, type TotalColaborador,
 } from "../_lib/calculo";
 import { confirmarMes, exportar, guardarPlanilla, reabrirMes, traerActividad } from "../acciones";
 import { CampoImporte, pesos, Salida, useAccion } from "./campos";
 
-interface Persona { colaborador: Pick<Colaborador, "id" | "nombre" | "puesto">; razon: string; total: TotalColaborador }
+interface Persona { colaborador: Pick<Colaborador, "id" | "nombre" | "puesto" | "pct_oficina">; razon: string; total: TotalColaborador }
 
 /** Un color por puesto: el fondo oscuro de la app admite estos sin perder contraste con el texto. */
 const COLORES = ["#1d4369", "#5a2a22", "#1f5a3f", "#5c4a18", "#4a2f6b", "#1b4e57", "#6b2747", "#46502a", "#3d4a6b", "#6a4526"];
@@ -20,11 +20,14 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
 }) {
   const { ocupado, resultado, setResultado, correr } = useAccion();
   const [escritas, setCeldas] = useState<Celdas>(() => aCeldas(guardado));
-  // Qué obras llevan el IVA de cada uno: las guardadas en este mes o, si todavía no hay, las de la última vez
+  // Las obras que llevan siempre el IVA, según Configuración
+  const obrasDeIva = obras.filter((o) => o.activa && o.iva).map((o) => o.id);
+  // Qué obras llevan el IVA de cada uno: las guardadas en este mes; si todavía no hay, las de Configuración o, sin ninguna, las de la última vez
   const [llevanIva, setLlevanIva] = useState(() => {
     const guardadas = guardado.filter((f) => f.concepto === "iva");
     const previas = ivaPrevio.filter((f) => !guardadas.some((g) => g.colaborador_id === f.colaborador_id) && obras.some((o) => o.id === f.obra_id && o.activa) && !delMes.quitadas.includes(f.obra_id));
-    return new Set([...guardadas, ...previas].map((f) => `${f.obra_id}|${f.colaborador_id}`));
+    const deSiempre = personas.filter((p) => p.total.iva && !guardadas.some((g) => g.colaborador_id === p.colaborador.id)).flatMap((p) => obrasDeIva.map((o) => `${o}|${p.colaborador.id}`));
+    return new Set([...[...guardadas, ...(obrasDeIva.length ? [] : previas)].map((f) => `${f.obra_id}|${f.colaborador_id}`), ...deSiempre]);
   });
   // Lo confirmado se muestra tal como quedó
   const celdas = useMemo(() => (cerrado ? escritas : conIva(escritas, personas, llevanIva)), [cerrado, escritas, personas, llevanIva]);
@@ -32,7 +35,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
   const [maneja, setManeja] = useState(() => new Set(asignaciones.map((a) => `${a.obra_id}|${a.colaborador_id}`)));
   // Obras que se suman o se sacan a mano en este mes, digan lo que digan los pagos de ClickUp
   const [agregadas, setAgregadas] = useState(delMes.agregadas);
-  const [quitadas, setQuitadas] = useState(delMes.quitadas);
+  const [quitadas, setQuitadas] = useState(() => delMes.quitadas.filter((id) => !obras.some((o) => o.id === id && siempreVisible(o))));
   /** Las filas que se ven al empezar a elegir obras, para que no desaparezcan al desmarcarlas. */
   const [quedan, setQuedan] = useState<string[]>([]);
   const [zoom, setZoom] = useState(1);
@@ -47,7 +50,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
   const deActividad = new Map(actividad.map((a) => [a.obra_id, a]));
   const conImporte = new Set(Object.entries(celdas).filter(([, v]) => v).map(([k]) => k.split("|")[0]));
   const tuvoActividad = (id: string) => { const a = deActividad.get(id); return !!a && (a.cantidad > 0 || a.monto > 0); };
-  const visibles = obras.filter((o) => !quitadas.includes(o.id) && (conImporte.has(o.id) || agregadas.includes(o.id) || quedan.includes(o.id) || (o.activa && (o.fija || tuvoActividad(o.id)))));
+  const visibles = obras.filter((o) => !quitadas.includes(o.id) && (conImporte.has(o.id) || agregadas.includes(o.id) || quedan.includes(o.id) || (o.activa && (siempreVisible(o) || tuvoActividad(o.id)))));
   const ocultas = obras.filter((o) => o.activa && !visibles.includes(o));
   const todasLasRazones = [...new Set([...razones, ...Object.values(factura)])];
   const porObra = Object.fromEntries(visibles.map((o) => [o.id, totalPorRazon(o.id, columnas, celdas, factura)]));
@@ -61,7 +64,12 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
     setSinGuardar(true);
   };
 
-  const repartibles = (id: string, manejadas: Set<string>) => obras.filter((o) => o.activa && !quitadas.includes(o.id) && manejadas.has(`${o.id}|${id}`));
+  /** Las obras que maneja; la oficina también cuenta si le corresponde una parte fija o si no maneja ninguna. */
+  function repartoDe({ colaborador: { id, pct_oficina }, total }: Persona, manejadas: Set<string>) {
+    const enOficina = !!pct_oficina || ![...manejadas].some((k) => k.endsWith(`|${id}`));
+    const suyas = obras.filter((o) => o.activa && !quitadas.includes(o.id) && (manejadas.has(`${o.id}|${id}`) || (o.oficina && enOficina)));
+    return proponer(total.costo, suyas, pesosDeActividad(actividad), pct_oficina);
+  }
 
   function agregarObra(id: string) {
     setQuitadas((l) => l.filter((x) => x !== id));
@@ -94,7 +102,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
     if (si) n.add(`${obra}|${id}`);
     else n.delete(`${obra}|${id}`);
     setManeja(n);
-    const reparto = proponer(p.total.costo, repartibles(id, n), pesosDeActividad(actividad));
+    const reparto = repartoDe(p, n);
     setCeldas((c) => {
       const hay = Object.keys(reparto).length > 0;
       const quedan = Object.fromEntries(Object.entries(c).filter(([k]) => !(hay ? k.endsWith(`|${id}|honorario`) : !si && k === clave(obra, id, "honorario"))));
@@ -121,25 +129,33 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
 
   /** Reparte de nuevo a los elegidos. */
   function recomendar(quienes: Persona[]) {
-    const pesosObra = pesosDeActividad(actividad);
     const sinReparto: string[] = [];
+    const enOficina: string[] = [];
     const nuevas = { ...celdas };
     for (const p of quienes) {
       const id = p.colaborador.id;
-      const reparto = proponer(p.total.costo, repartibles(id, maneja), pesosObra);
+      const reparto = repartoDe(p, maneja);
       if (!Object.keys(reparto).length) {
         if (p.total.costo > 0) sinReparto.push(p.colaborador.nombre);
         continue;
       }
+      if (Object.keys(reparto).every((o) => obras.find((x) => x.id === o)?.oficina)) enOficina.push(p.colaborador.nombre);
       for (const k of Object.keys(nuevas)) if (k.split("|")[1] === id) delete nuevas[k];
       for (const [obra, v] of Object.entries(reparto)) nuevas[clave(obra, id, "honorario")] = v;
     }
     setCeldas(nuevas);
+    if (obrasDeIva.length) {
+      const conSuIva = new Set(quienes.filter((p) => p.total.iva).map((p) => p.colaborador.id));
+      setLlevanIva((m) => new Set([...[...m].filter((k) => !conSuIva.has(k.split("|")[1])), ...[...conSuIva].flatMap((id) => obrasDeIva.map((o) => `${o}|${id}`))]));
+    }
     setSinGuardar(true);
     setResultado({
       ok: true,
       mensaje: "Reparto recomendado listo. Revisalo y guardalo.",
-      avisos: sinReparto.length ? [`Sin recomendación, porque ninguna de las obras que manejan tuvo pagos: ${sinReparto.join(", ")}. Quedaron como estaban: escribí el importe en la obra que quieras.`] : [],
+      avisos: [
+        ...(enOficina.length ? [`Van enteros a la oficina, porque no manejan otra obra con pagos: ${enOficina.join(", ")}.`] : []),
+        ...(sinReparto.length ? [`Sin recomendación, porque ninguna de las obras que manejan tuvo pagos: ${sinReparto.join(", ")}. Quedaron como estaban: escribí el importe en la obra que quieras.`] : []),
+      ],
     });
   }
 
@@ -178,7 +194,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
           <>
             <button type="button" className="btn-secondary" disabled={trabajando || !conClickUp} onClick={() => correr(() => traerActividad(periodo))}>1. Traer pagos de ClickUp</button>
             <button type="button" className="btn-secondary" disabled={trabajando} onClick={() => { if (!conImporte.size || confirm("Se reemplaza el reparto actual por el recomendado. ¿Seguir?")) recomendar(personas); }}>2. Recomendar reparto</button>
-            <button type="button" className="btn-secondary" disabled={trabajando || !sinGuardar} onClick={() => correr(guardar, () => setSinGuardar(false))}>3. Guardar</button>
+            <button type="button" className="btn-secondary" disabled={trabajando} onClick={() => correr(guardar, () => setSinGuardar(false))}>3. Guardar</button>
             <button
               type="button" className="btn-primary" disabled={trabajando || !!faltan.length}
               title={faltan.length ? "Primero tiene que cerrar el reparto de todos" : undefined}
@@ -237,7 +253,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
                 <th scope="row" className={`${fija} px-2 py-1 text-left font-medium`}>
                   <span className="flex items-start justify-between gap-2">
                     <span>{o.nombre}<span className="block text-xs font-normal text-slate-500">{o.grupo}</span></span>
-                    {!cerrado && <button type="button" className="px-1 text-slate-400 hover:text-red-700" title="Quitar de este mes" aria-label={`Quitar ${o.nombre}`} disabled={trabajando} onClick={() => quitarObra(o)}>✕</button>}
+                    {!cerrado && !siempreVisible(o) && <button type="button" className="px-1 text-slate-400 hover:text-red-700" title="Quitar de este mes" aria-label={`Quitar ${o.nombre}`} disabled={trabajando} onClick={() => quitarObra(o)}>✕</button>}
                   </span>
                 </th>
                 {todasLasRazones.map((r) => <td key={r} className="whitespace-nowrap px-2 py-1 text-right font-semibold tabular-nums">{porObra[o.id][r] ? pesos(porObra[o.id][r]) : "—"}</td>)}

@@ -18,6 +18,14 @@ const errorDe = (e: unknown) => (e instanceof Error ? e.message : "error");
 const texto = (v: unknown) => String(v ?? "").trim();
 const esNumero = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 
+/** Guarda con los campos de la migración 039; si todavía no se ejecutó y no se usan, guarda el resto. */
+async function sinLa039<T extends { error: { code: string; message: string } | null }>(guardar: (x: object) => PromiseLike<T>, nuevos: Record<string, unknown>) {
+  const r = await guardar(nuevos);
+  if (r.error?.code !== "PGRST204") return r;
+  if (Object.values(nuevos).some(Boolean)) throw new Error("No se guardó: falta ejecutar 039_honorarios_oficina_e_iva.sql en Supabase.");
+  return guardar({});
+}
+
 const FALTA_038 = "No se guardó: falta ejecutar 038_honorarios_domingos_y_km.sql en Supabase.";
 
 /** Verifica que sea administrador, corre la acción y actualiza las pantallas. */
@@ -116,9 +124,10 @@ export async function guardarColaborador(_: Resultado | null, f: FormData) {
       nombre, puesto: texto(f.get("puesto")) || null,
       iva: f.get("iva") === "on", ajusta: f.get("ajusta") === "on", activo: !id || f.get("activo") === "on",
     };
-    const { error } = id
-      ? await db.from("hon_colaboradores").update(datos).eq("id", id)
-      : await db.from("hon_colaboradores").insert({ ...datos, orden: 0 });
+    const pct = texto(f.get("pct_oficina")).replace("%", "").replace(",", ".");
+    if (pct && !(Number(pct) >= 0 && Number(pct) <= 100)) throw new Error("El porcentaje de la oficina no es válido.");
+    const guardarlo = (x: object) => id ? db.from("hon_colaboradores").update(x).eq("id", id) : db.from("hon_colaboradores").insert({ ...x, orden: 0 });
+    const { error } = await sinLa039((x) => guardarlo({ ...datos, ...x }), { pct_oficina: pct ? Number(pct) / 100 : null });
     if (error) throw new Error(error.code === "23505" ? "Ya hay un colaborador con ese nombre." : error.message);
     return `${nombre}: guardado.`;
   });
@@ -160,9 +169,9 @@ export async function guardarObra(_: Resultado | null, f: FormData) {
       nombre, grupo: texto(f.get("grupo")) || null, clickup: texto(f.get("clickup")) || null,
       fija: f.get("fija") === "on", activa: !id || f.get("activa") === "on",
     };
-    const { error } = id
-      ? await db.from("hon_obras").update(datos).eq("id", id)
-      : await db.from("hon_obras").insert({ ...datos, orden: (await leerObras(db)).reduce((a, o) => Math.max(a, o.orden), 0) + 1 });
+    const orden = id ? 0 : (await leerObras(db)).reduce((a, o) => Math.max(a, o.orden), 0) + 1;
+    const guardarla = (x: object) => id ? db.from("hon_obras").update(x).eq("id", id) : db.from("hon_obras").insert({ ...x, orden });
+    const { error } = await sinLa039((x) => guardarla({ ...datos, ...x }), { iva: f.get("iva") === "on", oficina: f.get("oficina") === "on" });
     if (error) throw new Error(error.code === "23505" ? "Ya hay una obra con ese nombre." : error.message);
     return `${nombre}: guardada.`;
   });
@@ -177,8 +186,9 @@ export async function guardarConfig(datos: { redondeo: number; valor_dia: number
     if (!campo_pago || !campo_obra || !campo_empresa) throw new Error("Falta el nombre de un campo de ClickUp.");
     const lista_clickup = datos.lista_clickup.trim() ? idDeLista(datos.lista_clickup) : null;
     if (datos.lista_clickup.trim() && !lista_clickup) throw new Error("No se reconoce la lista de ClickUp: pegá su enlace o su ID.");
-    const nombre = lista_clickup && (await nombreLista(lista_clickup));
-    if (lista_clickup && !nombre) throw new Error("La app no puede ver esa lista de ClickUp. Revisá el ID y que la cuenta de la app tenga acceso.");
+    // Solo si cambió la lista: preguntarle a ClickUp en cada guardado lo hacía lento y, si tardaba en responder, daba error
+    const nombre = lista_clickup && lista_clickup !== (await leerConfig(db)).lista_clickup ? await nombreLista(lista_clickup) : "";
+    if (nombre === null && lista_clickup) throw new Error("La app no puede ver esa lista de ClickUp. Revisá el ID y que la cuenta de la app tenga acceso.");
     const { error } = await db.from("hon_config").update({
       redondeo: datos.redondeo, valor_dia: datos.valor_dia, valor_domingo: datos.valor_domingo, valor_km: datos.valor_km, iva: datos.iva, razones,
       lista_clickup, campo_pago, campo_obra, campo_empresa,

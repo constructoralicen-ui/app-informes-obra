@@ -31,6 +31,8 @@ export interface Colaborador {
   iva: boolean;
   ajusta: boolean;
   activo: boolean;
+  /** Desde la migración 039: parte fija de su honorario que va a la oficina (0,15 = 15 %). */
+  pct_oficina?: number | null;
   orden: number;
 }
 export interface ObraHon {
@@ -40,6 +42,9 @@ export interface ObraHon {
   clickup: string | null;
   fija: boolean;
   activa: boolean;
+  /** Desde la migración 039: lleva siempre el IVA de quienes lo facturan, y si es la oficina. */
+  iva?: boolean;
+  oficina?: boolean;
   orden: number;
 }
 export interface Mes {
@@ -235,12 +240,24 @@ export function repartir(total: number, pesos: { id: string; peso: number }[], p
 /** Actividad de cada obra: lo que se pagó en el mes. */
 export const pesosDeActividad = (actividad: Actividad[]) => new Map(actividad.map((a) => [a.obra_id, Math.max(0, a.monto)]));
 
+/** Las que están todos los meses en la planilla, tengan o no pagos. */
+export const siempreVisible = (o: Pick<ObraHon, "fija" | "iva" | "oficina">) => o.fija || !!o.iva || !!o.oficina;
+
 /**
  * Reparto recomendado del honorario de un colaborador: entre las obras que maneja y tuvieron pagos en el mes, en proporción a
- * esos pagos. Las que no tuvieron quedan afuera; si no tuvo ninguna, no recomienda nada y se asigna a mano.
+ * esos pagos. Las que no tuvieron quedan afuera, salvo la oficina: lleva la parte fija de esa persona (`pctOficina`) o todo, si
+ * no maneja ninguna otra con pagos. Si no hay nada para repartir, no recomienda nada y se asigna a mano.
  */
-export const proponer = (total: number, obras: { id: string }[], actividad: Map<string, number>) =>
-  repartir(total, obras.map((o) => ({ id: o.id, peso: actividad.get(o.id) ?? 0 })));
+export function proponer(total: number, obras: Pick<ObraHon, "id" | "oficina">[], actividad: Map<string, number>, pctOficina?: number | null) {
+  const pesos = obras.map((o) => ({ id: o.id, peso: actividad.get(o.id) ?? 0 }));
+  const oficina = obras.find((o) => o.oficina)?.id;
+  if (!oficina || total <= 0) return repartir(total, pesos);
+  const otras = pesos.filter((p) => p.id !== oficina);
+  if (!otras.some((p) => p.peso > 0)) return { [oficina]: total };
+  if (pctOficina == null) return repartir(total, pesos);
+  const parte = Math.min(total, redondear(total * pctOficina, 1000));
+  return { ...repartir(centavos(total - parte), otras), ...(parte ? { [oficina]: parte } : {}) };
+}
 
 export const clave = (obra: string, colaborador: string, concepto: Concepto) => `${obra}|${colaborador}|${concepto}`;
 export type Celdas = Record<string, number>;
