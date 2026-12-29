@@ -23,7 +23,6 @@ export interface Colaborador {
   id: string;
   nombre: string;
   puesto: string | null;
-  razon_social: string;
   iva: boolean;
   ajusta: boolean;
   activo: boolean;
@@ -43,6 +42,9 @@ export interface Mes {
   estado: "abierto" | "confirmado";
   pct: number | null;
   ipc_real: number | null;
+  /** Desde la migración 037: obras que se sumaron o se sacaron a mano de la planilla de este mes. */
+  obras_agregadas?: string[];
+  obras_quitadas?: string[];
 }
 export interface Honorario {
   periodo: string;
@@ -186,7 +188,7 @@ export interface TotalColaborador {
   costo: number;
   iva: number;
 }
-export function totalDe(h: Pick<Honorario, "colaborador_id" | "base" | "iva">, novedades: Novedad[], alicuota: number): TotalColaborador {
+export function totalDe(h: Pick<Honorario, "colaborador_id" | "base" | "iva">, novedades: Pick<Novedad, "colaborador_id" | "tipo" | "importe">[], alicuota: number): TotalColaborador {
   const de = (t: TipoNovedad) => sumar(novedades.filter((n) => n.colaborador_id === h.colaborador_id && n.tipo === t).map((n) => n.importe));
   const porTipo = { adelanto: de("adelanto"), viatico: de("viatico"), dia: de("dia"), extra: de("extra") };
   const honorarios = centavos(h.base - porTipo.adelanto);
@@ -210,14 +212,11 @@ export function repartir(total: number, pesos: { id: string; peso: number }[], p
 export const pesosDeActividad = (actividad: Actividad[]) => new Map(actividad.map((a) => [a.obra_id, Math.max(0, a.monto)]));
 
 /**
- * Reparto recomendado del honorario de un colaborador entre las obras que maneja, según la actividad del mes. Si ninguna
- * tuvo actividad: partes iguales entre las fijas que maneja (la oficina) o, si no tiene, no recomienda nada.
+ * Reparto recomendado del honorario de un colaborador: entre las obras que maneja y tuvieron pagos en el mes, en proporción a
+ * esos pagos. Las que no tuvieron quedan afuera; si no tuvo ninguna, no recomienda nada y se asigna a mano.
  */
-export function proponer(total: number, obras: { id: string; fija: boolean }[], actividad: Map<string, number>) {
-  const conActividad = obras.map((o) => ({ id: o.id, peso: actividad.get(o.id) ?? 0 }));
-  if (conActividad.some((o) => o.peso > 0)) return repartir(total, conActividad);
-  return repartir(total, obras.filter((o) => o.fija).map((o) => ({ id: o.id, peso: 1 })));
-}
+export const proponer = (total: number, obras: { id: string }[], actividad: Map<string, number>) =>
+  repartir(total, obras.map((o) => ({ id: o.id, peso: actividad.get(o.id) ?? 0 })));
 
 export const clave = (obra: string, colaborador: string, concepto: Concepto) => `${obra}|${colaborador}|${concepto}`;
 export type Celdas = Record<string, number>;

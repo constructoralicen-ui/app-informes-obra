@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ajustado, nombreMes, type Estimacion, type Mes, type Recomendacion } from "../_lib/calculo";
+import { ajustado, mesCorto, nombreMes, type Estimacion, type Mes, type Recomendacion } from "../_lib/calculo";
 import { guardarAjuste } from "../acciones";
 import { CampoImporte, pct as verPct, pesos, Salida, TD, TH, useAccion } from "./campos";
 import { ReferenciasIpc } from "./ReferenciasIpc";
@@ -26,6 +26,7 @@ export function AjusteMes({ periodo, mes, filas, estimaciones, redondeo, recomen
   const cerrado = mes?.estado === "confirmado";
   const calculado = (f: Fila) => (f.anterior ? ajustado(f.anterior.base, f.ajusta ? pct : 0, redondeo) : null);
   const base = (f: Fila) => (f.id in aMano ? aMano[f.id] : calculado(f));
+  const mesAnterior = filas.flatMap((f) => (f.anterior ? [f.anterior.periodo] : [])).sort().at(-1);
   const primero = !filas.some((f) => f.anterior);
   const total = (de: (f: Fila) => number | null | undefined) => filas.reduce((a, f) => a + (de(f) ?? 0), 0);
 
@@ -67,7 +68,7 @@ export function AjusteMes({ periodo, mes, filas, estimaciones, redondeo, recomen
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead className="border-b border-slate-200">
-            <tr><th className={TH}>Colaborador</th><th className={TH}>Base anterior</th><th className={TH}>Con ajuste</th><th className={TH}>Honorario base</th><th className={TH}>Ajuste real</th></tr>
+            <tr><th className={TH}>Colaborador</th><th className={TH}>Base anterior{mesAnterior && <span className="block normal-case text-celeste">{nombreMes(mesAnterior)}</span>}</th><th className={TH}>Con ajuste<span className="block normal-case text-celeste">{nombreMes(periodo)}</span></th><th className={TH}>Honorario base</th><th className={TH}>Ajuste real</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {filas.map((f) => {
@@ -78,7 +79,7 @@ export function AjusteMes({ periodo, mes, filas, estimaciones, redondeo, recomen
                     <span className="font-semibold">{f.nombre}</span>
                     <span className="ml-2 text-xs text-slate-500">{f.puesto}{!f.ajusta && " · sin ajuste mensual"}</span>
                   </td>
-                  <td className={TD}>{f.anterior ? <span title={nombreMes(f.anterior.periodo)}>{pesos(f.anterior.base)}</span> : "—"}</td>
+                  <td className={TD}>{f.anterior ? <>{f.anterior.periodo !== mesAnterior && <span className="mr-2 text-xs text-amber-700">de {mesCorto(f.anterior.periodo)}</span>}{pesos(f.anterior.base)}</> : "—"}</td>
                   <td className={TD}>{c == null ? "—" : pesos(c)}</td>
                   <td className={TD}>
                     <span className="inline-flex items-center gap-2">

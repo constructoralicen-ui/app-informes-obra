@@ -28,6 +28,7 @@ export default async function PlanillaPage({ searchParams }: PageProps<"/honorar
         actividad={d.actividad}
         asignaciones={asignaciones}
         ivaPrevio={ivaPrevio}
+        delMes={{ agregadas: d.mes?.obras_agregadas ?? [], quitadas: d.mes?.obras_quitadas ?? [] }}
       />
     </div>
   );

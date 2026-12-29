@@ -1,27 +1,22 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { nombreMes, pesosDeActividad, proponer, type Actividad, type Colaborador, type Config, type ObraHon } from "../_lib/calculo";
-import { guardarColaborador, guardarConfig, guardarObra, guardarObrasDe } from "../acciones";
-import { CampoImporte, pesos, Salida, useAccion } from "./campos";
+import type { Colaborador, Config, ObraHon } from "../_lib/calculo";
+import { guardarColaborador, guardarConfig, guardarObra, guardarObrasDe, ordenar, traerObras } from "../acciones";
+import { CampoImporte, Salida, useAccion } from "./campos";
 
 const Casilla = ({ nombre, texto, marcada }: { nombre: string; texto: string; marcada: boolean }) => (
   <label className="flex items-center gap-2 text-sm"><input type="checkbox" name={nombre} defaultChecked={marcada} className="h-4 w-4" />{texto}</label>
 );
 
-function FormColaborador({ c, razones }: { c?: Colaborador; razones: string[] }) {
+function FormColaborador({ c }: { c?: Colaborador }) {
   const [r, accion, ocupado] = useActionState(guardarColaborador, null);
   return (
     <form action={accion} className="space-y-3">
       <input type="hidden" name="id" value={c?.id ?? ""} />
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <label><span className="label">Nombre</span><input name="nombre" className="input" defaultValue={c?.nombre} required /></label>
         <label><span className="label">Puesto</span><input name="puesto" className="input" defaultValue={c?.puesto ?? ""} /></label>
-        <label><span className="label">Factura a</span>
-          <select name="razon_social" className="input" defaultValue={c?.razon_social ?? razones[0]}>
-            {[...new Set([...razones, ...(c ? [c.razon_social] : [])])].map((x) => <option key={x}>{x}</option>)}
-          </select>
-        </label>
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <Casilla nombre="ajusta" texto="Tiene ajuste mensual" marcada={c?.ajusta ?? true} />
@@ -34,56 +29,114 @@ function FormColaborador({ c, razones }: { c?: Colaborador; razones: string[] })
   );
 }
 
-/** Qué obras maneja un colaborador, con lo que le tocaría a cada una este mes. Se guardan todas juntas con el botón. */
-function ObrasDe({ c, obras, asignadas, periodo, costo, pagos }: { c: Colaborador; obras: ObraHon[]; asignadas: Set<string>; periodo: string; costo: number; pagos: Map<string, number> }) {
+function TraerObras() {
+  const { ocupado, resultado, correr } = useAccion();
+  return (
+    <div className="space-y-2">
+      <button type="button" className="btn-secondary px-3 py-1.5" disabled={ocupado} onClick={() => correr(traerObras)}>{ocupado ? "Trayendo…" : "Traer todas las obras de ClickUp"}</button>
+      <Salida r={resultado} />
+    </div>
+  );
+}
+
+/** Menú con todas las obras para marcar las que coordina un colaborador. Se guardan juntas con el botón. */
+function ObrasDe({ c, obras, asignadas }: { c: Colaborador; obras: ObraHon[]; asignadas: Set<string> }) {
   const { ocupado, resultado, setResultado, correr } = useAccion();
+  const [abierto, setAbierto] = useState(false);
   const [buscar, setBuscar] = useState("");
   const [elegidas, setElegidas] = useState(asignadas);
   const agregar = [...elegidas].filter((id) => !asignadas.has(id));
   const quitar = [...asignadas].filter((id) => !elegidas.has(id));
   const cambios = agregar.length + quitar.length;
-  const reparto = proponer(costo, obras.filter((o) => o.activa && elegidas.has(o.id)), pagos);
   const lista = obras.filter((o) => (o.activa || asignadas.has(o.id)) && o.nombre.toLowerCase().includes(buscar.toLowerCase()));
-  const mes = nombreMes(periodo).toLowerCase();
+  const cerrar = () => { setAbierto(false); setBuscar(""); };
   return (
-    <fieldset className="space-y-3">
-      <legend className="label">Obras que maneja ({elegidas.size})</legend>
-      {!obras.length && <p className="text-sm text-slate-500">Todavía no hay obras cargadas.</p>}
-      <p className="text-sm text-slate-600">
-        {!costo ? `Todavía no tiene honorario cargado en ${mes}, así que no se puede calcular cuánto va a cada obra.`
-          : Object.keys(reparto).length ? <>Honorario de {mes}: <strong>{pesos(costo)}</strong>. Al lado de cada obra, lo que le tocaría según los pagos del mes. Los importes finales se confirman en la planilla.</>
-          : `Honorario de ${mes}: ${pesos(costo)}. Ninguna de las obras marcadas tiene pagos en el mes, así que no hay reparto recomendado.`}
-      </p>
-      <input className="input max-w-sm" placeholder="Buscar obra…" aria-label="Buscar obra" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
-      <div className="grid gap-x-8 gap-y-1 lg:grid-cols-2">
-        {lista.map((o) => (
-          <label key={o.id} className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={elegidas.has(o.id)} disabled={ocupado}
-              onChange={(e) => {
-                const si = e.target.checked;
-                setResultado(null);
-                setElegidas((x) => { const n = new Set(x); if (si) n.add(o.id); else n.delete(o.id); return n; });
-              }}
-            />
-            <span className="min-w-0 flex-1">{o.nombre}</span>
-            {reparto[o.id] ? <span className="font-semibold tabular-nums">{pesos(reparto[o.id])}</span> : elegidas.has(o.id) && <span className="text-slate-400">sin pagos</span>}
-          </label>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn-primary px-3 py-1.5" disabled={ocupado || !cambios} onClick={() => correr(() => guardarObrasDe([{ colaborador_id: c.id, agregar, quitar }]))}>
-          {ocupado ? "Guardando…" : "Confirmar obras"}
-        </button>
-        {cambios > 0 && !ocupado && (
-          <>
-            <button type="button" className="btn-secondary px-3 py-1.5" onClick={() => setElegidas(asignadas)}>Descartar</button>
-            <span className="text-sm font-semibold text-amber-700">{cambios === 1 ? "1 cambio sin confirmar" : `${cambios} cambios sin confirmar`}</span>
-          </>
-        )}
-      </div>
-      <Salida r={resultado} />
-    </fieldset>
+    <div className="relative" onKeyDown={(e) => { if (e.key === "Escape") cerrar(); }}>
+      <button type="button" aria-expanded={abierto} aria-label={`Obras de ${c.nombre}`} className="input flex w-56 items-center justify-between gap-2 text-left" onClick={() => (abierto ? cerrar() : setAbierto(true))}>
+        <span>{elegidas.size === 1 ? "1 obra" : `${elegidas.size} obras`}{cambios > 0 && <span className="text-amber-700"> · sin confirmar</span>}</span><span aria-hidden>▾</span>
+      </button>
+      {abierto && (
+        <div className="absolute right-0 z-30 mt-1 w-[min(32rem,85vw)] space-y-3 rounded-2xl border border-slate-300 bg-panel p-4 shadow-xl">
+          <input autoFocus className="input" placeholder={`Buscar entre ${obras.length} obras…`} aria-label="Buscar obra" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+          <div className="max-h-72 space-y-1 overflow-y-auto">
+            {!lista.length && <p className="text-sm text-slate-500">No hay obras con ese nombre.</p>}
+            {lista.map((o) => (
+              <label key={o.id} className="flex items-start gap-2 rounded-lg px-1 py-0.5 text-sm hover:bg-slate-100">
+                <input
+                  type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={elegidas.has(o.id)} disabled={ocupado}
+                  onChange={(e) => {
+                    const si = e.target.checked;
+                    setResultado(null);
+                    setElegidas((x) => { const n = new Set(x); if (si) n.add(o.id); else n.delete(o.id); return n; });
+                  }}
+                />
+                {o.nombre}
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+            <button type="button" className="btn-primary px-3 py-1.5" disabled={ocupado || !cambios} onClick={() => correr(() => guardarObrasDe([{ colaborador_id: c.id, agregar, quitar }]), cerrar)}>{ocupado ? "Guardando…" : "Confirmar obras"}</button>
+            <button type="button" className="btn-secondary px-3 py-1.5" disabled={ocupado} onClick={() => { setElegidas(asignadas); cerrar(); }}>Descartar</button>
+          </div>
+          {resultado && !resultado.ok && <Salida r={resultado} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Los colaboradores, en el orden que tienen de izquierda a derecha en la planilla de obras. */
+function Colaboradores({ lista: recibida, obras, asignaciones }: { lista: Colaborador[]; obras: ObraHon[]; asignaciones: { colaborador_id: string; obra_id: string }[] }) {
+  const [orden, setOrden] = useState<string[] | null>(null);
+  const [arrastrado, setArrastrado] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const puesto = (id: string) => { const i = orden?.indexOf(id) ?? -1; return i < 0 ? Infinity : i; };
+  const lista = orden ? [...recibida].sort((a, b) => (puesto(a.id) === puesto(b.id) ? 0 : puesto(a.id) - puesto(b.id))) : recibida;
+
+  async function guardar(ids: string[]) {
+    setError(null);
+    const r = await ordenar(ids).catch(() => ({ ok: false, mensaje: "No se pudo guardar el orden. Probá de nuevo." }));
+    if (!r.ok) setError(r.mensaje);
+  }
+  function mover(id: string, destino: string | undefined) {
+    if (!destino || id === destino) return;
+    const ids = lista.map((c) => c.id);
+    const a = ids.indexOf(destino);
+    ids.splice(a, 0, ...ids.splice(ids.indexOf(id), 1));
+    setOrden(ids);
+    guardar(ids);
+  }
+  return (
+    <>
+      {lista.length > 1 && (
+        <p className="text-sm text-slate-600">
+          De arriba hacia abajo es el orden de izquierda a derecha en la planilla de obras. Movelos con las flechas o arrastrando.{" "}
+          <button type="button" className="text-celeste hover:underline" onClick={async () => { await guardar([]); setOrden(null); }}>Ordenar por puesto</button>
+        </p>
+      )}
+      {error && <p className="text-sm text-red-700">{error}</p>}
+      {lista.map((c, i) => (
+        <div
+          key={c.id} className={`flex flex-wrap items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 ${arrastrado === c.id ? "opacity-50" : ""}`}
+          onDragOver={(e) => { if (arrastrado) e.preventDefault(); }}
+          onDrop={() => { if (arrastrado) mover(arrastrado, c.id); setArrastrado(null); }}
+        >
+          <span className="flex items-center gap-1 pt-1.5 text-slate-500">
+            <span draggable className="cursor-grab select-none px-1" title="Arrastrá para cambiar de lugar" onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.nombre); setArrastrado(c.id); }} onDragEnd={() => setArrastrado(null)}>⠿</span>
+            <button type="button" className="rounded px-1.5 hover:bg-slate-100 disabled:opacity-30" aria-label={`Subir a ${c.nombre}`} disabled={!i} onClick={() => mover(c.id, lista[i - 1]?.id)}>↑</button>
+            <button type="button" className="rounded px-1.5 hover:bg-slate-100 disabled:opacity-30" aria-label={`Bajar a ${c.nombre}`} disabled={i === lista.length - 1} onClick={() => mover(c.id, lista[i + 1]?.id)}>↓</button>
+          </span>
+          <details className="min-w-60 flex-1">
+            <summary className="cursor-pointer py-1.5">
+              <span className={`font-semibold ${c.activo ? "" : "text-slate-400"}`}>{c.nombre}</span>
+              <span className="ml-2 text-sm text-slate-500">{[c.puesto || "sin puesto", c.iva && "con IVA", !c.activo && "inactivo"].filter(Boolean).join(" · ")}</span>
+            </summary>
+            <div className="mt-3"><FormColaborador c={c} /></div>
+          </details>
+          <ObrasDe c={c} obras={obras} asignadas={new Set(asignaciones.filter((a) => a.colaborador_id === c.id).map((a) => a.obra_id))} />
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -145,38 +198,23 @@ function Seccion({ titulo, abierta = false, children }: { titulo: string; abiert
   );
 }
 
-export function Configuracion({ config, colaboradores, obras, asignaciones, periodo, costos, actividad }: {
+export function Configuracion({ config, colaboradores, obras, asignaciones }: {
   config: Config; colaboradores: Colaborador[]; obras: ObraHon[]; asignaciones: { colaborador_id: string; obra_id: string }[];
-  periodo: string; costos: Record<string, number>; actividad: Actividad[];
 }) {
-  const pagos = pesosDeActividad(actividad);
   return (
     <div className="space-y-4">
       {!colaboradores.length && (
         <p className="card text-slate-600">
-          Para empezar, cargá los colaboradores. Después, en <strong>Ajuste del mes</strong>, el honorario base de cada uno. Las obras se agregan solas al traer los pagos de ClickUp en la planilla, y ahí mismo se marca quién maneja cada una.
+          Para empezar, cargá los colaboradores. Después, en <strong>Ajuste del mes</strong>, el honorario base de cada uno. Con el botón de abajo, en Obras, traés todas las de ClickUp para marcar cuáles coordina cada uno.
         </p>
       )}
       <Seccion titulo={`Colaboradores y sus obras (${colaboradores.filter((c) => c.activo).length})`} abierta>
-        {colaboradores.map((c) => {
-          const asignadas = new Set(asignaciones.filter((a) => a.colaborador_id === c.id).map((a) => a.obra_id));
-          return (
-            <details key={c.id} className="rounded-xl border border-slate-200 px-4 py-3">
-              <summary className="cursor-pointer">
-                <span className={`font-semibold ${c.activo ? "" : "text-slate-400"}`}>{c.nombre}</span>
-                <span className="ml-2 text-sm text-slate-500">{[c.puesto, c.razon_social, `${asignadas.size} obras`, !c.activo && "inactivo"].filter(Boolean).join(" · ")}</span>
-              </summary>
-              <div className="mt-4 space-y-5">
-                <FormColaborador c={c} razones={config.razones} />
-                <ObrasDe {...{ c, obras, asignadas, periodo, pagos }} costo={costos[c.id] ?? 0} />
-              </div>
-            </details>
-          );
-        })}
-        <details className="rounded-xl border border-slate-200 px-4 py-3"><summary className="cursor-pointer font-semibold text-celeste">+ Agregar colaborador</summary><div className="mt-4"><FormColaborador razones={config.razones} /></div></details>
+        <Colaboradores lista={colaboradores} {...{ obras, asignaciones }} />
+        <details className="rounded-xl border border-slate-200 px-4 py-3"><summary className="cursor-pointer font-semibold text-celeste">+ Agregar colaborador</summary><div className="mt-4"><FormColaborador /></div></details>
       </Seccion>
       <Seccion titulo={`Obras (${obras.filter((o) => o.activa).length})`}>
-        <p className="text-sm text-slate-600">Las que tienen pagos en ClickUp se agregan solas desde la planilla. Agregá a mano las demás, por ejemplo la oficina.</p>
+        <p className="text-sm text-slate-600">Agregá a mano las que no estén en ClickUp, por ejemplo la oficina.</p>
+        <TraerObras />
         {obras.map((o) => (
           <details key={o.id} className="rounded-xl border border-slate-200 px-4 py-2 text-sm">
             <summary className="cursor-pointer">

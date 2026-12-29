@@ -1,39 +1,42 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   aCeldas, aFilas, clave, columnasDe, conIva, diferencias, nombreMes, pesosDeActividad, proponer, totalPorRazon,
   type Actividad, type Celdas, type Colaborador, type ObraHon, type Prorrateo, type TotalColaborador,
 } from "../_lib/calculo";
-import { confirmarMes, exportar, guardarPlanilla, ordenar, reabrirMes, traerActividad } from "../acciones";
+import { confirmarMes, exportar, guardarPlanilla, reabrirMes, traerActividad } from "../acciones";
 import { CampoImporte, pesos, Salida, useAccion } from "./campos";
 
 interface Persona { colaborador: Pick<Colaborador, "id" | "nombre" | "puesto">; razon: string; total: TotalColaborador }
 
-export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClickUp, razones, guardado, actividad, asignaciones, ivaPrevio }: {
+/** Un color por puesto: el fondo oscuro de la app admite estos sin perder contraste con el texto. */
+const COLORES = ["#1d4369", "#5a2a22", "#1f5a3f", "#5c4a18", "#4a2f6b", "#1b4e57", "#6b2747", "#46502a", "#3d4a6b", "#6a4526"];
+
+export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razones, guardado, actividad, asignaciones, ivaPrevio, delMes }: {
   periodo: string; cerrado: boolean; personas: Persona[]; obras: ObraHon[]; conClickUp: boolean; razones: string[];
   guardado: Prorrateo[]; actividad: Actividad[]; asignaciones: { colaborador_id: string; obra_id: string }[];
-  ivaPrevio: { colaborador_id: string; obra_id: string }[];
+  ivaPrevio: { colaborador_id: string; obra_id: string }[]; delMes: { agregadas: string[]; quitadas: string[] };
 }) {
   const { ocupado, resultado, setResultado, correr } = useAccion();
   const [escritas, setCeldas] = useState<Celdas>(() => aCeldas(guardado));
-  const [orden, setOrden] = useState<string[] | null>(null);
-  const [arrastrada, setArrastrada] = useState<string | null>(null);
-  const personas = useMemo(
-    () => (orden ? [...recibidas].sort((a, b) => orden.indexOf(a.colaborador.id) - orden.indexOf(b.colaborador.id)) : recibidas),
-    [recibidas, orden],
-  );
   // Qué obras llevan el IVA de cada uno: las guardadas en este mes o, si todavía no hay, las de la última vez
   const [llevanIva, setLlevanIva] = useState(() => {
     const guardadas = guardado.filter((f) => f.concepto === "iva");
-    const previas = ivaPrevio.filter((f) => !guardadas.some((g) => g.colaborador_id === f.colaborador_id) && obras.some((o) => o.id === f.obra_id && o.activa));
+    const previas = ivaPrevio.filter((f) => !guardadas.some((g) => g.colaborador_id === f.colaborador_id) && obras.some((o) => o.id === f.obra_id && o.activa) && !delMes.quitadas.includes(f.obra_id));
     return new Set([...guardadas, ...previas].map((f) => `${f.obra_id}|${f.colaborador_id}`));
   });
   // Lo confirmado se muestra tal como quedó
   const celdas = useMemo(() => (cerrado ? escritas : conIva(escritas, personas, llevanIva)), [cerrado, escritas, personas, llevanIva]);
   const [factura, setFactura] = useState<Record<string, string>>(() => Object.fromEntries(personas.map((p) => [p.colaborador.id, p.razon])));
   const [maneja, setManeja] = useState(() => new Set(asignaciones.map((a) => `${a.obra_id}|${a.colaborador_id}`)));
-  const [agregadas, setAgregadas] = useState<string[]>([]);
+  // Obras que se suman o se sacan a mano en este mes, digan lo que digan los pagos de ClickUp
+  const [agregadas, setAgregadas] = useState(delMes.agregadas);
+  const [quitadas, setQuitadas] = useState(delMes.quitadas);
+  /** Las filas que se ven al empezar a elegir obras, para que no desaparezcan al desmarcarlas. */
+  const [quedan, setQuedan] = useState<string[]>([]);
+  const [zoom, setZoom] = useState(1);
+  const marco = useRef<HTMLDivElement>(null);
   /** Cómo estaba todo al empezar a elegir obras, para poder descartarlo. */
   const [antes, setAntes] = useState<{ escritas: Celdas; maneja: Set<string>; llevanIva: Set<string>; sinGuardar: boolean } | null>(null);
   const eligiendo = !!antes;
@@ -44,7 +47,7 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
   const deActividad = new Map(actividad.map((a) => [a.obra_id, a]));
   const conImporte = new Set(Object.entries(celdas).filter(([, v]) => v).map(([k]) => k.split("|")[0]));
   const tuvoActividad = (id: string) => { const a = deActividad.get(id); return !!a && (a.cantidad > 0 || a.monto > 0); };
-  const visibles = obras.filter((o) => conImporte.has(o.id) || agregadas.includes(o.id) || (o.activa && (o.fija || tuvoActividad(o.id))));
+  const visibles = obras.filter((o) => !quitadas.includes(o.id) && (conImporte.has(o.id) || agregadas.includes(o.id) || quedan.includes(o.id) || (o.activa && (o.fija || tuvoActividad(o.id)))));
   const ocultas = obras.filter((o) => o.activa && !visibles.includes(o));
   const todasLasRazones = [...new Set([...razones, ...Object.values(factura)])];
   const porObra = Object.fromEntries(visibles.map((o) => [o.id, totalPorRazon(o.id, columnas, celdas, factura)]));
@@ -58,6 +61,32 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
     setSinGuardar(true);
   };
 
+  const repartibles = (id: string, manejadas: Set<string>) => obras.filter((o) => o.activa && !quitadas.includes(o.id) && manejadas.has(`${o.id}|${id}`));
+
+  function agregarObra(id: string) {
+    setQuitadas((l) => l.filter((x) => x !== id));
+    if (!tuvoActividad(id)) setAgregadas((l) => [...new Set([...l, id])]);
+    setSinGuardar(true);
+  }
+  /** Saca la obra de este mes con todo lo que tenía asignado. No cambia quién la maneja. */
+  function quitarObra(o: ObraHon) {
+    if (conImporte.has(o.id) && !confirm(`¿Quitar ${o.nombre} de este mes? Lo que tenía asignado queda por repartir.`)) return;
+    setAgregadas((l) => l.filter((x) => x !== o.id));
+    setQuitadas((l) => [...new Set([...l, o.id])]);
+    setCeldas((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !k.startsWith(`${o.id}|`))));
+    setLlevanIva((m) => new Set([...m].filter((k) => !k.startsWith(`${o.id}|`))));
+    setSinGuardar(true);
+  }
+
+  /** Achica la tabla hasta que entre completa. */
+  function verEntera() {
+    const caja = marco.current;
+    const tabla = caja?.querySelector("table")?.getBoundingClientRect();
+    if (!caja || !tabla) return;
+    const justo = Math.min((caja.clientWidth * zoom) / tabla.width, (window.innerHeight * 0.75 * zoom) / tabla.height, 1);
+    setZoom(Math.max(0.3, Math.floor(justo * 100) / 100));
+  }
+
   /** Marca o desmarca una obra y vuelve a repartir a ese colaborador. Nada se guarda hasta confirmar. */
   function marcar(p: Persona, obra: string, si: boolean) {
     const id = p.colaborador.id;
@@ -65,7 +94,7 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
     if (si) n.add(`${obra}|${id}`);
     else n.delete(`${obra}|${id}`);
     setManeja(n);
-    const reparto = proponer(p.total.costo, obras.filter((o) => o.activa && n.has(`${o.id}|${id}`)), pesosDeActividad(actividad));
+    const reparto = proponer(p.total.costo, repartibles(id, n), pesosDeActividad(actividad));
     setCeldas((c) => {
       const hay = Object.keys(reparto).length > 0;
       const quedan = Object.fromEntries(Object.entries(c).filter(([k]) => !(hay ? k.endsWith(`|${id}|honorario`) : !si && k === clave(obra, id, "honorario"))));
@@ -81,28 +110,13 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
   }
 
   function empezarAElegir() {
-    // Las filas que se ven ahora se quedan aunque se desmarquen
-    setAgregadas(visibles.map((o) => o.id));
+    setQuedan(visibles.map((o) => o.id));
     setAntes({ escritas, maneja, llevanIva, sinGuardar });
     setResultado(null);
   }
   function descartar() {
     if (antes) { setCeldas(antes.escritas); setManeja(antes.maneja); setLlevanIva(antes.llevanIva); setSinGuardar(antes.sinGuardar); }
     setAntes(null);
-  }
-
-  /** Mueve a un colaborador al lugar de otro; se guarda solo y sin frenar la planilla. */
-  function mover(id: string, destino: string | undefined) {
-    if (!destino || id === destino) return;
-    const ids = personas.map((p) => p.colaborador.id);
-    const [de, a] = [ids.indexOf(id), ids.indexOf(destino)];
-    ids.splice(a, 0, ...ids.splice(de, 1));
-    setOrden(ids);
-    guardarOrden(ids);
-  }
-  async function guardarOrden(ids: string[]) {
-    const r = await ordenar(ids).catch(() => ({ ok: false, mensaje: "No se pudo guardar el orden. Probá de nuevo." }));
-    if (!r.ok) setResultado(r);
   }
 
   /** Reparte de nuevo a los elegidos. */
@@ -112,8 +126,7 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
     const nuevas = { ...celdas };
     for (const p of quienes) {
       const id = p.colaborador.id;
-      const suyas = obras.filter((o) => o.activa && maneja.has(`${o.id}|${id}`));
-      const reparto = proponer(p.total.costo, suyas, pesosObra);
+      const reparto = proponer(p.total.costo, repartibles(id, maneja), pesosObra);
       if (!Object.keys(reparto).length) {
         if (p.total.costo > 0) sinReparto.push(p.colaborador.nombre);
         continue;
@@ -126,7 +139,7 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
     setResultado({
       ok: true,
       mensaje: "Reparto recomendado listo. Revisalo y guardalo.",
-      avisos: sinReparto.length ? [`Sin recomendación, porque ninguna de las obras que manejan tuvo pagos: ${sinReparto.join(", ")}. Quedaron como estaban.`] : [],
+      avisos: sinReparto.length ? [`Sin recomendación, porque ninguna de las obras que manejan tuvo pagos: ${sinReparto.join(", ")}. Quedaron como estaban: escribí el importe en la obra que quieras.`] : [],
     });
   }
 
@@ -137,11 +150,14 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
       return { colaborador_id: id, agregar: de(maneja, previas), quitar: de(previas, maneja) };
     }).filter((c) => c.agregar.length || c.quitar.length);
   };
-  const guardar = () => guardarPlanilla(periodo, aFilas(celdas), factura, cambiosDeObras());
+  const guardar = () => guardarPlanilla(periodo, { filas: aFilas(celdas), razones: factura, obras: cambiosDeObras(), delMes: { agregadas, quitadas } });
   const trabajando = ocupado;
   const sinObrasDeIva = personas.filter((p) => p.total.iva && ![...llevanIva].some((k) => k.endsWith(`|${p.colaborador.id}`)));
-  const ids = personas.map((p) => p.colaborador.id);
-  const puestos = new Map(personas.map((p) => [p.colaborador.id, p.colaborador.puesto]));
+  const porId = new Map(personas.map((p) => [p.colaborador.id, p]));
+  const puestoDe = (id: string) => porId.get(id)?.colaborador.puesto?.trim() || "Sin puesto";
+  const puestos = [...new Set(personas.map((p) => puestoDe(p.colaborador.id)))].sort((a, b) => a.localeCompare(b, "es"));
+  const colorDe = (puesto: string) => (puesto === "Sin puesto" ? undefined : COLORES[puestos.filter((x) => x !== "Sin puesto").indexOf(puesto) % COLORES.length]);
+  const mes = nombreMes(periodo).toLowerCase();
   const TH = "px-2 py-2 align-bottom text-xs font-semibold text-slate-600";
   const fija = "sticky left-0 z-10 bg-panel";
 
@@ -174,46 +190,37 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
             <button type="button" className="btn-secondary ml-auto" disabled={trabajando} onClick={empezarAElegir}>Elegir obras de cada uno</button>
           </>
         )}
+        {sinGuardar && !eligiendo && <span className="w-full text-sm text-slate-600">Hay cambios sin guardar.</span>}
       </div>
-      {!cerrado && !conClickUp && (
-        <p className="text-sm text-amber-700">Falta indicar la lista de ClickUp con los pagos, en Ajuste mensual &gt; Configuración &gt; Valores generales.</p>
-      )}
-      {sinGuardar && !eligiendo && <p className="text-sm font-semibold text-amber-700">Hay cambios sin guardar.</p>}
-      <Salida r={resultado} />
-      {!cerrado && faltan.length > 0 && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          {sinObrasDeIva.length > 0 && <span className="block">Falta marcar qué obras llevan el IVA de {sinObrasDeIva.map((p) => p.colaborador.nombre).join(", ")}, en Elegir obras de cada uno.</span>}
-          Falta cerrar: {faltan.map((f) => `${f.columna.nombre} (${f.falta > 0 ? "faltan" : "sobran"} ${pesos(Math.abs(f.falta))})`).join(", ")}.
-        </p>
-      )}
+      {resultado && <Salida r={{ ...resultado, avisos: undefined }} />}
       {cerrado && <Exportar periodo={periodo} personas={personas} />}
 
-      <div className="max-h-[75vh] overflow-auto rounded-2xl border border-slate-200 bg-panel">
-        <table className="text-sm">
+      <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+        <label className="flex items-center gap-2">Zoom de la tabla <input type="range" min={30} max={130} step={5} value={Math.round(zoom * 100)} onChange={(e) => setZoom(Number(e.target.value) / 100)} /></label>
+        <span className="w-12 tabular-nums">{Math.round(zoom * 100)} %</span>
+        <button type="button" className="btn-secondary px-3 py-1" onClick={verEntera}>Ver entera</button>
+        <button type="button" className="btn-secondary px-3 py-1" disabled={zoom === 1} onClick={() => setZoom(1)}>100 %</button>
+        {!cerrado && ocultas.length > 0 && (
+          <select aria-label="Agregar obra a la planilla" className="input ml-auto w-auto max-w-xs py-1.5" value="" onChange={(e) => agregarObra(e.target.value)}>
+            <option value="">+ Agregar obra a la planilla…</option>
+            {ocultas.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+          </select>
+        )}
+      </div>
+
+      <div ref={marco} className="max-h-[75vh] overflow-auto rounded-2xl border border-slate-200 bg-panel">
+        <table className="text-sm" style={{ zoom }}>
           <thead className="sticky top-0 z-20 bg-panel shadow-[0_1px_0_var(--color-slate-300)]">
             <tr>
               <th className={`${TH} ${fija} min-w-64 text-left`}>
                 Obra
                 <span className="block font-normal text-slate-500">{leida ? `Pagos leídos el ${leida.toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}` : "Pagos sin leer"}</span>
               </th>
-              <th className={`${TH} text-right`}>Pagos del mes</th>
+              <th className={`${TH} text-right`}>Pagos creados<span className="block font-normal">en {mes}</span></th>
               {todasLasRazones.map((r) => <th key={r} className={`${TH} text-right text-celeste`}>{r}</th>)}
               {columnas.map((c) => (
-                <th
-                  key={c.clave} className={`${TH} min-w-32 text-right ${arrastrada === c.colaborador_id ? "opacity-50" : ""}`}
-                  onDragOver={(e) => { if (arrastrada) e.preventDefault(); }}
-                  onDrop={() => { if (arrastrada) mover(arrastrada, c.colaborador_id); setArrastrada(null); }}
-                >
-                  {c.concepto === "honorario" && (
-                    <span className="mb-1 flex items-center justify-between font-normal text-slate-500">
-                      <button type="button" className="rounded px-1.5 hover:bg-slate-100 disabled:opacity-30" aria-label={`Mover ${c.nombre} a la izquierda`} disabled={ids[0] === c.colaborador_id} onClick={() => mover(c.colaborador_id, ids[ids.indexOf(c.colaborador_id) - 1])}>←</button>
-                      <span draggable className="cursor-grab select-none px-2" title="Arrastrá para cambiar de lugar" onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.nombre); setArrastrada(c.colaborador_id); }} onDragEnd={() => setArrastrada(null)}>⠿</span>
-                      <button type="button" className="rounded px-1.5 hover:bg-slate-100 disabled:opacity-30" aria-label={`Mover ${c.nombre} a la derecha`} disabled={ids.at(-1) === c.colaborador_id} onClick={() => mover(c.colaborador_id, ids[ids.indexOf(c.colaborador_id) + 1])}>→</button>
-                    </span>
-                  )}
+                <th key={c.clave} className="min-w-32 px-2 py-2 text-right align-bottom text-xs font-semibold text-slate-900" style={{ backgroundColor: colorDe(puestoDe(c.colaborador_id)) }} title={puestoDe(c.colaborador_id)}>
                   {c.nombre}
-                  {c.concepto === "honorario" && <span className="block font-normal text-slate-500">{puestos.get(c.colaborador_id) || "Sin puesto"}</span>}
-                  <span className="mt-1 block text-slate-900">{pesos(c.total)}</span>
                   {c.concepto === "honorario" ? (
                     <select
                       aria-label={`A quién factura ${c.nombre}`} className="input mt-1 px-1 py-0.5 text-xs" disabled={cerrado} value={factura[c.colaborador_id]}
@@ -221,7 +228,7 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
                     >
                       {todasLasRazones.map((r) => <option key={r}>{r}</option>)}
                     </select>
-                  ) : <span className="mt-1 block py-0.5 font-normal text-slate-500">{factura[c.colaborador_id]}</span>}
+                  ) : <span className="mt-1 block py-0.5 font-normal text-slate-700">{factura[c.colaborador_id]}</span>}
                 </th>
               ))}
             </tr>
@@ -231,7 +238,12 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
               const a = deActividad.get(o.id);
               return (
                 <tr key={o.id}>
-                  <th scope="row" className={`${fija} px-2 py-1 text-left font-medium`}>{o.nombre}<span className="block text-xs font-normal text-slate-500">{o.grupo}</span></th>
+                  <th scope="row" className={`${fija} px-2 py-1 text-left font-medium`}>
+                    <span className="flex items-start justify-between gap-2">
+                      <span>{o.nombre}<span className="block text-xs font-normal text-slate-500">{o.grupo}</span></span>
+                      {!cerrado && <button type="button" className="px-1 text-slate-400 hover:text-red-700" title="Quitar de este mes" aria-label={`Quitar ${o.nombre}`} disabled={trabajando} onClick={() => quitarObra(o)}>✕</button>}
+                    </span>
+                  </th>
                   <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums text-slate-500" title={a && [`${a.cantidad} pagos`, ...Object.entries(a.detalle).map(([k, n]) => `${k}: ${pesos(n)}`)].join("\n")}>
                     {a ? pesos(Math.round(a.monto)) : "—"}
                   </td>
@@ -271,20 +283,48 @@ export function Planilla({ periodo, cerrado, personas: recibidas, obras, conClic
                 return <td key={c.clave} className={`whitespace-nowrap px-2 py-2 text-right tabular-nums ${falta ? "text-amber-700" : "text-emerald-700"}`}>{pesos(c.total - falta)}</td>;
               })}
             </tr>
+            <tr className="border-t border-slate-200">
+              <th scope="row" className={`${fija} px-2 py-1.5 text-left`}>Total a pagar<span className="block text-xs font-normal text-slate-500">con los adelantos descontados</span></th><td colSpan={1 + todasLasRazones.length} />
+              {columnas.map((c) => {
+                const { neto, porTipo } = porId.get(c.colaborador_id)!.total;
+                return (
+                  <td key={c.clave} className="whitespace-nowrap px-2 py-1.5 text-right align-top tabular-nums">
+                    {pesos(c.concepto === "iva" ? c.total : neto)}
+                    {c.concepto === "honorario" && porTipo.adelanto > 0 && <span className="block text-xs font-normal text-slate-500">adelanto −{pesos(porTipo.adelanto)}</span>}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr className="border-t border-slate-200">
+              <th scope="row" className={`${fija} px-2 py-1.5 text-left`}>Falta o sobra repartir</th><td colSpan={1 + todasLasRazones.length} />
+              {columnas.map((c) => {
+                const falta = faltan.find((f) => f.columna.clave === c.clave)?.falta ?? 0;
+                return (
+                  <td key={c.clave} className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${falta ? "text-amber-700" : "text-emerald-700"}`}>
+                    {falta ? `${falta > 0 ? "Falta" : "Sobra"} ${pesos(Math.abs(falta))}` : "$ 0,00"}
+                  </td>
+                );
+              })}
+            </tr>
           </tfoot>
         </table>
       </div>
-      <div className="flex flex-wrap items-center gap-4 text-sm text-slate-500">
-        <span><span className="mr-1 inline-block h-3 w-3 rounded bg-celeste/30 align-middle" />Obra que maneja ese colaborador o que lleva su IVA</span>
-        <span>Se reparte el honorario completo: los adelantos no bajan el costo de las obras. El IVA va en partes iguales a las obras marcadas.</span>
-        <button type="button" className="text-celeste hover:underline" onClick={async () => { await guardarOrden([]); setOrden(null); }}>Ordenar colaboradores por puesto</button>
-        {!cerrado && ocultas.length > 0 && (
-          <select aria-label="Agregar otra obra" className="input w-auto" value="" onChange={(e) => setAgregadas((a) => [...a, e.target.value])}>
-            <option value="">+ Agregar una obra sin pagos…</option>
-            {ocultas.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
-          </select>
-        )}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
+        {puestos.map((x) => <span key={x}><span className="mr-1 inline-block h-3 w-3 rounded border border-slate-300 align-middle" style={{ backgroundColor: colorDe(x) }} />{x}</span>)}
+        <span><span className="mr-1 inline-block h-3 w-3 rounded bg-celeste/30 align-middle" />Obra que maneja o que lleva su IVA</span>
       </div>
+      <p className="text-sm text-slate-500">
+        Podés escribir un importe en cualquier obra, aunque el colaborador no la maneje. A las obras va el honorario completo: por eso lo que falta o sobra se cuenta antes de descontar los adelantos. El IVA va en partes iguales a las obras marcadas.
+      </p>
+      {!cerrado && !conClickUp && (
+        <p className="text-sm text-amber-700">Falta indicar la lista de ClickUp con los pagos, en Ajuste mensual &gt; Configuración &gt; Valores generales.</p>
+      )}
+      {!cerrado && sinObrasDeIva.length > 0 && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Falta marcar qué obras llevan el IVA de {sinObrasDeIva.map((p) => p.colaborador.nombre).join(", ")}, en Elegir obras de cada uno.
+        </p>
+      )}
+      {!!resultado?.avisos?.length && <Salida r={{ ...resultado, mensaje: "" }} />}
     </div>
   );
 }

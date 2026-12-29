@@ -37,6 +37,13 @@ export const leerProrrateo = (db: SupabaseClient) =>
   todasLasFilas<Prorrateo & { periodo: string }>((a, b) =>
     db.from("hon_prorrateo").select("*").order("periodo").order("colaborador_id").order("obra_id").order("concepto").range(a, b));
 
+/** Los viáticos suelen repetirse: los del último mes que tuvo, para copiarlos. */
+export async function leerViaticosPrevios(db: SupabaseClient, periodo: string) {
+  const filas = sin(await db.from("hon_novedades").select("periodo, colaborador_id, cantidad, unitario").eq("tipo", "viatico").lt("periodo", periodo)
+    .order("periodo", { ascending: false }).limit(200).returns<Pick<Novedad, "periodo" | "colaborador_id" | "cantidad" | "unitario">[]>()) ?? [];
+  return filas.filter((f) => f.periodo === filas[0].periodo);
+}
+
 /** Obras que llevaron el IVA de cada colaborador la última vez, antes de ese mes: se proponen de nuevo. */
 export async function leerIvaPrevio(db: SupabaseClient, periodo: string) {
   const filas = await todasLasFilas<{ periodo: string; colaborador_id: string; obra_id: string }>((a, b) =>
@@ -69,7 +76,7 @@ export async function cargarMes(db: SupabaseClient, periodo: string) {
     leerConfig(db),
     leerColaboradores(db),
     leerObras(db),
-    db.from("hon_meses").select("periodo, estado, pct, ipc_real").eq("periodo", periodo).maybeSingle<Mes>().then(sin),
+    db.from("hon_meses").select("*").eq("periodo", periodo).maybeSingle<Mes>().then(sin),
     db.from("hon_honorarios").select("*").eq("periodo", periodo).returns<Honorario[]>().then(sin),
     db.from("hon_novedades").select("*").eq("periodo", periodo).order("created_at").returns<Novedad[]>().then(sin),
     todasLasFilas<Prorrateo>((a, b) => db.from("hon_prorrateo").select("*").eq("periodo", periodo).order("colaborador_id").order("obra_id").order("concepto").range(a, b)),

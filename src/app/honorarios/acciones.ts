@@ -5,11 +5,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requerirAdmin } from "@/lib/auth";
 import { idDeLista, nombreLista, normalizar } from "@/lib/clickup";
 import { clienteDe } from "@/lib/clientes";
-import { pagosDelMes } from "./_lib/actividad";
-import { aCeldas, centavos, columnasDe, diferencias, esPeriodo, FUENTES_IPC, nombreMes, ORDEN_A_MANO, TIPOS_NOVEDAD, type Prorrateo, type TipoNovedad } from "./_lib/calculo";
+import { obrasDeClickUp, pagosDelMes } from "./_lib/actividad";
+import { aCeldas, centavos, columnasDe, diferencias, esPeriodo, FUENTES_IPC, nombreMes, ORDEN_A_MANO, TIPOS_NOVEDAD, type Novedad, type ObraHon, type Prorrateo } from "./_lib/calculo";
 import { cargarMes, leerColaboradores, leerConfig, leerEstimaciones, leerObras, sin } from "./_lib/datos";
-import { exportarMes, BUCKET } from "./_lib/exportar";
+import { exportarMes, BUCKET, MIME } from "./_lib/exportar";
 import { buscarEstimaciones } from "./_lib/estimaciones";
+import { enviarMail } from "./_lib/mail";
 
 export type Resultado = { ok: boolean; mensaje: string; avisos?: string[] };
 
@@ -45,15 +46,19 @@ export async function guardarAjuste(periodo: string, pct: number | null, bases: 
     if (pct != null && (!esNumero(pct) || Math.abs(pct) > 1)) throw new Error("El porcentaje de ajuste no es válido.");
     if (bases.some((b) => !esNumero(b.base) || b.base < 0)) throw new Error("Hay un honorario que no es válido.");
     await mesAbierto(db, periodo);
-    const [colaboradores, previos] = await Promise.all([
+    type Previo = { colaborador_id: string; razon_social: string };
+    const [colaboradores, config, anteriores, previos] = await Promise.all([
       leerColaboradores(db),
-      db.from("hon_honorarios").select("colaborador_id, razon_social, iva").eq("periodo", periodo).returns<{ colaborador_id: string; razon_social: string; iva: boolean }[]>().then(sin),
+      leerConfig(db),
+      db.from("hon_honorarios").select("colaborador_id, razon_social").lt("periodo", periodo).order("periodo", { ascending: false }).limit(500).returns<Previo[]>().then(sin),
+      db.from("hon_honorarios").select("colaborador_id, razon_social").eq("periodo", periodo).returns<Previo[]>().then(sin),
     ]);
     const filas = bases.flatMap((b) => {
       const c = colaboradores.find((x) => x.id === b.colaborador_id);
-      // Lo que ya se eligió en la planilla de este mes se mantiene
-      const previo = previos?.find((p) => p.colaborador_id === b.colaborador_id);
-      return c ? [{ periodo, colaborador_id: c.id, base: b.base, razon_social: previo?.razon_social ?? c.razon_social, iva: c.iva }] : [];
+      // A quién factura se elige cada mes en la planilla: se mantiene lo elegido y, si es un mes nuevo, arranca con lo del anterior
+      const suya = (p: Previo) => p.colaborador_id === b.colaborador_id;
+      const razon_social = (previos?.find(suya) ?? anteriores?.find(suya))?.razon_social ?? config.razones[0];
+      return c ? [{ periodo, colaborador_id: c.id, base: b.base, razon_social, iva: c.iva }] : [];
     });
     if (filas.length) sin(await db.from("hon_honorarios").upsert(filas));
     sin(await db.from("hon_meses").update({ pct }).eq("periodo", periodo));
@@ -106,10 +111,9 @@ export async function guardarColaborador(_: Resultado | null, f: FormData) {
     const nombre = texto(f.get("nombre"));
     if (!nombre) throw new Error("Falta el nombre.");
     const datos = {
-      nombre, puesto: texto(f.get("puesto")) || null, razon_social: texto(f.get("razon_social")),
+      nombre, puesto: texto(f.get("puesto")) || null,
       iva: f.get("iva") === "on", ajusta: f.get("ajusta") === "on", activo: !id || f.get("activo") === "on",
     };
-    if (!datos.razon_social) throw new Error("Falta la razón social.");
     const { error } = id
       ? await db.from("hon_colaboradores").update(datos).eq("id", id)
       : await db.from("hon_colaboradores").insert({ ...datos, orden: 0 });
@@ -134,16 +138,12 @@ export async function guardarObrasDe(cambios: CambioObras[]) {
   });
 }
 
-/** Posición de cada colaborador en la planilla y en los archivos; sin ids, vuelve al orden por puesto. */
+/** Posición de cada colaborador en todas las pantallas y en los archivos; sin ids, vuelve al orden por puesto. */
 export async function ordenar(ids: string[]) {
   return hacer(async (db) => {
     if (!ids.length) sin(await db.from("hon_colaboradores").update({ orden: 0 }).gte("orden", 0));
     else {
-      // Los que no están en la planilla de este mes conservan su posición
-      const orden = (await leerColaboradores(db)).map((c) => c.id);
-      const elegidos = ids.filter((id) => orden.includes(id));
-      const final = orden.map((id) => (elegidos.includes(id) ? elegidos[orden.filter((x) => elegidos.includes(x)).indexOf(id)] : id));
-      await Promise.all(final.map(async (id, i) => sin(await db.from("hon_colaboradores").update({ orden: ORDEN_A_MANO + i }).eq("id", id))));
+      await Promise.all(ids.map(async (id, i) => sin(await db.from("hon_colaboradores").update({ orden: ORDEN_A_MANO + i }).eq("id", id))));
     }
     return "Orden guardado.";
   });
@@ -187,70 +187,59 @@ export async function guardarConfig(datos: { redondeo: number; valor_dia: number
 
 // ---------------- 2. Novedades ----------------
 
-export async function guardarNovedad(periodo: string, n: { colaboradores: string[]; tipo: TipoNovedad; fecha: string; cantidad: number; unitario: number; detalle: string }) {
-  return hacer(async (db) => {
-    if (!n.colaboradores.length) throw new Error("Elegí el colaborador.");
-    if (!TIPOS_NOVEDAD.some((t) => t.clave === n.tipo)) throw new Error("Elegí el tipo de novedad.");
-    if (!esNumero(n.cantidad) || n.cantidad <= 0 || !esNumero(n.unitario) || n.unitario <= 0) throw new Error("Cargá el importe.");
-    await mesAbierto(db, periodo);
-    sin(await db.from("hon_novedades").insert(n.colaboradores.map((colaborador_id) => ({
-      periodo, colaborador_id, tipo: n.tipo, fecha: /^\d{4}-\d{2}-\d{2}$/.test(n.fecha) ? n.fecha : null,
-      cantidad: n.cantidad, unitario: n.unitario, detalle: n.detalle.trim() || null,
-    }))));
-    return "Novedad agregada.";
-  });
-}
+export type NovedadEscrita = Pick<Novedad, "id" | "colaborador_id" | "tipo" | "fecha" | "cantidad" | "unitario" | "detalle">;
 
-export async function borrarNovedad(id: string) {
+/** Guarda la planilla de novedades: lo nuevo y lo cambiado, y borra lo que se sacó. */
+export async function guardarNovedades(periodo: string, novedades: NovedadEscrita[], borradas: string[]) {
   return hacer(async (db) => {
-    const n = sin(await db.from("hon_novedades").select("periodo").eq("id", id).maybeSingle<{ periodo: string }>());
-    if (!n) return "La novedad ya no estaba.";
-    await mesAbierto(db, n.periodo);
-    sin(await db.from("hon_novedades").delete().eq("id", id));
-    return "Novedad borrada.";
-  });
-}
-
-/** Los viáticos suelen repetirse: los copia del último mes que tenga, solo para quienes todavía no lo tienen en este. */
-export async function copiarViaticos(periodo: string) {
-  return hacer(async (db) => {
+    for (const n of novedades) {
+      if (!TIPOS_NOVEDAD.some((t) => t.clave === n.tipo)) throw new Error("Hay una novedad que no es válida.");
+      if (!esNumero(n.cantidad) || n.cantidad <= 0 || !esNumero(n.unitario) || n.unitario <= 0) throw new Error("Hay una novedad sin cantidad o sin importe.");
+    }
     await mesAbierto(db, periodo);
-    const viaticos = () => db.from("hon_novedades").select("periodo, colaborador_id, cantidad, unitario").eq("tipo", "viatico");
-    type Fila = { periodo: string; colaborador_id: string; cantidad: number; unitario: number };
-    const ultimo = sin(await viaticos().lt("periodo", periodo).order("periodo", { ascending: false }).limit(1).returns<Fila[]>())?.[0]?.periodo;
-    if (!ultimo) throw new Error("No hay viáticos en los meses anteriores.");
-    const [previos, actuales, activos] = await Promise.all([
-      viaticos().eq("periodo", ultimo).returns<Fila[]>().then(sin),
-      viaticos().eq("periodo", periodo).returns<Fila[]>().then(sin),
-      leerColaboradores(db),
-    ]);
-    const nuevos = (previos ?? []).filter((v) => activos.find((c) => c.id === v.colaborador_id)?.activo && !actuales?.some((a) => a.colaborador_id === v.colaborador_id));
-    if (!nuevos.length) return `No falta ningún viático de ${nombreMes(ultimo)}.`;
-    sin(await db.from("hon_novedades").insert(nuevos.map((v) => ({ ...v, periodo, tipo: "viatico" }))));
-    return `${nuevos.length} viáticos copiados de ${nombreMes(ultimo)}.`;
+    if (novedades.length)
+      sin(await db.from("hon_novedades").upsert(novedades.map((n) => ({
+        id: n.id, periodo, colaborador_id: n.colaborador_id, tipo: n.tipo, cantidad: n.cantidad, unitario: n.unitario,
+        fecha: n.fecha && /^\d{4}-\d{2}-\d{2}$/.test(n.fecha) ? n.fecha : null, detalle: n.detalle?.trim() || null,
+      }))));
+    if (borradas.length) sin(await db.from("hon_novedades").delete().eq("periodo", periodo).in("id", borradas));
+    return "Novedades guardadas.";
   });
 }
 
 // ---------------- 3. Planilla ----------------
+
+const buscarObra = (obras: ObraHon[], nombre: string) =>
+  obras.find((o) => o.clickup && normalizar(o.clickup) === normalizar(nombre)) ?? obras.find((o) => normalizar(o.nombre) === normalizar(nombre));
+
+/** Agrega las obras de ClickUp que todavía no están. */
+async function agregarObras(db: SupabaseClient, nombres: string[]) {
+  const propias = await leerObras(db);
+  const faltan = nombres.filter((n, i) => !buscarObra(propias, n) && nombres.findIndex((x) => normalizar(x) === normalizar(n)) === i);
+  if (!faltan.length) return { propias, nuevas: 0 };
+  let orden = propias.reduce((a, o) => Math.max(a, o.orden), 0);
+  sin(await db.from("hon_obras").insert(faltan.map((nombre) => ({ nombre, clickup: nombre, grupo: clienteDe(nombre), orden: ++orden }))));
+  return { propias: await leerObras(db), nuevas: faltan.length };
+}
+
+/** Todas las obras del Integrador de costos, tengan o no pagos, para poder elegirlas. */
+export async function traerObras() {
+  return hacer(async (db) => {
+    const { nuevas } = await agregarObras(db, await obrasDeClickUp(await leerConfig(db)));
+    return nuevas ? `Se agregaron ${nuevas} obras de ClickUp.` : "Ya estaban todas las obras de ClickUp.";
+  });
+}
 
 /** Lee los pagos del mes en el Integrador de costos. Las obras que no estaban cargadas se agregan solas. */
 export async function traerActividad(periodo: string) {
   return hacer(async (db) => {
     await mesAbierto(db, periodo);
     const { obras: leidas, avisos } = await pagosDelMes(await leerConfig(db), periodo);
-    let propias = await leerObras(db);
-    const buscar = (nombre: string) =>
-      propias.find((o) => o.clickup && normalizar(o.clickup) === normalizar(nombre)) ?? propias.find((o) => normalizar(o.nombre) === normalizar(nombre));
-    const nuevas = leidas.filter((o) => !buscar(o.nombre));
-    if (nuevas.length) {
-      let orden = propias.reduce((a, o) => Math.max(a, o.orden), 0);
-      sin(await db.from("hon_obras").insert(nuevas.map((o) => ({ nombre: o.nombre, clickup: o.nombre, grupo: clienteDe(o.nombre), orden: ++orden }))));
-      propias = await leerObras(db);
-    }
+    const { propias, nuevas } = await agregarObras(db, leidas.map((o) => o.nombre));
     // Dos nombres de ClickUp pueden ser la misma obra de la planilla
     const filas = new Map<string, { cantidad: number; monto: number; detalle: Record<string, number> }>();
     for (const { nombre, cantidad, monto, detalle } of leidas) {
-      const o = buscar(nombre)!;
+      const o = buscarObra(propias, nombre)!;
       const f = filas.get(o.id) ?? { cantidad: 0, monto: 0, detalle: {} };
       for (const [empresa, n] of Object.entries(detalle)) f.detalle[empresa] = centavos((f.detalle[empresa] ?? 0) + n);
       filas.set(o.id, { cantidad: f.cantidad + cantidad, monto: centavos(f.monto + monto), detalle: f.detalle });
@@ -260,20 +249,30 @@ export async function traerActividad(periodo: string) {
     sin(await db.from("hon_actividad").delete().eq("periodo", periodo));
     if (filas.size) sin(await db.from("hon_actividad").insert([...filas].map(([obra_id, f]) => ({ periodo, obra_id, ...f }))));
     if (!filas.size) return { ok: true, mensaje: `No hay pagos de ${nombreMes(periodo).toLowerCase()} en ClickUp.`, avisos };
-    const agregadas = nuevas.length ? ` Se agregaron ${nuevas.length} que no estaban: falta marcar quién las maneja.` : "";
+    const agregadas = nuevas ? ` Se agregaron ${nuevas} que no estaban: falta marcar quién las maneja.` : "";
     return { ok: true, mensaje: `${filas.size} obras con pagos en ${nombreMes(periodo).toLowerCase()}.${agregadas}`, avisos };
   });
 }
 
-export async function guardarPlanilla(periodo: string, filas: Prorrateo[], razones: Record<string, string>, obras: CambioObras[] = []) {
+/** `delMes`: obras agregadas o quitadas a mano en la planilla de este mes. */
+export async function guardarPlanilla(periodo: string, { filas, razones, obras, delMes }: {
+  filas: Prorrateo[]; razones: Record<string, string>; obras: CambioObras[]; delMes: { agregadas: string[]; quitadas: string[] };
+}) {
   return hacer(async (db) => {
     if (!esPeriodo(periodo)) throw new Error("El mes no es válido.");
     if (filas.some((f) => !esNumero(f.importe) || f.importe < 0)) throw new Error("Hay un importe que no es válido.");
-    const validas = (await leerConfig(db)).razones;
-    const actuales = Object.fromEntries((await cargarMes(db, periodo)).personas.map((p) => [p.colaborador.id, p.honorario.razon_social]));
+    const actual = await cargarMes(db, periodo);
+    const validas = actual.config.razones;
+    const actuales = Object.fromEntries(actual.personas.map((p) => [p.colaborador.id, p.honorario.razon_social]));
     if (Object.entries(razones).some(([id, r]) => !validas.includes(r) && actuales[id] !== r)) throw new Error("La razón social no es válida.");
     await aplicarObras(db, obras);
     sin(await db.rpc("hon_guardar_planilla", { p_periodo: periodo, p_filas: filas, p_razones: razones }));
+    const igual = (a: string[], b: string[] = []) => a.length === b.length && a.every((x) => b.includes(x));
+    if (!igual(delMes.agregadas, actual.mes?.obras_agregadas) || !igual(delMes.quitadas, actual.mes?.obras_quitadas)) {
+      const { error } = await db.from("hon_meses").update({ obras_agregadas: delMes.agregadas, obras_quitadas: delMes.quitadas }).eq("periodo", periodo);
+      if (error?.code === "PGRST204") throw new Error("Los importes se guardaron, pero para recordar las obras agregadas o quitadas falta ejecutar 037_honorarios_obras_del_mes.sql en Supabase.");
+      if (error) throw new Error(error.message);
+    }
     return "Planilla guardada.";
   });
 }
@@ -303,6 +302,26 @@ export async function exportar(periodo: string, formato: "pdf" | "xlsx", quienes
   return hacer(async (db) => {
     const n = await exportarMes(db, periodo, formato, quienes);
     return `${n === 1 ? "Archivo guardado" : `${n} archivos guardados`} en Documentos.`;
+  });
+}
+
+/** Manda el archivo adjunto desde la casilla de la app. */
+export async function enviarDocumento(id: string, { para, asunto, mensaje }: { para: string; asunto: string; mensaje: string }) {
+  return hacer(async (db) => {
+    const destinos = [...new Set(para.split(/[\s,;]+/).filter(Boolean))];
+    if (!destinos.length) throw new Error("Escribí a quién se lo mandás.");
+    const mal = destinos.find((d) => !/^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/.test(d));
+    if (mal) throw new Error(`"${mal}" no es una dirección de mail.`);
+    if (destinos.length > 20) throw new Error("Son demasiados destinatarios: hasta 20 por mail.");
+    const d = sin(await db.from("hon_documentos").select("nombre, formato, ruta").eq("id", id).maybeSingle<{ nombre: string; formato: keyof typeof MIME; ruta: string }>());
+    if (!d) throw new Error("El archivo ya no está.");
+    const { data, error } = await db.storage.from(BUCKET).download(d.ruta);
+    if (error) throw new Error(`No se pudo leer el archivo: ${error.message}`);
+    await enviarMail({
+      para: destinos, asunto: asunto.trim() || d.nombre, texto: mensaje,
+      adjuntos: [{ filename: d.nombre, content: Buffer.from(await data.arrayBuffer()), contentType: MIME[d.formato] }],
+    });
+    return `Enviado a ${destinos.join(", ")}.`;
   });
 }
 
