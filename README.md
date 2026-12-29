@@ -104,6 +104,18 @@ Los precios se administran en *Configuración > Precios* y lo que proponen los u
   Es el mismo documento en el informe, en la obra y en Presupuestos. El botón *Pedir materiales* abre el formulario de
   ClickUp precargado; los títulos de sus preguntas están en `src/lib/presupuestos/pedidoMateriales.ts`.
 
+## Honorarios (en prueba)
+
+`/honorarios`, solo administradores; se entra por *Configuración > Sistema*. Requiere `supabase/migraciones/036_honorarios.sql`.
+Cinco pestañas: ajuste mensual (con histórico y configuración), novedades, planilla de obras, documentos y análisis.
+
+- Los datos se cargan en la app. El repositorio es público: no subir nombres ni importes reales.
+- **Ajuste recomendado** (`recomendar` en `_lib/calculo.ts`): IPC del mes o, si no salió, el promedio de las referencias (`FUENTES_IPC`: REM, iProfesional, Bloomberg Línea, Infobae y Perfil), corregido por lo ajustado de más o de menos en 12 meses. Las referencias se buscan con IA (`_lib/estimaciones.ts`) o se escriben a mano.
+- **Pagos por obra** (`_lib/actividad.ts`): suma del campo *Pago* en la lista *Integrador de costos* de ClickUp, de las tareas con fecha de creación en el mes y *Empresa* igual a una de las razones sociales. La lista y los nombres de los campos están en *Configuración*.
+- **Reparto recomendado** (`proponer`): según esos pagos, entre las obras que maneja cada uno. Se reparte el honorario completo: los adelantos bajan lo que se paga en el mes, no el costo de la obra.
+- Un mes confirmado no se modifica sin reabrirlo; solo los confirmados se exportan. Los archivos quedan en el bucket privado `honorarios`.
+- **Para sacarlo**: borrar `src/app/honorarios`, su línea en `src/lib/configuracion.ts` y en `next.config.ts`, y ejecutar lo que indica el encabezado de la migración.
+
 ## Google Drive
 
 Requiere `supabase/migraciones/030_google_drive.sql` y `032_permisos_drive.sql` (en esta base las tablas nuevas no le dan permiso solas a
