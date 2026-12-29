@@ -100,6 +100,21 @@ export function nombreMes(periodo: string) {
   const t = new Date(`${periodo}T12:00:00Z`).toLocaleDateString("es-AR", { month: "long", year: "numeric", timeZone: "UTC" }).replace(" de ", " ");
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
+/**
+ * Mes que se abre: el pedido en la dirección (?mes=2026-12-01) o el que toca calcular. Los honorarios se calculan a fin de
+ * mes, por mes vencido: desde el día 20 (o si ya está cargado) es el mes en curso; antes, el anterior.
+ */
+export function mesElegido(pedido: unknown, meses: Pick<Mes, "periodo">[], hoy = new Date()) {
+  if (esPeriodo(pedido)) return pedido;
+  const [a, m, d] = hoy.toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).split("-");
+  const actual = `${a}-${m}-01`;
+  return Number(d) >= 20 || meses.some((x) => x.periodo === actual) ? actual : moverMes(actual, -1);
+}
+/** Los meses para elegir: los cargados, el que toca calcular con el anterior y el siguiente al último cargado. */
+export function mesesParaElegir(meses: Pick<Mes, "periodo">[], periodo: string) {
+  const toca = mesElegido(null, meses);
+  return [...new Set([...meses.map((m) => m.periodo), periodo, toca, moverMes(toca, -1), moverMes(meses.at(-1)?.periodo ?? toca, 1)])].sort().reverse();
+}
 export const mesCorto = (periodo: string) => `${periodo.slice(5, 7)}/${periodo.slice(0, 4)}`;
 
 // ---------- Ajuste mensual ----------

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { esPeriodo, moverMes, recomendar } from "./_lib/calculo";
-import { abrir, ipcPublicado, leerAsignaciones, leerColaboradores, leerConfig, leerEstimaciones, leerHonorarios, leerMeses, leerObras, mesElegido } from "./_lib/datos";
+import { esPeriodo, mesElegido, mesesParaElegir, recomendar } from "./_lib/calculo";
+import { abrir, ipcPublicado, leerAsignaciones, leerColaboradores, leerConfig, leerEstimaciones, leerHonorarios, leerMeses, leerObras } from "./_lib/datos";
 import { AjusteMes } from "./_componentes/AjusteMes";
 import { Configuracion } from "./_componentes/Configuracion";
 import { HistoricoAjustes } from "./_componentes/HistoricoAjustes";
@@ -45,10 +45,9 @@ export default async function AjustePage({ searchParams }: PageProps<"/honorario
         const previo = suyos.filter((h) => h.periodo < periodo).at(-1);
         return [{ id: c.id, nombre: c.nombre, puesto: c.puesto, ajusta: c.ajusta, anterior: previo ? { periodo: previo.periodo, base: previo.base } : null, guardado }];
       });
-      const opciones = [...new Set([...meses.map((m) => m.periodo), periodo, moverMes(meses.at(-1)?.periodo ?? periodo, 1)])].sort().reverse();
       contenido = (
         <>
-          <ElegirMes periodo={periodo} meses={opciones} />
+          <ElegirMes periodo={periodo} meses={mesesParaElegir(meses, periodo)} />
           <AjusteMes key={`${periodo}-${mes?.estado}`} {...{ periodo, mes, filas, estimaciones }} redondeo={config.redondeo} recomendacion={recomendar(periodo, meses, ipc, estimaciones)} oficial={ultimo ? { periodo: ultimo, ipc: ipc[ultimo] } : null} />
         </>
       );
