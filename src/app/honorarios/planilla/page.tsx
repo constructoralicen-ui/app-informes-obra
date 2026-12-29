@@ -1,5 +1,5 @@
 import { requerirAdmin } from "@/lib/auth";
-import { cargarMes, instalado, leerAsignaciones, leerMeses, mesElegido } from "../_lib/datos";
+import { cargarMes, instalado, leerAsignaciones, leerIvaPrevio, leerMeses, mesElegido } from "../_lib/datos";
 import { ElegirMes } from "../_componentes/Pestanas";
 import { Planilla } from "../_componentes/Planilla";
 
@@ -12,7 +12,7 @@ export default async function PlanillaPage({ searchParams }: PageProps<"/honorar
   if (!(await instalado(db))) return null;
   const meses = await leerMeses(db);
   const periodo = mesElegido(q.mes, meses);
-  const [d, asignaciones] = await Promise.all([cargarMes(db, periodo), leerAsignaciones(db)]);
+  const [d, asignaciones, ivaPrevio] = await Promise.all([cargarMes(db, periodo), leerAsignaciones(db), leerIvaPrevio(db, periodo)]);
   return (
     <div className="space-y-4">
       <ElegirMes periodo={periodo} meses={[...new Set([...meses.map((m) => m.periodo), periodo])].sort().reverse()} />
@@ -20,13 +20,14 @@ export default async function PlanillaPage({ searchParams }: PageProps<"/honorar
         key={`${periodo}-${d.mes?.estado}`}
         periodo={periodo}
         cerrado={d.mes?.estado === "confirmado"}
-        personas={d.personas.map((p) => ({ colaborador: { id: p.colaborador.id, nombre: p.colaborador.nombre }, razon: p.honorario.razon_social, total: p.total }))}
+        personas={d.personas.map((p) => ({ colaborador: { id: p.colaborador.id, nombre: p.colaborador.nombre, puesto: p.colaborador.puesto }, razon: p.honorario.razon_social, total: p.total }))}
         obras={d.obras}
         conClickUp={!!d.config.lista_clickup}
         razones={d.config.razones}
         guardado={d.prorrateo}
         actividad={d.actividad}
         asignaciones={asignaciones}
+        ivaPrevio={ivaPrevio}
       />
     </div>
   );

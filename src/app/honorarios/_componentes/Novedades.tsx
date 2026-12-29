@@ -44,7 +44,7 @@ export function NovedadesMes({ periodo, cerrado, valorDia, novedades, personas }
               </select>
             </label>
             {n.tipo === "dia" && <label><span className="label">Días</span><CampoImporte className="input text-right" valor={n.cantidad} onCambio={(v) => cambiar({ cantidad: v })} /></label>}
-            <label><span className="label">{n.tipo === "dia" ? "Valor por día ($)" : "Importe ($)"}</span><CampoImporte className="input text-right" valor={n.unitario} onCambio={(v) => cambiar({ unitario: v })} /></label>
+            <label><span className="label">{n.tipo === "dia" ? "Valor por día" : "Importe"}</span><CampoImporte className="input text-right" moneda valor={n.unitario} onCambio={(v) => cambiar({ unitario: v })} /></label>
             <label><span className="label">Fecha (opcional)</span><input type="date" className="input" value={n.fecha} onChange={(e) => cambiar({ fecha: e.target.value })} /></label>
             <label className="sm:col-span-2 lg:col-span-3"><span className="label">Detalle (opcional)</span><input className="input" value={n.detalle} onChange={(e) => cambiar({ detalle: e.target.value })} placeholder={n.tipo === "dia" ? "Ej. sábados 14 y 21, feriado 23" : ""} /></label>
           </div>
@@ -69,17 +69,17 @@ export function NovedadesMes({ periodo, cerrado, valorDia, novedades, personas }
           <tbody className="divide-y divide-slate-200">
             {personas.map(({ id, nombre, total: t }) => (
               <tr key={id}>
-                <td className={`${TD} font-semibold`}>{nombre}</td><td className={TD}>{miles(t.base)}</td>
-                {TIPOS_NOVEDAD.map(({ clave }) => <td key={clave} className={`${TD} ${clave === "adelanto" && t.porTipo[clave] ? "text-red-700" : ""}`}>{t.porTipo[clave] ? `${clave === "adelanto" ? "−" : ""}${miles(t.porTipo[clave])}` : "—"}</td>)}
-                <td className={TD}>{miles(t.neto)}</td><td className={TD}>{t.iva ? miles(t.iva) : "—"}</td><td className={`${TD} font-bold`}>{pesos(t.neto + t.iva)}</td>
+                <td className={`${TD} font-semibold`}>{nombre}</td><td className={TD}>{pesos(t.base)}</td>
+                {TIPOS_NOVEDAD.map(({ clave }) => <td key={clave} className={`${TD} ${clave === "adelanto" && t.porTipo[clave] ? "text-red-700" : ""}`}>{t.porTipo[clave] ? `${clave === "adelanto" ? "−" : ""}${pesos(t.porTipo[clave])}` : "—"}</td>)}
+                <td className={TD}>{pesos(t.neto)}</td><td className={TD}>{t.iva ? pesos(t.iva) : "—"}</td><td className={`${TD} font-bold`}>{pesos(t.neto + t.iva)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot className="border-t border-slate-300 font-bold">
             <tr>
-              <td className={TD}>Total</td><td className={TD}>{miles(suma((t) => t.base))}</td>
-              {TIPOS_NOVEDAD.map(({ clave }) => <td key={clave} className={TD}>{clave === "adelanto" && suma((t) => t.porTipo[clave]) ? "−" : ""}{miles(suma((t) => t.porTipo[clave]))}</td>)}
-              <td className={TD}>{miles(suma((t) => t.neto))}</td><td className={TD}>{miles(suma((t) => t.iva))}</td><td className={TD}>{pesos(suma((t) => t.neto + t.iva))}</td>
+              <td className={TD}>Total</td><td className={TD}>{pesos(suma((t) => t.base))}</td>
+              {TIPOS_NOVEDAD.map(({ clave }) => <td key={clave} className={TD}>{clave === "adelanto" && suma((t) => t.porTipo[clave]) ? "−" : ""}{pesos(suma((t) => t.porTipo[clave]))}</td>)}
+              <td className={TD}>{pesos(suma((t) => t.neto))}</td><td className={TD}>{pesos(suma((t) => t.iva))}</td><td className={TD}>{pesos(suma((t) => t.neto + t.iva))}</td>
             </tr>
           </tfoot>
         </table>

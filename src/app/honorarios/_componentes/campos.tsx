@@ -19,10 +19,10 @@ export function leerImporte(s: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Importe con separador de miles. Avisa el valor al salir del campo o con Enter; si no es un número, vuelve al anterior. */
+/** Número con separador de miles; con `moneda`, lleva el símbolo $. Avisa el valor al salir del campo o con Enter; si no es un número, vuelve al anterior. */
 export function CampoImporte({
-  valor, onCambio, className = "input px-2 py-1.5 text-right", ...resto
-}: { valor: number | null; onCambio: (n: number | null) => void } & Omit<React.ComponentProps<"input">, "value" | "onChange">) {
+  valor, onCambio, moneda = false, className = "input px-2 py-1.5 text-right", ...resto
+}: { valor: number | null; onCambio: (n: number | null) => void; moneda?: boolean } & Omit<React.ComponentProps<"input">, "value" | "onChange">) {
   const [texto, setTexto] = useState<string | null>(null);
   return (
     <input
@@ -30,8 +30,8 @@ export function CampoImporte({
       inputMode="decimal"
       autoComplete="off"
       className={className}
-      value={texto ?? (valor == null ? "" : miles(valor))}
-      onFocus={(e) => { setTexto(e.target.value); e.target.select(); }}
+      value={texto ?? (valor == null ? "" : moneda ? pesos(valor) : miles(valor))}
+      onFocus={(e) => e.target.select()}
       onChange={(e) => setTexto(e.target.value)}
       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
       onBlur={() => {

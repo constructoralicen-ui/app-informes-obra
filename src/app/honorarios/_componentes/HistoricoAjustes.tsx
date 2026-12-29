@@ -2,7 +2,7 @@
 
 import { mesCorto, type Colaborador, type Honorario, type Mes } from "../_lib/calculo";
 import { guardarIpcReal } from "../acciones";
-import { CampoImporte, miles, pct, Salida, TD, TH, useAccion } from "./campos";
+import { CampoImporte, pct, pesos, Salida, TD, TH, useAccion } from "./campos";
 
 /** Ajustes de los meses anteriores: lo aplicado contra el IPC real, y el honorario base de cada uno. */
 export function HistoricoAjustes({ meses, colaboradores, honorarios, ipc }: { meses: Mes[]; colaboradores: Colaborador[]; honorarios: Honorario[]; ipc: Record<string, number> }) {
@@ -39,8 +39,8 @@ export function HistoricoAjustes({ meses, colaboradores, honorarios, ipc }: { me
                     <CampoImporte aria-label={`IPC real de ${mesCorto(m.periodo)}`} className="input w-20 px-2 py-1 text-right" valor={r == null ? null : Math.round(r * 10000) / 100} onCambio={(n) => correr(() => guardarIpcReal(m.periodo, n == null ? null : n / 100))} />
                   </td>
                   <td className={`${TD} ${d == null || Math.abs(d) < 0.00005 ? "" : d < 0 ? "text-red-700" : "text-emerald-700"}`}>{pct(d)}</td>
-                  <td className={`${TD} font-semibold`}>{miles(conDatos.reduce((a, c) => a + (base.get(`${m.periodo}|${c.id}`) ?? 0), 0))}</td>
-                  {conDatos.map((c) => <td key={c.id} className={TD}>{base.has(`${m.periodo}|${c.id}`) ? miles(base.get(`${m.periodo}|${c.id}`)!) : "—"}</td>)}
+                  <td className={`${TD} font-semibold`}>{pesos(conDatos.reduce((a, c) => a + (base.get(`${m.periodo}|${c.id}`) ?? 0), 0))}</td>
+                  {conDatos.map((c) => <td key={c.id} className={TD}>{base.has(`${m.periodo}|${c.id}`) ? pesos(base.get(`${m.periodo}|${c.id}`)!) : "—"}</td>)}
                 </tr>
               );
             })}

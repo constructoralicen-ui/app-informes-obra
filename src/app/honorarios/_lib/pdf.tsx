@@ -19,7 +19,7 @@ Font.register({
 });
 Font.registerHyphenationCallback((palabra) => [palabra]);
 
-const entero = (n: number) => (n ? n.toLocaleString("es-AR", { maximumFractionDigits: 0 }) : "");
+const entero = (n: number) => (n ? n.toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }) : "");
 const pesos = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS" });
 
 const s = StyleSheet.create({
