@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { desconectarDrive, guardarClaves, guardarPendientes } from "@/app/configuracion/google-drive/acciones";
+import { desconectarDrive, guardarClaves, guardarPendientes, ordenarComparativas } from "@/app/configuracion/google-drive/acciones";
 import type { Resultado } from "@/app/acciones";
 import { Aviso } from "@/components/admin/Aviso";
 import { Copiar } from "./Copiar";
@@ -67,8 +67,8 @@ export function Desconectar() {
   );
 }
 
-/** Sube a Drive todo lo que falta, de a tandas, mostrando cómo va. */
-export function GuardarPendientes({ pendientes }: { pendientes: number }) {
+/** Sube a Drive todo lo que falta, de a tandas, mostrando cómo va. Con ordenar, pasa las comparativas sueltas a la carpeta de su rubro. */
+export function GuardarPendientes({ pendientes, ordenar = false }: { pendientes: number; ordenar?: boolean }) {
   const [avance, setAvance] = useState<{ hechos: number; quedan: number; errores: string[]; fin: boolean } | null>(null);
   const andando = !!avance && !avance.fin;
 
@@ -79,7 +79,7 @@ export function GuardarPendientes({ pendientes }: { pendientes: number }) {
     setAvance({ hechos, quedan: pendientes, errores, fin: false });
     try {
       for (;;) {
-        const r = await guardarPendientes(desde);
+        const r = await (ordenar ? ordenarComparativas : guardarPendientes)(desde);
         hechos += r.hechos;
         errores = [...errores, ...r.errores];
         // Si una tanda entera falla, el problema es general: no tiene sentido seguir
@@ -95,11 +95,13 @@ export function GuardarPendientes({ pendientes }: { pendientes: number }) {
   return (
     <div className="space-y-2">
       <button type="button" className="btn-primary" disabled={andando || !pendientes} onClick={guardar}>
-        {andando ? "Guardando…" : pendientes ? `Guardar en Drive lo que falta (${pendientes})` : "Todo está guardado en Drive"}
+        {ordenar
+          ? andando ? "Ordenando…" : pendientes ? `Ordenar por rubro (${pendientes})` : "Todas están ordenadas"
+          : andando ? "Guardando…" : pendientes ? `Guardar en Drive las que faltan (${pendientes})` : "Todas están guardadas en Drive"}
       </button>
       {avance && (
         <p className="text-sm text-slate-600" role="status">
-          {avance.hechos} guardados{avance.quedan ? `, faltan ${avance.quedan}` : ""}
+          {avance.hechos} {ordenar ? "ordenadas" : "guardadas"}{avance.quedan ? `, faltan ${avance.quedan}` : ""}
           {avance.errores.length ? `, ${avance.errores.length} con error` : ""}.
           {andando && " No cierres esta página."}
         </p>

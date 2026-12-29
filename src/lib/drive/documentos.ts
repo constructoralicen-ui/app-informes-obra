@@ -18,6 +18,8 @@ export const MIME: Record<Formato, string> = {
 export interface DocumentoDrive {
   /** Obra a la que pertenece: define la subcarpeta. Sin id, una obra que no está en la app. */
   obra: { id: string | null; nombre: string } | null;
+  /** Subcarpeta dentro de la de la obra. */
+  subcarpeta?: string;
   archivos: { formato: Formato; nombre: string; datos: Buffer }[];
 }
 
@@ -38,7 +40,7 @@ const ids = (filas: { id: string }[]) => filas.map((f) => f.id);
 
 /**
  * Documentos que se guardan en Drive, siempre en PDF (el Excel se descarga desde la app). Para sumar uno alcanza con agregarlo acá y llamar a programarEnDrive
- * cada vez que cambia.
+ * cada vez que cambia. Cuáles se guardan solos lo dice seGuardaSolo.
  */
 export const FUENTES: Partial<Record<TipoDocumento, Fuente>> = {
   presupuesto: {
@@ -70,6 +72,7 @@ export const FUENTES: Partial<Record<TipoDocumento, Fuente>> = {
       const rubro = !rubros.length ? "SIN RUBRO" : rubros.length > 2 ? "VARIOS RUBROS" : rubros.join(" y ").toUpperCase();
       return {
         obra: pdf.obra ? { id: pdf.obra_id, nombre: pdf.obra } : null,
+        subcarpeta: rubros.length > 1 ? "VARIOS RUBROS" : rubro,
         archivos: [{ formato: "pdf", nombre: `COMPARATIVA - ${rubro} - ${nombre.trim() || "Sin nombre"} - ${fecha}`, datos: pdf.contenido }],
       };
     },

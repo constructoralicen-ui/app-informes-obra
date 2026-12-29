@@ -3,7 +3,7 @@ import { requerirAdmin } from "@/lib/auth";
 import { direccionVuelta, leerConexion, origenApp } from "@/lib/drive/conexion";
 import { TIPOS_ACTIVOS } from "@/lib/drive/documentos";
 import { permiteFotos } from "@/lib/drive/fotos";
-import { pendientesDeDrive } from "@/lib/drive/guardar";
+import { comparativasSueltas, pendientesDeDrive } from "@/lib/drive/guardar";
 import { mediosPendientes } from "@/lib/drive/medios";
 import { errorDe } from "@/lib/drive/tipos";
 import { fechaHora } from "@/lib/titulos";
@@ -28,7 +28,7 @@ export default async function AdminDrivePage({ searchParams }: PageProps<"/confi
   const [{ aviso }, c, origen] = await Promise.all([searchParams, leerConexion(), origenApp()]);
   const intro = (
     <p className="text-sm text-slate-500">
-      La app guarda cada documento en la carpeta que elijas, dentro de una subcarpeta por obra, y lo actualiza cuando cambia. Las fotos de los informes
+      La app guarda cada documento en la carpeta que elijas, dentro de una subcarpeta por obra (las comparativas, además, por rubro). Las comparativas se guardan solas; el resto, cuando tocás Guardar en Drive. Las fotos de los informes
       van con ellos; las fotos de los partes van a <Link href="/configuracion/google-fotos" className="font-semibold text-celeste hover:underline">Google Fotos</Link>.
     </p>
   );
@@ -53,6 +53,7 @@ export default async function AdminDrivePage({ searchParams }: PageProps<"/confi
       return null;
     });
   const pendientes = conectado && algunaCarpeta ? await intentar(pendientesDeDrive(c)) : [];
+  const sueltas = conectado && c.carpetas.comparativa ? await intentar(comparativasSueltas(c)) : [];
   const medios = conectado && c.medios_desde ? await intentar(mediosPendientes(c)) : null;
   const sinAlbum = medios?.esperan.filter((p) => p.destino === "fotos").length ?? 0;
   const sinCarpeta = (medios?.esperan.length ?? 0) - sinAlbum;
@@ -114,17 +115,25 @@ export default async function AdminDrivePage({ searchParams }: PageProps<"/confi
         <Aviso ok={false} mensaje="Falta el permiso de Google Fotos. Habilitá la API de Google Fotos (paso 3), tocá Volver a conectar y aceptá los permisos." />
       )}
 
-      {conectado && algunaCarpeta && pendientes && (
+      {conectado && c.carpetas.comparativa && pendientes && (
         <div className="card space-y-3">
-          <h3 className="font-semibold">Guardado</h3>
+          <h3 className="font-semibold">Comparativas</h3>
           <p className="text-sm text-slate-600">
-            Se guarda el PDF de cada documento; el Excel se descarga desde la app. Los cambios se guardan solos, unos segundos después de hacerlos. Con este botón se sube lo que ya estaba en la app o lo que haya quedado sin subir.
+            Se guarda el PDF; el Excel se descarga desde la app. Los cambios se guardan solos, unos segundos después de hacerlos. Con este botón se suben las que ya estaban en la app o hayan quedado sin subir.
           </p>
           {fallas.length > 0 && <Aviso ok={false} mensaje={`Lo último que falló: ${fallas.slice(0, 3).join(" · ")}`} />}
           <GuardarPendientes pendientes={pendientes.length} />
-          <Link href="/documentos" className="inline-block text-sm font-semibold text-celeste hover:underline">📁 Ver los documentos</Link>
+          {!!sueltas?.length && (
+            <div className="space-y-2 border-t border-slate-200 pt-3">
+              <p className="text-sm text-slate-600">
+                {sueltas.length === 1 ? "Hay 1 comparativa guardada suelta" : `Hay ${sueltas.length} comparativas guardadas sueltas`} en la carpeta de su obra, de antes de que hubiera una por rubro. Este botón las pasa a la carpeta de su rubro; los enlaces siguen siendo los mismos.
+              </p>
+              <GuardarPendientes pendientes={sueltas.length} ordenar />
+            </div>
+          )}
         </div>
       )}
+      {conectado && algunaCarpeta && <Link href="/documentos" className="inline-block text-sm font-semibold text-celeste hover:underline">📁 Ver los documentos</Link>}
 
       {medios && (
         <div className="card space-y-3">

@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { leerConexion, tokenDe, type Conexion } from "./conexion";
 import { FUENTES, MIME, TIPOS_ACTIVOS, type DocumentoDrive } from "./documentos";
 import { copiarArchivo, crearCarpeta, ErrorDrive, leerArchivo, listarCarpeta, reservarId, subirArchivo } from "./google";
-import { errorDe, type EnlaceDrive, type Formato, type TipoDocumento } from "./tipos";
+import { errorDe, seGuardaSolo, type EnlaceDrive, type Formato, type TipoDocumento } from "./tipos";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const ESPERA = 15_000;
@@ -38,7 +38,8 @@ const nombreViejo = (tipo: TipoDocumento, nombre: string) => !!FUENTES[tipo]?.no
 
 /**
  * Avisa que un documento cambió: se guarda en Drive unos segundos después de responder. Si mientras tanto
- * vuelve a cambiar (los presupuestos se guardan solos a cada rato), sube una sola vez, con lo último.
+ * vuelve a cambiar (la pantalla guarda sola a cada rato), sube una sola vez, con lo último. Los tipos que no se guardan
+ * solos no se suben: si ya estaban en Drive, quedan desactualizados hasta que alguien los vuelva a pedir.
  * Llamarla desde una Server Action o una ruta, después de verificar permisos y guardar en la base.
  */
 export function programarEnDrive(tipo: TipoDocumento, id: string) {
@@ -48,6 +49,11 @@ export function programarEnDrive(tipo: TipoDocumento, id: string) {
       if (!c?.refresh_token || !c.carpetas[tipo]) return;
       const db = createAdminClient();
       const marca = ahora();
+      if (!seGuardaSolo(tipo)) {
+        const { error } = await db.from("drive_documentos").update({ pedido_at: marca }).eq("tipo", tipo).eq("documento_id", id);
+        if (error) throw new Error(error.message);
+        return;
+      }
       const { error } = await db.from("drive_documentos").upsert({ tipo, documento_id: id, pedido_at: marca });
       if (error) throw new Error(error.message);
       await dormir(ESPERA);
@@ -78,8 +84,8 @@ export async function tomarTurno(db: SupabaseClient, tipo: TipoDocumento | "medi
   throw new Error("Se está guardando en Drive en este momento. Probá de nuevo en un minuto.");
 }
 
-/** Guarda ahora un documento en Drive. No verifica permisos: hacerlo antes. */
-export async function guardarEnDrive(tipo: TipoDocumento, id: string): Promise<{ ok: true } | { ok: false; mensaje: string }> {
+/** Guarda ahora un documento en Drive. No verifica permisos: hacerlo antes. Con ordenar, pasa a su subcarpeta lo guardado antes de que existieran. */
+export async function guardarEnDrive(tipo: TipoDocumento, id: string, { ordenar = false } = {}): Promise<{ ok: true } | { ok: false; mensaje: string }> {
   const db = createAdminClient();
   const fila = (cambios: Partial<FilaDocumento> & { ocupado_hasta?: null }) =>
     db.from("drive_documentos").update(cambios).eq("tipo", tipo).eq("documento_id", id);
@@ -96,7 +102,7 @@ export async function guardarEnDrive(tipo: TipoDocumento, id: string): Promise<{
       await db.from("drive_documentos").delete().eq("tipo", tipo).eq("documento_id", id);
       return { ok: false, mensaje: "El documento todavía no está listo o ya no existe." };
     }
-    await subirDocumento(db, c, raiz.id, tipo, id, doc);
+    await subirDocumento(db, c, raiz.id, tipo, id, doc, ordenar);
     const { error } = await fila({ guardado_at: inicio, error: null, ocupado_hasta: null });
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -107,10 +113,11 @@ export async function guardarEnDrive(tipo: TipoDocumento, id: string): Promise<{
   }
 }
 
-async function subirDocumento(db: SupabaseClient, c: Conexion, raiz: string, tipo: TipoDocumento, id: string, doc: DocumentoDrive) {
+async function subirDocumento(db: SupabaseClient, c: Conexion, raiz: string, tipo: TipoDocumento, id: string, doc: DocumentoDrive, ordenar: boolean) {
   const token = await tokenDe(c);
-  const carpeta = await carpetaDeObra(db, token, raiz, tipo, doc.obra);
+  const deLaObra = await carpetaDeObra(db, token, raiz, tipo, doc.obra);
   const { data } = await db.from("drive_archivos").select("*").eq("tipo", tipo).eq("documento_id", id).returns<FilaArchivo[]>();
+  let subcarpeta: string | null = null;
 
   for (const a of doc.archivos) {
     // Con "/" o "\" en el nombre, algunas computadoras no dejan descargarlo
@@ -118,6 +125,11 @@ async function subirDocumento(db: SupabaseClient, c: Conexion, raiz: string, tip
     const antes = data?.find((x) => x.formato === a.formato);
     const enDrive = antes ? await leerArchivo(token, antes.archivo_id) : null;
     const existe = !!enDrive && !enDrive.trashed;
+    // Lo guardado suelto en la obra, antes de que hubiera subcarpetas, se queda ahí hasta que un administrador pida ordenarlo
+    const suelto = existe && !!doc.subcarpeta && antes!.carpeta_id === deLaObra;
+    const carpeta = !doc.subcarpeta || (suelto && !ordenar)
+      ? deLaObra
+      : (subcarpeta ??= await carpetaDeObra(db, token, deLaObra, tipo, { id: null, nombre: doc.subcarpeta }));
     const clave = { tipo, documento_id: id, formato: a.formato };
     const guardarFila = async (cambios: Omit<FilaArchivo, "formato">) => {
       const { error } = await db.from("drive_archivos").upsert({ ...clave, ...cambios });
@@ -136,7 +148,7 @@ async function subirDocumento(db: SupabaseClient, c: Conexion, raiz: string, tip
     }
 
     // Si en Drive lo renombraron o lo movieron, se respeta; solo se cambia si cambió en la app
-    const mover = existe && antes!.carpeta_id !== carpeta;
+    const mover = existe && antes!.carpeta_id !== carpeta && !(suelto && !enDrive.parents?.includes(deLaObra));
     const subido = await subirArchivo(token, {
       id: archivoId,
       nuevo: !existe,
@@ -157,7 +169,7 @@ async function subirDocumento(db: SupabaseClient, c: Conexion, raiz: string, tip
   }
 }
 
-/** Subcarpeta de la obra: la que ya se usó, una que tenga ese nombre, o una nueva. */
+/** Subcarpeta de la obra (o de otra cosa, si la obra va sin id): la que ya se usó, una que tenga ese nombre, o una nueva. */
 export async function carpetaDeObra(db: SupabaseClient, token: string, raiz: string, tipo: TipoDocumento | "medios", obra: DocumentoDrive["obra"]): Promise<string> {
   const nombre = obra?.nombre.trim() || "Sin obra";
   const clave = { tipo, raiz_id: raiz, obra: obra?.id ?? `nombre:${nombre}` };
@@ -209,10 +221,10 @@ export async function enlacesDe(tipo: TipoDocumento, id: string): Promise<{ enla
   };
 }
 
-/** Lo que falta guardar en Drive (de los tipos que tienen carpeta) y lo que falló la última vez. */
+/** Lo que falta guardar en Drive (de los tipos que se guardan solos y tienen carpeta) y lo que falló la última vez. */
 export async function pendientesDeDrive(c: Conexion) {
   const db = createAdminClient();
-  const tipos = TIPOS_ACTIVOS.filter((t) => c.carpetas[t]);
+  const tipos = TIPOS_ACTIVOS.filter((t) => seGuardaSolo(t) && c.carpetas[t]);
   const [{ data: filas, error }, archivos, listas] = await Promise.all([
     leerDocumentos(db),
     todasLasFilas<{ tipo: TipoDocumento; documento_id: string; nombre: string }>((a, b) =>
@@ -229,6 +241,30 @@ export async function pendientesDeDrive(c: Conexion) {
       return alDia(f) && !viejos.has(`${tipo}:${id}`) ? [] : [{ tipo, id, intentado: f?.intentado_at ?? null, error: f?.error ?? null }];
     }),
   );
+}
+
+/** Comparativas que quedaron sueltas en la carpeta de la obra, de antes de que hubiera una por rubro. */
+export async function comparativasSueltas(c: Conexion) {
+  const raiz = c.carpetas.comparativa?.id;
+  if (!raiz) return [];
+  const db = createAdminClient();
+  const [obras, archivos, vigentes, { data: filas, error }] = await Promise.all([
+    todasLasFilas<{ carpeta_id: string }>((a, b) =>
+      db.from("drive_carpetas").select("carpeta_id").eq("tipo", "comparativa").eq("raiz_id", raiz).order("obra").range(a, b),
+    ),
+    todasLasFilas<{ documento_id: string; carpeta_id: string }>((a, b) =>
+      db.from("drive_archivos").select("documento_id, carpeta_id").eq("tipo", "comparativa").eq("formato", "pdf").not("subido_at", "is", null).order("documento_id").range(a, b),
+    ),
+    FUENTES.comparativa!.listar(db),
+    leerDocumentos(db),
+  ]);
+  if (error) throw new Error(error);
+  const deObra = new Set(obras.map((o) => o.carpeta_id));
+  const existen = new Set(vigentes);
+  const intentos = new Map(filas.filter((f) => f.tipo === "comparativa").map((f) => [f.documento_id, f.intentado_at]));
+  return archivos
+    .filter((a) => deObra.has(a.carpeta_id) && existen.has(a.documento_id))
+    .map((a) => ({ tipo: "comparativa" as const, id: a.documento_id, intentado: intentos.get(a.documento_id) ?? null }));
 }
 
 async function leerDocumentos(db: SupabaseClient): Promise<{ data: FilaDocumento[]; error: string | null }> {
