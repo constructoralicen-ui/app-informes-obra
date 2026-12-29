@@ -103,11 +103,12 @@ export default async function Inicio() {
                 </Link>
               ) : g.titulo}
             </h2>
+            {/* En el celular van de a dos: si el último queda solo (es par porque el título cuenta como primero), ocupa todo el ancho */}
             {g.accesos.map((a) => (
               <Link
                 key={a.href}
                 href={a.href}
-                className={`flex min-h-40 flex-col justify-between gap-6 rounded-2xl bg-linear-to-br p-4 text-white shadow-lg outline-none transition hover:-translate-y-0.5 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-white motion-reduce:transform-none ${a.fondo}`}
+                className={`flex min-h-40 flex-col justify-between gap-6 rounded-2xl bg-linear-to-br p-4 text-white shadow-lg outline-none transition hover:-translate-y-0.5 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-white motion-reduce:transform-none max-sm:last:even:col-span-full ${a.fondo}`}
               >
                 <svg viewBox="0 0 24 24" className="-ml-1 h-10 w-10 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d={a.icono} />
