@@ -7,7 +7,10 @@ import { SECTORES, type Sector } from "@/lib/permisos";
 import type { Nivel, Prioridad, Rol } from "@/lib/tipos";
 import { mensajeOtraPestana, type TipoArchivo } from "@/lib/archivos";
 import { archivoDeOtraPestana } from "@/lib/reconocerArchivo";
-import { leerGuia } from "@/lib/guia";
+import { leerGuia, parsearOpciones } from "@/lib/guia";
+import { opcionesVigentes } from "@/lib/desplegables";
+import { ajustesGuia } from "@/lib/presupuestos/datosPedido";
+import { subobrasDe } from "@/lib/subobras";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { idDeLista, nombreLista, registrarWebhooks, type WebhookGuardado } from "@/lib/clickup";
@@ -357,15 +360,44 @@ export async function borrarInforme(id: string, obraId: string | null): Promise<
   return { ok: true, mensaje: "Eliminado" };
 }
 
-/** Le pone la obra a un informe o parte cargado sin ella (en una visita, a todas sus notas) y sigue lo que esperaba la obra: ClickUp y Google. */
-export async function asignarObraInforme(id: string, obraId: string): Promise<{ ok: boolean; mensaje: string }> {
+/** Subobras para elegir al cargar un informe o parte. Si hay, es obligatorio elegir una. */
+export async function subobrasDeObra(obraId: string): Promise<string[]> {
   const { supabase } = await requerirUsuario();
+  const [{ data: obra, error }, ajustes] = await Promise.all([
+    supabase.from("obras").select("nombre, clickup_list_id").eq("id", obraId).maybeSingle(),
+    ajustesGuia(supabase),
+  ]);
+  if (error || !obra) throw new Error(error?.message ?? "Obra no encontrada");
+  const valor = (clave: string) => ajustes?.find((a) => a.clave === clave)?.valor as string | undefined;
+  let enClickUp: string | undefined;
+  try {
+    enClickUp = (JSON.parse(valor("mapa_obras") ?? "{}") as Record<string, string>)[obra.nombre];
+  } catch {}
+  const { subobras } = await opcionesVigentes(parsearOpciones(valor("opciones_guia")), obra.clickup_list_id);
+  return subobrasDe(subobras, [obra.nombre, enClickUp]).propias;
+}
+
+/** Le pone la obra a un informe o parte cargado sin ella (en una visita, a todas sus notas) y sigue lo que esperaba la obra: ClickUp y Google. */
+export async function asignarObraInforme(id: string, obraId: string, subobra: string | null): Promise<{ ok: boolean; mensaje: string }> {
+  const { supabase } = await requerirUsuario();
+  const opciones = await subobrasDeObra(obraId).catch(() => null);
+  if (!opciones) return { ok: false, mensaje: "No se pudieron leer las subobras de esa obra. Probá de nuevo." };
+  if (subobra ? !opciones.includes(subobra) : opciones.length) return { ok: false, mensaje: "Elegí la SubObra." };
   const { data, error } = await supabase.rpc("asignar_obra_informe", { i: id, o: obraId });
   // P0001: mensajes propios de la función
   if (error) return { ok: false, mensaje: error.code === "P0001" ? error.message : `No se pudo asignar la obra: ${error.message}` };
   const ids = (data ?? []) as string[];
 
   const admin = createAdminClient();
+  let sinSubobra = false;
+  if (subobra) {
+    // Antes de mandarlas a ClickUp. Queda anotada en el informe por si después se vuelve a armar con la IA
+    const [{ error: et }] = await Promise.all([
+      admin.from("tareas").update({ subobra }).in("informe_id", ids),
+      admin.from("informes").update({ subobras: { todas: subobra } }).in("id", ids),
+    ]);
+    sinSubobra = !!et;
+  }
   const { data: informes } = await admin.from("informes").select("id, titulo, tipo, tanda_id, estado, created_at, obras(nombre)").in("id", ids);
   for (const i of informes ?? []) {
     const obra = (i.obras as unknown as { nombre: string } | null)?.nombre ?? "";
@@ -384,7 +416,7 @@ export async function asignarObraInforme(id: string, obraId: string): Promise<{ 
   revalidatePath("/obras");
   revalidatePath(`/obras/${obraId}`);
   revalidatePath("/presupuestos");
-  return { ok: true, mensaje: "Obra guardada." };
+  return { ok: true, mensaje: sinSubobra ? "Se guardó la obra, pero no la SubObra: elegila en cada tarea." : "Obra guardada." };
 }
 
 // ---------- Crédito de IA (admin) ----------

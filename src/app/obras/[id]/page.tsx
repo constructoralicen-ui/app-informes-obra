@@ -132,7 +132,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
       {/* En el celular van una debajo de la otra, para dejarle el ancho al texto */}
       <span className="pointer-events-none relative z-10 flex shrink-0 items-center gap-1 *:pointer-events-auto max-sm:flex-col sm:gap-2">
         <span className="pointer-events-none! flex"><EstadoBadge estado={i.estado} /></span>
-        {i.estado === "listo" && <CompartirPdf informeId={i.id} compacto vertical />}
+        {i.estado === "listo" && <CompartirPdf informeId={i.id} compacto vertical conFotos={ver === "semanal"} />}
         {(perfil.rol === "admin" || (i.autor_id === user.id && puedeEditar(perfil, sectorDe(ver)))) && (
           <EliminarInforme id={i.id} obraId={id} chico enClickUp={!!i.clickup_task_id} />
         )}
