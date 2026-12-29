@@ -3,6 +3,7 @@ import Link from "next/link";
 import { puedeBackPresupuestos, requerirUsuario } from "@/lib/auth";
 import { puedeVerEnlace } from "@/lib/permisos";
 import { AnchoCompleto } from "@/components/AnchoCompleto";
+import { EnlacesRapidos } from "@/components/EnlacesRapidos";
 import { IlustracionObra } from "@/components/IlustracionObra";
 import { PorAprobar } from "@/components/PorAprobar";
 
@@ -15,9 +16,8 @@ interface Acceso {
   fondo: string;
 }
 
-/** Enlaces rápidos del sector Obras: páginas de afuera de la app. Sin ninguno, no se muestra nada. */
-const ENLACES_OBRAS: { nombre: string; href: string }[] = [];
-
+/** Sector donde va el recuadro de enlaces rápidos. */
+const COMPRAS = "Costos";
 const COSTOS = "from-navy to-navy-oscuro";
 // Mismos colores que en el resto de la app: informe coral, parte celeste, presupuestos azul
 const GRUPOS: { titulo: string; href?: string; grilla: string; accesos: Acceso[] }[] = [
@@ -43,7 +43,7 @@ const GRUPOS: { titulo: string; href?: string; grilla: string; accesos: Acceso[]
     ],
   },
   {
-    titulo: "Costos",
+    titulo: COMPRAS,
     grilla: "grid-cols-2 sm:grid-cols-3",
     accesos: [
       {
@@ -71,7 +71,7 @@ const GRUPOS: { titulo: string; href?: string; grilla: string; accesos: Acceso[]
   },
 ];
 
-/** Página de inicio: accesos sin consultas, para que abra enseguida. Lo pendiente de aprobar aparece cuando llega. */
+/** Página de inicio: accesos sin consultas, para que abra enseguida. Los enlaces rápidos y lo pendiente de aprobar aparecen cuando llegan. */
 export default async function Inicio() {
   const { perfil } = await requerirUsuario();
   const grupos = GRUPOS.map((g) => ({ ...g, accesos: g.accesos.filter((a) => puedeVerEnlace(perfil, a.href)) })).filter((g) => g.accesos.length);
@@ -116,18 +116,11 @@ export default async function Inicio() {
                 </span>
               </Link>
             ))}
-            {g.href === "/obras" && ENLACES_OBRAS.length > 0 && (
-              <nav aria-label="Enlaces rápidos" className="col-span-full grid gap-2 sm:grid-cols-2">
-                {ENLACES_OBRAS.map((e) => (
-                  <a key={e.href} href={e.href} target="_blank" rel="noreferrer" className="btn-secondary min-w-0 justify-between">
-                    <span className="truncate" title={e.nombre}>{e.nombre}</span>
-                    <span aria-hidden>↗</span>
-                  </a>
-                ))}
-              </nav>
-            )}
+            {g.titulo === COMPRAS && <Suspense><EnlacesRapidos /></Suspense>}
           </section>
         ))}
+        {/* Los formularios los usan todos, también quien no tiene acceso a los costos */}
+        {!grupos.some((g) => g.titulo === COMPRAS) && <Suspense><EnlacesRapidos /></Suspense>}
       </div>
     </AnchoCompleto>
   );
