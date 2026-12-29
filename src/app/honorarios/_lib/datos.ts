@@ -6,7 +6,7 @@ import { obtenerIpc } from "@/lib/presupuestos/indec";
 import { variacionDe } from "@/lib/presupuestos/indicadores";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
 import {
-  esPeriodo, moverMes, ordenarColaboradores, totalDe,
+  esPeriodo, mesElegido, ordenarColaboradores, totalDe,
   type Actividad, type Colaborador, type Config, type Estimacion, type Honorario, type Mes, type Novedad, type ObraHon, type Prorrateo,
 } from "./calculo";
 
@@ -59,14 +59,6 @@ export async function leerIvaPrevio(db: SupabaseClient, periodo: string) {
   const filas = await todasLasFilas<{ periodo: string; colaborador_id: string; obra_id: string }>((a, b) =>
     db.from("hon_prorrateo").select("periodo, colaborador_id, obra_id").eq("concepto", "iva").lt("periodo", periodo).order("periodo", { ascending: false }).order("colaborador_id").order("obra_id").range(a, b));
   return filas.filter((f) => f.periodo === filas.find((x) => x.colaborador_id === f.colaborador_id)!.periodo);
-}
-
-/** El mes pedido en la dirección (?mes=2026-12-01) o el último cargado; sin ninguno, el anterior al actual, que es el que se está por pagar. */
-export function mesElegido(pedido: unknown, meses: Mes[]) {
-  if (esPeriodo(pedido)) return pedido;
-  if (meses.length) return meses[meses.length - 1].periodo;
-  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
-  return moverMes(`${hoy.slice(0, 7)}-01`, -1);
 }
 
 /** Los meses cargados, el elegido y lo que haga falta de ese mes. Si el mes viene en la dirección, se pide todo a la vez. */

@@ -1,3 +1,4 @@
+import { mesesParaElegir } from "../_lib/calculo";
 import { abrir, cargarMes, conMes, leerAsignaciones, leerIvaPrevio } from "../_lib/datos";
 import { ElegirMes } from "../_componentes/Pestanas";
 import { Planilla } from "../_componentes/Planilla";
@@ -12,7 +13,7 @@ export default async function PlanillaPage({ searchParams }: PageProps<"/honorar
   const { meses, periodo, datos: [d, asignaciones, ivaPrevio] } = await conMes(db, q.mes, (p) => Promise.all([cargarMes(db, p), leerAsignaciones(db), leerIvaPrevio(db, p)]));
   return (
     <div className="space-y-4">
-      <ElegirMes periodo={periodo} meses={[...new Set([...meses.map((m) => m.periodo), periodo])].sort().reverse()} />
+      <ElegirMes periodo={periodo} meses={mesesParaElegir(meses, periodo)} />
       <Planilla
         key={`${periodo}-${d.mes?.estado}`}
         periodo={periodo}
