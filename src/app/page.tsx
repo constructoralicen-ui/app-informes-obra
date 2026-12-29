@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { puedeBackPresupuestos, requerirUsuario } from "@/lib/auth";
+import { puedeBackPresupuestos, requerirSesion, requerirUsuario } from "@/lib/auth";
+import { cargarEnlaces } from "@/lib/enlaces";
 import { puedeVerEnlace } from "@/lib/permisos";
 import { AnchoCompleto } from "@/components/AnchoCompleto";
 import { EnlacesRapidos } from "@/components/EnlacesRapidos";
@@ -16,8 +17,6 @@ interface Acceso {
   fondo: string;
 }
 
-/** Sector donde va el recuadro de enlaces rápidos. */
-const COMPRAS = "Costos";
 const COSTOS = "from-navy to-navy-oscuro";
 // Mismos colores que en el resto de la app: informe coral, parte celeste, presupuestos azul
 const GRUPOS: { titulo: string; href?: string; grilla: string; accesos: Acceso[] }[] = [
@@ -43,7 +42,7 @@ const GRUPOS: { titulo: string; href?: string; grilla: string; accesos: Acceso[]
     ],
   },
   {
-    titulo: COMPRAS,
+    titulo: "Costos",
     grilla: "grid-cols-2 sm:grid-cols-3",
     accesos: [
       {
@@ -71,10 +70,13 @@ const GRUPOS: { titulo: string; href?: string; grilla: string; accesos: Acceso[]
   },
 ];
 
-/** Página de inicio: accesos sin consultas, para que abra enseguida. Los enlaces rápidos y lo pendiente de aprobar aparecen cuando llegan. */
+/** Página de inicio: accesos casi sin consultas (solo los enlaces rápidos), para que abra enseguida. Lo pendiente de aprobar aparece cuando llega. */
 export default async function Inicio() {
-  const { perfil } = await requerirUsuario();
-  const grupos = GRUPOS.map((g) => ({ ...g, accesos: g.accesos.filter((a) => puedeVerEnlace(perfil, a.href)) })).filter((g) => g.accesos.length);
+  const [{ perfil }, enlaces] = await Promise.all([requerirUsuario(), requerirSesion().then(({ supabase }) => cargarEnlaces(supabase))]);
+  const grupos = GRUPOS.map((g) => ({ ...g, accesos: g.accesos.filter((a) => puedeVerEnlace(perfil, a.href)) }))
+    // Los formularios los usan todos, también quien no tiene acceso a las obras
+    .filter((g) => g.accesos.length || (g.href === "/obras" && enlaces.length));
+  const tieneAccesos = grupos.some((g) => g.accesos.length);
   const hoy = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" });
 
   return (
@@ -84,28 +86,29 @@ export default async function Inicio() {
         <div className="relative sm:max-w-[45%]">
           <p className="text-sm text-white/75 first-letter:uppercase">{hoy}</p>
           <h1 className="mt-1 break-words text-3xl font-bold leading-tight text-white sm:text-4xl">Hola, {perfil.nombre ?? perfil.email}</h1>
-          <p className="mt-2 text-white/85">{grupos.length ? "¿Qué querés hacer?" : "Todavía no tenés sectores habilitados. Pedile al administrador que te dé acceso."}</p>
+          <p className="mt-2 text-white/85">{tieneAccesos ? "¿Qué querés hacer?" : "Todavía no tenés sectores habilitados. Pedile al administrador que te dé acceso."}</p>
         </div>
       </section>
 
       {puedeBackPresupuestos(perfil) && <Suspense><PorAprobar /></Suspense>}
 
-      <div className="grid gap-8 lg:grid-cols-2 lg:items-start lg:gap-6">
+      <div className="grid gap-8 lg:grid-cols-2 lg:gap-6">
         {grupos.map((g) => (
-          <section key={g.titulo} className={`grid grid-rows-[auto_1fr] gap-3 ${g.grilla}`}>
+          <section key={g.titulo} className={`grid grid-rows-[auto_1fr] gap-3 ${g.href === "/obras" && enlaces.length ? "grid-cols-2 sm:grid-cols-3" : g.grilla}`}>
             <h2 className="col-span-full text-xl font-bold">
-              {g.href ? (
+              {g.href && g.accesos.length ? (
                 <Link href={g.href} className="group/titulo inline-flex items-center gap-2 hover:text-coral">
                   {g.titulo}
                   <span className="text-sm font-normal text-slate-500 group-hover/titulo:text-coral">Ver todas →</span>
                 </Link>
               ) : g.titulo}
             </h2>
+            {/* En el celular van de a dos: si el último queda solo (es par porque el título cuenta como primero), ocupa todo el ancho */}
             {g.accesos.map((a) => (
               <Link
                 key={a.href}
                 href={a.href}
-                className={`flex min-h-40 flex-col justify-between gap-6 rounded-2xl bg-linear-to-br p-4 text-white shadow-lg outline-none transition hover:-translate-y-0.5 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-white motion-reduce:transform-none ${a.fondo}`}
+                className={`flex min-h-40 flex-col justify-between gap-6 rounded-2xl bg-linear-to-br p-4 text-white shadow-lg outline-none transition hover:-translate-y-0.5 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-white motion-reduce:transform-none max-sm:last:even:col-span-full ${a.fondo}`}
               >
                 <svg viewBox="0 0 24 24" className="-ml-1 h-10 w-10 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d={a.icono} />
@@ -116,11 +119,9 @@ export default async function Inicio() {
                 </span>
               </Link>
             ))}
-            {g.titulo === COMPRAS && <Suspense><EnlacesRapidos /></Suspense>}
+            {g.href === "/obras" && enlaces.length > 0 && <EnlacesRapidos enlaces={enlaces} />}
           </section>
         ))}
-        {/* Los formularios los usan todos, también quien no tiene acceso a los costos */}
-        {!grupos.some((g) => g.titulo === COMPRAS) && <Suspense><EnlacesRapidos /></Suspense>}
       </div>
     </AnchoCompleto>
   );
