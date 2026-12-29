@@ -26,6 +26,8 @@ export interface AlbumGoogle {
 export interface FotoGoogle {
   id: string;
   productUrl?: string;
+  /** Dirección para bajarla. Vence en una hora. */
+  baseUrl?: string;
   mediaMetadata?: { width?: string; height?: string };
 }
 
@@ -109,4 +111,13 @@ export async function leerFoto(token: string, id: string): Promise<FotoGoogle | 
     if (e instanceof ErrorDrive && (e.status === 404 || e.status === 400)) return null;
     throw e;
   }
+}
+
+/** Baja una foto subida por la app, en su tamaño original. */
+export async function descargarFoto(token: string, id: string): Promise<Response> {
+  const foto = await leerFoto(token, id);
+  if (!foto?.baseUrl) throw new ErrorDrive(404, "notFound", "La foto ya no está en Google Fotos.");
+  const res = await fetch(`${foto.baseUrl}=d`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new ErrorDrive(res.status, String(res.status), `Google Fotos no entregó la foto (error ${res.status}).`);
+  return res;
 }

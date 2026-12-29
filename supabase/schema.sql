@@ -344,3 +344,6 @@ end;
 $$;
 revoke all on function public.uso_supabase() from public, anon;
 grant execute on function public.uso_supabase() to authenticated;
+
+-- ---------- SubObra de cada nota (035) ----------
+alter table public.informes add column if not exists subobras jsonb;

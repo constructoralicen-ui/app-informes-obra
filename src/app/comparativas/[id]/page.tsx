@@ -11,7 +11,7 @@ import { cargarComparativa, cargarMaterialesConPrecio, cargarMemoria } from "@/l
 import { precioParaComparar } from "@/lib/comparativas/sugerencias";
 import { cargarMadre } from "@/lib/presupuestos/datos";
 import { ajustesGuia } from "@/lib/presupuestos/datosPedido";
-import { claveTexto } from "@/lib/presupuestos/texto";
+import { subobrasDe } from "@/lib/subobras";
 import { EditorComparativa } from "@/components/comparativas/EditorComparativa";
 import { BotonConfirmar } from "@/components/presupuestos/BotonConfirmar";
 import { SugerirPrecios } from "@/components/presupuestos/SugerirPrecio";
@@ -52,10 +52,9 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
   try {
     enClickUp = (JSON.parse(valor("mapa_obras") ?? "{}") as Record<string, string>)[c.obras?.nombre ?? ""];
   } catch {}
-  const nombresObra = [c.obras?.nombre, enClickUp].filter((x): x is string => !!x).map(claveTexto);
-  const deLaObra = guia.subobras.filter((s) => s.obra && nombresObra.includes(claveTexto(s.obra)));
-  // Las que se agregaron en ClickUp después de la guía no dicen de qué obra son: se ofrecen en todas
-  const subobras = deLaObra.length ? [...deLaObra, ...guia.subobras.filter((s) => !s.obra)] : guia.subobras;
+  // Las que no se sabe de qué obra son se ofrecen en todas
+  const { propias, otras } = subobrasDe(guia.subobras, [c.obras?.nombre, enClickUp]);
+  const subobras = propias.length ? [...propias, ...otras] : [...new Set(guia.subobras.map((s) => s.nombre))];
 
   return (
     <div className="space-y-4">
@@ -84,7 +83,7 @@ export default async function ComparativaPage({ params }: PageProps<"/comparativ
           contratistas={contratistas}
           obras={(obras ?? []).filter((o) => perfil.rol === "admin" || permisos?.some((m) => m.obra_id === o.id))}
           rubros={guia.rubros.length ? guia.rubros : rubros.map((r) => r.nombre)}
-          subobras={[...new Set(subobras.map((s) => s.nombre))]}
+          subobras={subobras}
         />
       </SugerirPrecios>
     </div>

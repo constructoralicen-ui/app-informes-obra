@@ -58,7 +58,7 @@ export function AccionesInforme(props: {
         {props.clickupUrl && (
           <a href={props.clickupUrl} target="_blank" className="btn-secondary">Ver en ClickUp ↗</a>
         )}
-        <CompartirPdf informeId={props.informeId} />
+        <CompartirPdf informeId={props.informeId} conFotos={props.semanal} />
         {props.drive}
         {props.puedeEditar && (
           <button className="btn-secondary" disabled={!!ocupado} onClick={() => llamar("procesar")}>
