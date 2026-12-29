@@ -67,13 +67,14 @@ async function hacerCartel(obra: string, titulo: string): Promise<File | null> {
 
 const sePuede = (datos: ShareData) => typeof navigator !== "undefined" && !!navigator.canShare?.(datos);
 
-/** Compartir un parte de una vez: el PDF, sus fotos originales sueltas y el nombre de la obra. Cada envío necesita su propio toque. */
+/** Compartir un parte: el PDF y, aparte, sus fotos originales sueltas con el nombre de la obra (o todo junto, para un mail). Cada envío necesita su propio toque. */
 export function CompartirConFotos({ informeId, onCerrar }: { informeId: string; onCerrar: () => void }) {
   const [avance, setAvance] = useState({ hechos: 0, total: 0 });
   const [listo, setListo] = useState<Listo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
-  const [separado, setSeparado] = useState(false);
+  // Mezcladas con el PDF, WhatsApp muestra las fotos como documentos para descargar: por defecto van en su propio envío
+  const [separado, setSeparado] = useState(true);
   const [enviados, setEnviados] = useState<string[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -162,9 +163,9 @@ export function CompartirConFotos({ informeId, onCerrar }: { informeId: string; 
     ? []
     : separado
       ? [
-          { nombre: "el PDF", archivos: [listo.pdf] },
+          { nombre: "el PDF", archivos: [listo.pdf], texto: conTexto && !listo.fotos.length ? listo.obra : undefined },
           ...enEnvios([...listo.fotos, ...(conTexto ? [] : cartel)]).map((archivos, i, t) => ({
-            nombre: `las fotos y el nombre${de(i, t.length)}`,
+            nombre: `${listo.fotos.length ? "las fotos y el nombre" : "el nombre de la obra"}${de(i, t.length)}`,
             archivos,
             texto: conTexto && i === t.length - 1 ? listo.obra : undefined,
           })),
@@ -234,7 +235,7 @@ export function CompartirConFotos({ informeId, onCerrar }: { informeId: string; 
             </div>
             {comparte && listo.fotos.length > 0 && (
               <button className="text-left text-sm text-celeste hover:underline" onClick={() => setSeparado(!separado)}>
-                {separado ? "Volver a enviar el PDF y las fotos juntos" : "¿No llega todo junto? Enviar el PDF y las fotos por separado"}
+                {separado ? "¿Es para un mail? Enviar todo junto en un solo envío" : "¿Es para WhatsApp? Enviar las fotos aparte, para que se vean sin descargarlas"}
               </button>
             )}
             {aviso && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{aviso}</p>}

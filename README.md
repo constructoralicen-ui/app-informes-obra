@@ -21,7 +21,7 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
 - **Informe** moderno en pantalla, con botón para descargar en PDF.
 - **SubObra** obligatoria en cada foto al cargar un informe o parte (requiere `035_subobras_informe.sql`), entre las de la obra elegida. Las opciones
   salen de ClickUp; de qué obra es cada una lo dicen el comienzo de su nombre (`src/lib/subobras.ts`) y, si no está ahí, la guía Excel.
-- **Compartir un parte**: el PDF, las fotos originales sueltas (de Google si ya se mudaron) y el nombre de la obra como imagen, en el mismo envío. Chrome comparte hasta
+- **Compartir un parte**: el PDF, las fotos originales sueltas (de Google si ya se mudaron) y el nombre de la obra. Las fotos van en un envío aparte del PDF: mezcladas, WhatsApp las muestra como documentos. Chrome comparte hasta
   10 archivos por vez, así que con más fotos se hace en varios envíos.
 
 ## Puesta en marcha
