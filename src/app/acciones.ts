@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { puedeEditarInforme, requerirAdmin, requerirUsuario } from "@/lib/auth";
+import { anotarOpciones } from "@/lib/obrasNuevas";
 import { createAdminClient } from "@/lib/supabase/server";
 import { SECTORES, type Sector } from "@/lib/permisos";
 import type { Nivel, Prioridad, Rol } from "@/lib/tipos";
@@ -13,7 +14,7 @@ import { ajustesGuia } from "@/lib/presupuestos/datosPedido";
 import { subobrasDe } from "@/lib/subobras";
 import { headers } from "next/headers";
 import { after } from "next/server";
-import { idDeLista, nombreLista, registrarWebhooks, type WebhookGuardado } from "@/lib/clickup";
+import { idDeLista, nombreLista, normalizar, registrarWebhooks, type WebhookGuardado } from "@/lib/clickup";
 import { documentoDe } from "@/lib/drive/documentos";
 import { programarEnDrive } from "@/lib/drive/guardar";
 import { programarMudanza } from "@/lib/drive/medios";
@@ -38,6 +39,16 @@ export async function guardarObra(formData: FormData): Promise<Resultado> {
       : {}),
     activa: formData.get("activa") !== "false",
   };
+  if (id) {
+    const { data: antes } = await supabase.from("obras").select("nombre").eq("id", id).maybeSingle();
+    if (antes && antes.nombre !== nombre) {
+      try {
+        await anotarOpciones(supabase, [{ anterior: antes.nombre, nombre }]);
+      } catch (e) {
+        return { ok: false, mensaje: `No se pudo guardar: ${e instanceof Error ? e.message : "error"}` };
+      }
+    }
+  }
   const { error } = id
     ? await supabase.from("obras").update(datos).eq("id", id)
     : await supabase.from("obras").insert(datos);
@@ -47,23 +58,40 @@ export async function guardarObra(formData: FormData): Promise<Resultado> {
   return { ok: true, mensaje: id ? "Cambios guardados." : `Obra ${nombre} creada. Su lista de ClickUp se vincula en Conexiones > Obras con ClickUp.` };
 }
 
-/** Vincula una obra con su lista de ClickUp (enlace o número), comprobando que exista. Vacío la desvincula. */
-export async function vincularObra(id: string, pegado: string): Promise<Resultado & { lista?: string | null }> {
+/**
+ * Guarda la lista de ClickUp de una obra (enlace o número, comprobando que exista; vacío la desvincula) y la opción del
+ * desplegable Obra con la que salen sus tareas. Si la lista cambió, la obra toma su nombre.
+ */
+export async function vincularObra(id: string, pegado: string, opcion: string | null): Promise<Resultado & { lista?: string | null }> {
   const { supabase } = await requerirAdmin();
   const lista = pegado.trim() ? idDeLista(pegado.trim()) : null;
   if (pegado.trim() && !lista) return { ok: false, mensaje: "No se guardó: pegá el enlace de la lista de ClickUp o su número." };
-  let mensaje = "La obra ya no está vinculada con ClickUp.";
-  if (lista) {
+  const { data: obras, error: alLeer } = await supabase.from("obras").select("id, nombre, clickup_list_id");
+  const antes = obras?.find((o) => o.id === id);
+  if (!antes) return { ok: false, mensaje: `No se pudo guardar: ${alLeer?.message ?? "la obra ya no existe"}` };
+  const cambioLista = lista !== antes.clickup_list_id;
+  let nombre = antes.nombre as string;
+  let mensaje = cambioLista ? "La obra ya no está vinculada con ClickUp." : "Cambios guardados.";
+  if (lista && cambioLista) {
     try {
       const enClickUp = await nombreLista(lista);
       if (enClickUp === null)
         return { ok: false, mensaje: `No se guardó: ClickUp no encuentra la lista ${lista}, o la app no tiene acceso a ella. Revisá el número.` };
-      mensaje = `Obra vinculada con ClickUp: lista "${enClickUp}".`;
+      const repetida = obras!.some((o) => o.id !== id && normalizar(o.nombre) === normalizar(enClickUp));
+      if (!repetida) nombre = enClickUp.trim();
+      mensaje = `Obra vinculada con ClickUp: lista "${enClickUp}".${repetida ? " No tomó ese nombre porque ya hay otra obra que se llama así." : ""}`;
     } catch {
       mensaje = `Guardado, pero ClickUp no respondió y no se pudo comprobar la lista ${lista}.`;
     }
   }
-  const { data, error } = await supabase.from("obras").update({ clickup_list_id: lista }).eq("id", id).select("id");
+  if (opcion || nombre !== antes.nombre) {
+    try {
+      await anotarOpciones(supabase, [{ anterior: antes.nombre, nombre, opcion }]);
+    } catch (e) {
+      return { ok: false, mensaje: `No se pudo guardar: ${e instanceof Error ? e.message : "error"}` };
+    }
+  }
+  const { data, error } = await supabase.from("obras").update({ nombre, clickup_list_id: lista }).eq("id", id).select("id");
   if (error || !data.length) return { ok: false, mensaje: `No se pudo guardar: ${error?.message ?? "la obra ya no existe"}` };
   revalidatePath("/configuracion", "layout");
   revalidatePath("/obras");
@@ -100,20 +128,30 @@ export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Pr
         ? { ok: true, mensaje: `Glosario importado: ${guia.glosarioItems} expresiones. La IA ya las usa para redactar las tareas.` }
         : { ok: false, mensaje: "No encontré hojas de la guía ni una hoja Glosario en ese archivo." };
     }
+    // Lo que ya se asoció en Obras con ClickUp vale más que lo que diga la guía
+    const [{ data: obras }, { data: mapa }] = await Promise.all([
+      supabase.from("obras").select("id, nombre"),
+      supabase.from("ajustes").select("valor").eq("clave", "mapa_obras").maybeSingle(),
+    ]);
+    let previo: Record<string, string> = {};
+    try {
+      previo = JSON.parse(mapa?.valor ?? "{}");
+    } catch {}
+    previo = Object.fromEntries(Object.entries(previo).filter(([nombre]) => obras?.some((o) => o.nombre === nombre)));
     const { error } = await supabase.from("ajustes").upsert([
       { clave: "indicaciones_guia", valor: guia.texto || null },
-      { clave: "mapa_obras", valor: JSON.stringify(guia.mapaObras) },
+      { clave: "mapa_obras", valor: JSON.stringify({ ...guia.mapaObras, ...previo }) },
       { clave: "opciones_guia", valor: JSON.stringify(guia.opciones) },
       { clave: "guia_importada", valor: new Date().toISOString() },
     ]);
     if (error) throw new Error(error.message);
 
     // Asociar listas de ClickUp a las obras de la app que coinciden por nombre
-    const { data: obras } = await supabase.from("obras").select("id, nombre");
     let asociadas = 0;
     const sinObra: string[] = [];
     for (const [nombre, lista] of Object.entries(guia.listas)) {
-      const o = obras?.find((x) => x.nombre.trim().toLowerCase() === nombre.trim().toLowerCase());
+      const igual = (x: string | undefined) => x?.trim().toLowerCase() === nombre.trim().toLowerCase();
+      const o = obras?.find((x) => igual(x.nombre)) ?? obras?.find((x) => igual(previo[x.nombre]));
       if (!o || !lista) {
         sinObra.push(nombre);
         continue;

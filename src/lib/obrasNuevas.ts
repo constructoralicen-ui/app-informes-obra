@@ -24,18 +24,68 @@ export interface ObraNueva {
   clave: string;
   /** Lista de ClickUp, o null si solo está en el desplegable Obra. */
   lista: ListaClickUp | null;
-  /** Nombre propuesto: el del desplegable si se reconoce, así las tareas salen con la obra bien puesta. */
+  /** Nombre propuesto: el de la lista. */
   nombre: string;
   /** Obra de la app, sin lista, que parece ser la misma. */
   parecida: string | null;
-  enDesplegable: boolean;
+  /** Opción del desplegable Obra que parece corresponderle. */
+  opcion: string | null;
 }
 
-/** Como opcionUnica, pero "P464" y "464" son el mismo lote. */
+/** Una obra de la app con su lista y con la opción del desplegable Obra que se carga en sus tareas. */
+export interface ObraAsociada {
+  id: string;
+  nombre: string;
+  activa: boolean;
+  lista: string | null;
+  nombreLista: string | null;
+  opcion: string | null;
+  /** false: la opción es una sugerencia, falta que la confirmen. */
+  confirmada: boolean;
+  /** Otra obra que sale con la misma opción. */
+  comparte: string | null;
+}
+
+/** Como opcionUnica, pero "P464" y "464" son el mismo lote, y "Marquez" y "Marqués" la misma palabra. */
 function unica(nombre: string, opciones: string[]) {
-  const limpio = (s: string) => s.replace(/\bp(?=\d)/gi, "");
+  const limpio = (s: string) => s.replace(/\bp(?=\d)/gi, "").replace(/z/gi, "s");
   const i = opciones.map(limpio).indexOf(opcionUnica(limpio(nombre), opciones.map(limpio)) ?? "");
   return i < 0 ? null : opciones[i];
+}
+
+/** Listas y opciones que no se reconocen por el nombre, o se reconocerían mal. Las confirmó Licen el 30/12/2026. */
+const CONFIRMADAS: Record<string, string> = {
+  "SOM (P) - Casa Walter Catan": "SOM(P) - CANALES 5107 (WALTER)",
+  "SOM - Predio Spa": "SMR - SPA",
+  "UTH - Lima 265 4to piso": "UTH - LIMA 265 - SG",
+};
+function opcionConfirmada(lista: string | null, opciones: string[]) {
+  const par = lista && Object.entries(CONFIRMADAS).find(([l]) => normalizar(l) === normalizar(lista));
+  return (par && opciones.find((x) => normalizar(x) === normalizar(par[1]))) || null;
+}
+
+/** Con qué opción del desplegable Obra salen las tareas de cada obra: la anotada en mapa_obras o la que se llama igual que la obra. */
+function asociar({ listas, opciones }: Pick<Leido, "listas" | "opciones">, obras: ObraApp[], mapa: Record<string, string>): ObraAsociada[] {
+  const exacta = (o: ObraApp) => opciones.find((x) => normalizar(x) === normalizar(mapa[o.nombre] ?? o.nombre)) ?? null;
+  const usadas = new Set(obras.map(exacta));
+  const libres = opciones.filter((x) => !usadas.has(x));
+  const todas = obras.map((o) => {
+    const segura = exacta(o);
+    const nombreLista = listas.find((l) => l.id === o.clickup_list_id)?.nombre ?? null;
+    // Si la obra ya se llama como su lista, vale lo que hayan anotado en la app
+    const fija = nombreLista === o.nombre && mapa[o.nombre] ? null : opcionConfirmada(nombreLista, opciones);
+    const opcion = fija ?? segura ?? unica(mapa[o.nombre] ?? o.nombre, libres);
+    return {
+      id: o.id,
+      nombre: o.nombre,
+      activa: o.activa,
+      lista: o.clickup_list_id,
+      nombreLista,
+      opcion,
+      confirmada: !!opcion && opcion === segura,
+    };
+  });
+  return todas.map((o) => ({ ...o, comparte: (o.opcion && todas.find((x) => x.id !== o.id && x.opcion === o.opcion)?.nombre) || null }));
 }
 
 /** Lo que falta sumar. No incluye las ignoradas. */
@@ -54,20 +104,21 @@ export function obrasNuevas(leido: Pick<Leido, "listas" | "opciones">, obras: Ob
   const usadas = new Set<string>();
 
   const todas: ObraNueva[] = leido.listas.filter((l) => !vinculadas.has(l.id)).map((lista) => {
-    const elegida = unica(lista.nombre, [...sinLista.map((o) => o.nombre), ...opciones]);
-    const obra = sinLista.find((o) => o.nombre === elegida);
+    const fija = opcionConfirmada(lista.nombre, leido.opciones);
+    const elegida = fija ?? unica(lista.nombre, [...sinLista.map((o) => o.nombre), ...opciones]);
+    const obra = sinLista.find((o) => (fija ? iguales(enClickUp[o.nombre] ?? o.nombre, fija) : o.nombre === elegida));
     const opcion = obra ? null : elegida;
     if (opcion) usadas.add(opcion);
     return {
       clave: `lista:${lista.id}`,
       lista,
-      nombre: opcion ?? lista.nombre,
+      nombre: lista.nombre,
       parecida: obra?.id ?? null,
-      enDesplegable: !!opcion || leido.opciones.some((x) => iguales(x, lista.nombre)),
+      opcion: opcion ?? leido.opciones.find((x) => iguales(x, lista.nombre)) ?? null,
     };
   });
   for (const nombre of opciones)
-    if (!usadas.has(nombre)) todas.push({ clave: `opcion:${normalizar(nombre)}`, lista: null, nombre, parecida: null, enDesplegable: true });
+    if (!usadas.has(nombre)) todas.push({ clave: `opcion:${normalizar(nombre)}`, lista: null, nombre, parecida: null, opcion: nombre });
 
   return { nuevas: todas.filter((o) => !ignoradas.includes(o.clave)), ignoradas: todas.filter((o) => ignoradas.includes(o.clave)) };
 }
@@ -93,7 +144,17 @@ export async function cargarObrasNuevas(supabase: SupabaseClient, recien?: Leido
   const valor = (clave: string) => ajustes!.find((a) => a.clave === clave)?.valor as string | undefined;
   const leido = recien ?? parsear<Leido>(valor(LEIDO), { at: 0, listas: [], opciones: [] });
   const ignoradas = parsear<string[]>(valor(IGNORADAS), []);
-  return { leido, obras: obras!, ...obrasNuevas(leido, obras!, parsear(valor("mapa_obras"), {}), ignoradas) };
+  const mapa = parsear<Record<string, string>>(valor("mapa_obras"), {});
+  const asociadas = asociar(leido, obras!, mapa);
+  // Sin haber leído el desplegable no se puede saber si falta algo
+  const porConfirmar = leido.opciones.length ? asociadas.filter((o) => o.activa && !o.confirmada && (o.lista || o.opcion)) : [];
+  return { leido, obras: asociadas, porConfirmar, ...obrasNuevas(leido, obras!, mapa, ignoradas) };
+}
+
+/** Como cargarObrasNuevas, pero leyendo ClickUp antes si lo guardado tiene más de un minuto. */
+export async function obrasAlDia(supabase: SupabaseClient) {
+  const datos = await cargarObrasNuevas(supabase);
+  return vencido(datos.leido, 1) ? cargarObrasNuevas(supabase, await actualizarObrasNuevas()) : datos;
 }
 
 export const vencido = (leido: Leido, minutos: number) => Date.now() - leido.at > minutos * 60_000;
@@ -124,6 +185,19 @@ export async function actualizarObrasNuevas(): Promise<Leido> {
   const { error: alGuardar } = await db.from("ajustes").upsert({ clave: LEIDO, valor: JSON.stringify(leido) });
   if (alGuardar) throw new Error(alGuardar.message);
   return leido;
+}
+
+/**
+ * Anota con qué opción del desplegable Obra salen las tareas de cada obra (ajustes, mapa_obras: nombre en la app > opción).
+ * Hay que llamarla antes de crear o cambiarle el nombre a una obra. Sin `opcion` conserva la que tenía con el nombre `anterior`.
+ */
+export async function anotarOpciones(supabase: SupabaseClient, cambios: { anterior?: string; nombre: string; opcion?: string | null }[]) {
+  const { data, error } = await supabase.from("ajustes").select("valor").eq("clave", "mapa_obras").maybeSingle();
+  if (error) throw new Error(error.message);
+  const mapa = parsear<Record<string, string>>(data?.valor, {});
+  const nuevas = cambios.map((c) => [c.nombre, c.opcion || (c.anterior && (mapa[c.anterior] ?? c.anterior)) || c.nombre]);
+  const { error: alGuardar } = await supabase.from("ajustes").upsert({ clave: "mapa_obras", valor: JSON.stringify({ ...mapa, ...Object.fromEntries(nuevas) }) });
+  if (alGuardar) throw new Error(alGuardar.message);
 }
 
 export async function marcarIgnorada(supabase: SupabaseClient, clave: string, ignorar: boolean) {
