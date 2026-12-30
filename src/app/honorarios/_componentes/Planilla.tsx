@@ -40,6 +40,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
   /** Las filas que se ven al empezar a elegir obras, para que no desaparezcan al desmarcarlas. */
   const [quedan, setQuedan] = useState<string[]>([]);
   const [zoom, setZoom] = useState(1);
+  const [verGastos, setVerGastos] = useState(false);
   const marco = useRef<HTMLDivElement>(null);
   /** Cómo estaba todo al empezar a elegir obras, para poder descartarlo. */
   const [antes, setAntes] = useState<{ escritas: Celdas; maneja: Set<string>; llevanIva: Set<string>; sinGuardar: boolean } | null>(null);
@@ -212,6 +213,9 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
 
       <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
         <BarraZoom zoom={zoom} onCambio={setZoom} verEntera={verEntera} />
+        <button type="button" aria-pressed={verGastos} className="btn-secondary px-3 py-1" disabled={!actividad.length} title={actividad.length ? undefined : "Primero traé los pagos de ClickUp"} onClick={() => setVerGastos((x) => !x)}>
+          {verGastos ? "Ocultar gastos de ClickUp" : "Ver gastos de ClickUp"}
+        </button>
         {!cerrado && ocultas.length > 0 && (
           <select aria-label="Agregar obra a la planilla" className="input ml-auto w-auto max-w-xs py-1.5" value="" onChange={(e) => agregarObra(e.target.value)}>
             <option value="">+ Agregar obra a la planilla…</option>
@@ -221,13 +225,14 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
       </div>
 
       <div ref={marco} className="max-h-[75vh] overflow-auto rounded-2xl border border-slate-200 bg-panel">
-        <table className="text-sm" style={{ zoom }}>
+        <table className="text-sm [&_:is(td,th)+:is(td,th)]:border-l [&_:is(td,th)]:border-slate-300" style={{ zoom }}>
           <thead className="sticky top-0 z-20 bg-panel shadow-[0_1px_0_var(--color-slate-300)]">
             <tr>
               <th className={`${TH} ${fija} min-w-64 text-left`}>
                 Obra
                 <span className="block font-normal text-slate-500">{leida ? `Pagos leídos el ${leida.toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}` : "Pagos sin leer"}</span>
               </th>
+              {verGastos && <th className={`${TH} text-right`}>Gastos en ClickUp<span className="block font-normal">{nombreMes(periodo).toLowerCase()}</span></th>}
               {todasLasRazones.map((r) => <th key={r} className={`${TH} text-right text-celeste`}>{r}</th>)}
               {columnas.map((c) => (
                 <th key={c.clave} className="min-w-32 px-2 py-2 text-right align-bottom text-xs font-semibold text-slate-900" style={{ backgroundColor: colorDe(puestoDe(c.colaborador_id)) }} title={puestoDe(c.colaborador_id)}>
@@ -253,6 +258,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
                     {!cerrado && !siempreVisible(o) && <button type="button" className="px-1 text-slate-400 hover:text-red-700" title="Quitar de este mes" aria-label={`Quitar ${o.nombre}`} disabled={trabajando} onClick={() => quitarObra(o)}>✕</button>}
                   </span>
                 </th>
+                {verGastos && <Gasto a={deActividad.get(o.id)} />}
                 {todasLasRazones.map((r) => <td key={r} className="whitespace-nowrap px-2 py-1 text-right font-semibold tabular-nums">{porObra[o.id][r] ? pesos(porObra[o.id][r]) : "—"}</td>)}
                 {columnas.map((c) => {
                   const k = clave(o.id, c.colaborador_id, c.concepto);
@@ -282,6 +288,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
           <tfoot className="sticky bottom-0 z-20 bg-panel font-bold shadow-[0_-1px_0_var(--color-slate-300)]">
             <tr>
               <th scope="row" className={`${fija} px-2 py-2 text-left`}>Total repartido</th>
+              {verGastos && <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums text-slate-600">{pesos(visibles.reduce((a, o) => a + (deActividad.get(o.id)?.monto ?? 0), 0))}</td>}
               {todasLasRazones.map((r) => <td key={r} className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{pesos(totalRazon(r))}</td>)}
               {columnas.map((c) => {
                 const falta = faltan.find((f) => f.columna.clave === c.clave)?.falta ?? 0;
@@ -289,7 +296,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
               })}
             </tr>
             <tr className="border-t border-slate-200">
-              <th scope="row" className={`${fija} px-2 py-1.5 text-left`}>Total a pagar<span className="block text-xs font-normal text-slate-500">con los adelantos descontados</span></th><td colSpan={todasLasRazones.length} />
+              <th scope="row" className={`${fija} px-2 py-1.5 text-left`}>Total a pagar<span className="block text-xs font-normal text-slate-500">con los adelantos descontados</span></th><td colSpan={todasLasRazones.length + (verGastos ? 1 : 0)} />
               {columnas.map((c) => {
                 const { neto, porTipo } = porId.get(c.colaborador_id)!.total;
                 return (
@@ -301,7 +308,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
               })}
             </tr>
             <tr className="border-t border-slate-200">
-              <th scope="row" className={`${fija} px-2 py-1.5 text-left`}>Falta o sobra repartir</th><td colSpan={todasLasRazones.length} />
+              <th scope="row" className={`${fija} px-2 py-1.5 text-left`}>Falta o sobra repartir</th><td colSpan={todasLasRazones.length + (verGastos ? 1 : 0)} />
               {columnas.map((c) => {
                 const falta = faltan.find((f) => f.columna.clave === c.clave)?.falta ?? 0;
                 return (
@@ -331,6 +338,16 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
       )}
       {!!resultado?.avisos?.length && <Salida r={{ ...resultado, mensaje: "" }} />}
     </div>
+  );
+}
+
+/** Lo que se pagó en la obra ese mes, según ClickUp. */
+function Gasto({ a }: { a: Actividad | undefined }) {
+  if (!a?.cantidad) return <td className="px-2 py-1 text-right text-slate-500">—</td>;
+  return (
+    <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums text-slate-600" title={Object.entries(a.detalle).map(([k, n]) => `${k}: ${pesos(n)}`).join("\n")}>
+      {pesos(a.monto)}<span className="block text-xs text-slate-500">{a.cantidad === 1 ? "1 pago" : `${a.cantidad} pagos`}</span>
+    </td>
   );
 }
 
