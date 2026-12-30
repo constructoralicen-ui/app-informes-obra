@@ -15,7 +15,11 @@ type NavegadorConWakeLock = Navigator & { wakeLock?: { request: (t: "screen") =>
  *   o corta el micrófono, se conserva lo grabado hasta ese momento.
  * - Si la grabación se corta sola, se libera todo y se puede volver a grabar sin trabarse.
  */
-export function useGrabadora(alTerminar: (id: string, medio: MedioGrabado, cortado: boolean) => void) {
+export function useGrabadora(
+  alTerminar: (id: string, medio: MedioGrabado, cortado: boolean) => void,
+  /** Recibe cada tanto lo grabado hasta el momento, por si la app se cierra en medio de la grabación. */
+  alAvanzar?: (id: string, medio: Omit<MedioGrabado, "url">) => void,
+) {
   const [grabandoEn, setGrabandoEn] = useState<string | null>(null);
   const [segundos, setSegundos] = useState(0);
   const rec = useRef<MediaRecorder | null>(null);
@@ -24,15 +28,25 @@ export function useGrabadora(alTerminar: (id: string, medio: MedioGrabado, corta
   const lock = useRef<WakeLock | null>(null);
   const actual = useRef<{ id: string; mime: string; pedido: boolean } | null>(null);
   const cb = useRef(alTerminar);
+  const avance = useRef(alAvanzar);
   useEffect(() => {
     cb.current = alTerminar;
+    avance.current = alAvanzar;
   });
+  const resguardar = useCallback(() => {
+    const a = actual.current;
+    if (a && trozos.current.length) avance.current?.(a.id, { blob: new Blob(trozos.current, { type: a.mime }), ext: EXT[a.mime] ?? "webm" });
+  }, []);
 
   useEffect(() => {
     if (!grabandoEn) return;
     const t = setInterval(() => setSegundos((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [grabandoEn]);
+    const copia = setInterval(resguardar, 10000);
+    return () => {
+      clearInterval(t);
+      clearInterval(copia);
+    };
+  }, [grabandoEn, resguardar]);
 
   const pedirPantalla = useCallback(async () => {
     try {
@@ -105,7 +119,8 @@ export function useGrabadora(alTerminar: (id: string, medio: MedioGrabado, corta
   // si sigue viva, se vuelve a pedir que la pantalla no se apague.
   useEffect(() => {
     function alVolver() {
-      if (document.visibilityState !== "visible" || !actual.current) return;
+      if (document.visibilityState !== "visible") return resguardar();
+      if (!actual.current) return;
       const r = rec.current;
       const vivo = r && r.state === "recording" && stream.current?.getAudioTracks().some((t) => t.readyState === "live");
       if (!vivo) {
@@ -115,14 +130,15 @@ export function useGrabadora(alTerminar: (id: string, medio: MedioGrabado, corta
     }
     document.addEventListener("visibilitychange", alVolver);
     return () => document.removeEventListener("visibilitychange", alVolver);
-  }, [pedirPantalla, terminar]);
+  }, [pedirPantalla, resguardar, terminar]);
 
   // Al salir de la pantalla se libera el micrófono
   useEffect(() => () => {
+    resguardar();
     actual.current = null;
     stream.current?.getTracks().forEach((t) => t.stop());
     lock.current?.release().catch(() => {});
-  }, []);
+  }, [resguardar]);
 
   return { grabandoEn, segundos, grabar, detener };
 }

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { requerirUsuario } from "@/lib/auth";
 import { programarEnDrive } from "@/lib/drive/guardar";
 import { esCelular } from "@/lib/dispositivo";
@@ -37,10 +38,30 @@ export interface DatosPresupuesto {
   items: Item[];
 }
 
+type Vinculos = Record<"tarea_id" | "tarea_nueva_id" | "rubro_id", string | null>;
+
+/** Las mismas filas, sin los vínculos a tareas o rubros que ya no están en la base. */
+async function sinVinculosRotos<F extends Vinculos>(supabase: SupabaseClient, filas: F[]): Promise<F[]> {
+  const existentes = async (tabla: string, campo: keyof Vinculos) => {
+    const ids = [...new Set(filas.flatMap((f) => f[campo] ?? []))];
+    const vistos = new Set<string>();
+    for (let n = 0; n < ids.length; n += 100) {
+      const { data, error } = await supabase.from(tabla).select("id").in("id", ids.slice(n, n + 100));
+      // Si no se pudo consultar, no se quita ninguno
+      for (const x of error ? ids : data.map((d) => d.id as string)) vistos.add(x);
+    }
+    return vistos;
+  };
+  const [tareas, nuevas, rubros] = await Promise.all([existentes("pres_tareas", "tarea_id"), existentes("pres_tareas_nuevas", "tarea_nueva_id"), existentes("pres_rubros", "rubro_id")]);
+  const si = (ids: Set<string>, id: string | null) => (id && ids.has(id) ? id : null);
+  return filas.map((f) => ({ ...f, tarea_id: si(tareas, f.tarea_id), tarea_nueva_id: si(nuevas, f.tarea_nueva_id), rubro_id: si(rubros, f.rubro_id) }));
+}
+
 /** Guarda el presupuesto completo (los ítems se reemplazan por los que vienen de la pantalla). */
 export async function guardarPresupuesto(id: string, d: DatosPresupuesto): Promise<{ ok: boolean; mensaje?: string; guardado?: string }> {
   const { supabase } = await requerirUsuario();
-  const { error } = await supabase
+  const guardado = new Date().toISOString();
+  const { data: existe, error } = await supabase
     .from("pres_presupuestos")
     .update({
       titulo: d.titulo.trim() || null,
@@ -48,10 +69,12 @@ export async function guardarPresupuesto(id: string, d: DatosPresupuesto): Promi
       ...(d.conservarObraNombre && !d.obra_id ? {} : { obra_nombre: null }),
       iva: Math.max(0, Math.min(1, Number(d.iva) || 0)),
       notas: d.notas.trim() || null,
-      updated_at: new Date().toISOString(),
+      updated_at: guardado,
     })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) return { ok: false, mensaje: error.message };
+  if (!existe.length) return { ok: false, mensaje: "el presupuesto ya no existe o no tenés permiso para editarlo" };
 
   const filas = d.items.map((i, n) => ({
     // Cada ítem conserva su id: así se sabe qué tarea de ClickUp le corresponde
@@ -71,14 +94,23 @@ export async function guardarPresupuesto(id: string, d: DatosPresupuesto): Promi
     cantidad: i.cantidad == null || Number.isNaN(Number(i.cantidad)) ? null : Number(i.cantidad),
     orden: Number.isFinite(i.orden) ? i.orden : n,
   }));
-  const { error: e1 } = await supabase.from("pres_items").delete().eq("presupuesto_id", id);
+  // Primero se graba lo nuevo y recién después se borra lo que sobra: si algo falla, no queda vacío
+  const { data: previas, error: e1 } = await supabase.from("pres_items").select("id").eq("presupuesto_id", id);
   if (e1) return { ok: false, mensaje: e1.message };
   if (filas.length) {
-    const { error: e2 } = await supabase.from("pres_items").upsert(filas);
+    let { error: e2 } = await supabase.from("pres_items").upsert(filas);
+    // Mientras se armaba, se borró una tarea o un rubro de la planilla madre: esos ítems quedan sin vínculo
+    if (e2?.code === "23503") ({ error: e2 } = await supabase.from("pres_items").upsert(await sinVinculosRotos(supabase, filas)));
     if (e2) return { ok: false, mensaje: e2.message };
   }
+  const quedan = new Set(filas.map((f) => f.id));
+  const sobran = previas.map((x) => x.id as string).filter((x) => !quedan.has(x));
+  for (let n = 0; n < sobran.length; n += 100) {
+    const { error: e3 } = await supabase.from("pres_items").delete().in("id", sobran.slice(n, n + 100));
+    if (e3) return { ok: false, mensaje: e3.message };
+  }
   programarEnDrive("presupuesto", id);
-  return { ok: true, guardado: new Date().toISOString() };
+  return { ok: true, guardado };
 }
 
 export async function eliminarPresupuesto(formData: FormData) {

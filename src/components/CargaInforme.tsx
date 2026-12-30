@@ -9,6 +9,8 @@ import { TIPOS, type TipoInforme } from "@/lib/tipoInforme";
 import { PRIORIDADES, type Prioridad } from "@/lib/tipos";
 import { useGrabadora } from "@/lib/useGrabadora";
 import { guardarCarga, leerCarga } from "@/lib/borrador";
+import { useAvisoAlCerrar } from "@/lib/useAutoguardado";
+import { anotarAbierto, quitarAbierto } from "@/lib/abiertos";
 import { CampoSubobra, useSubobras } from "@/components/CampoSubobra";
 import { enviarDuda, type EnvioDuda } from "@/app/informes/nuevo/acciones";
 import type { SubobrasElegidas } from "@/lib/subobras";
@@ -83,29 +85,52 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
     else setRecuadros((rs) => rs.map((r) => (r.id === id ? sumar(r) : r)));
   }
 
+  const clave = `carga-${borrador}-${tipo}`;
+  /** Audio que se está grabando: se guarda aparte hasta terminarlo. */
+  const claveGrabacion = `${clave}-grabacion`;
   const { grabandoEn, segundos, grabar: empezar, detener } = useGrabadora((id, audio, cortado) => {
     agregarAudio(id, audio);
+    guardarCarga(claveGrabacion, null);
     if (cortado) setAviso("La grabación se cortó (seguramente se bloqueó la pantalla). Se guardó lo grabado hasta ahí: tocá \"Seguir grabando\" para continuar.");
-  });
+  }, (id, audio) => guardarCarga(claveGrabacion, { id, audio }));
 
   // Lo cargado y sin enviar queda guardado en el celular (si se cierra la app o se tilda, no se pierde)
-  const clave = `carga-${borrador}-${tipo}`;
   const cargado = useRef(false);
+  const [sinRespaldo, setSinRespaldo] = useState(false);
   useEffect(() => {
-    leerCarga<{ recuadros: RecuadroG[]; general: RecuadroG; dudas?: RecuadroG }>(clave).then((b) => {
+    let vigente = true;
+    Promise.all([
+      leerCarga<{ recuadros: RecuadroG[]; general: RecuadroG; dudas?: RecuadroG }>(clave),
+      leerCarga<{ id: string; audio: MedioG }>(claveGrabacion),
+    ]).then(([b, g]) => {
+      if (!vigente) return;
       if (b) {
         setRecuadros(b.recuadros.map(deGuardado));
         setGeneral(deGuardado(b.general));
         if (b.dudas) setDudas(deGuardado(b.dudas));
       }
+      if (g) {
+        const audio = conUrl(g.audio)!;
+        // Si su foto ya no está, el audio pasa al comentario general
+        const id = g.id === "dudas" || b?.recuadros.some((r) => r.id === g.id) ? g.id : "general";
+        agregarAudio(id, audio);
+        guardarCarga(claveGrabacion, null);
+      }
+      if (b || g) setAviso(`Recuperamos lo que habías cargado y no se envió.${g ? " La grabación se cortó al cerrar la app: quedó hasta ahí, escuchala antes de seguir." : ""}`);
       cargado.current = true;
     });
-  }, [clave]);
+    return () => {
+      vigente = false;
+    };
+  }, [clave, claveGrabacion]);
   useEffect(() => {
     if (!cargado.current) return;
     const vacio = !recuadros.length && ![general, dudas].some((r) => r.audio || r.texto.trim());
-    guardarCarga(clave, vacio ? null : { recuadros: recuadros.map(aGuardar), general: aGuardar(general), dudas: aGuardar(dudas) });
-  }, [clave, recuadros, general, dudas]);
+    const enlace = location.pathname + location.search;
+    if (vacio) quitarAbierto(enlace);
+    else anotarAbierto(enlace, `${tipo === "semanal" ? "Parte semanal" : "Informe"} sin enviar`);
+    guardarCarga(clave, vacio ? null : { recuadros: recuadros.map(aGuardar), general: aGuardar(general), dudas: aGuardar(dudas) }).then((ok) => setSinRespaldo(!ok));
+  }, [clave, tipo, recuadros, general, dudas]);
 
   function cambiar(id: string, cambios: Partial<Recuadro>) {
     if (id === "general") setGeneral((g) => ({ ...g, ...cambios }));
@@ -267,6 +292,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
       if (fallas.length) {
         return setError(`No se pudieron subir ${fallas.length} de ${trabajos.length} (${fallas[0]}). Quedaron guardados acá: revisá la señal y tocá Generar de nuevo.`);
       }
+      quitarAbierto(location.pathname + location.search);
       await guardarCarga(clave, null);
       return router.push(obraId ? `/obras/${obraId}` : "/obras");
     }
@@ -289,6 +315,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
       setEstado(null);
       return setError(e instanceof Error ? e.message : "No se pudo crear");
     }
+    quitarAbierto(location.pathname + location.search);
     await guardarCarga(clave, null); // ya subido: se borra lo guardado en el celular
     setEstado("La IA está transcribiendo y armando todo. Puede tardar un par de minutos...");
     const res = await fetch(`/api/informes/${id}/procesar`, { method: "POST" });
@@ -301,6 +328,8 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
 
   const ocupado = estado !== null;
   const grabando = grabandoEn !== null;
+  // Lo demás ya está en el dispositivo: solo se avisa por lo que se cortaría o no entró
+  useAvisoAlCerrar(ocupado || grabando || sinRespaldo);
   const bloqueo = ocupado || grabando ? "pointer-events-none opacity-50" : "";
   const vacio = !recuadros.length && !general.audio && !general.texto.trim();
 
@@ -485,6 +514,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
         </div>
       )}
 
+      {sinRespaldo && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">No hay lugar en este dispositivo para conservar lo cargado: si cerrás la app antes de tocar Generar, se pierde.</p>}
       {aviso && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{aviso}</p>}
       {grabando && <p className="text-center text-xs text-slate-500">Mientras grabás, la pantalla queda encendida. Si se corta, lo grabado no se pierde.</p>}
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
