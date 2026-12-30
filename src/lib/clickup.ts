@@ -475,7 +475,7 @@ export async function registrarWebhooks(endpoint: string, anteriores: WebhookGua
  */
 export async function crearTareaInforme(
   listId: string,
-  datos: { titulo: string; descripcion: string; obra: string; subobra: string | null; fecha: string; parent?: string | null; prioridad?: Prioridad | null; tipoId?: number | null; camposExtra?: ValorCampo[] },
+  datos: { titulo: string; descripcion: string; obra: string; subobra: string | null; fecha: string; parent?: string | null; prioridad?: Prioridad | null; tipoId?: number | null; camposExtra?: ValorCampo[]; encargado?: string | null; estado?: string | null },
   contexto: ContextoLista,
 ) {
   const custom_fields: ValorCampo[] = [...(datos.camposExtra ?? [])];
@@ -483,6 +483,7 @@ export async function crearTareaInforme(
     ["obra", datos.obra],
     ["subobra", datos.subobra ?? ""],
     ["fecha_creacion", datos.fecha],
+    ["encargado", datos.encargado ?? ""],
   ] as [Clave, string][]) {
     const campo = buscarCampo(contexto.campos, clave);
     const v = campo && texto ? valorPara(campo, texto, contexto.miembros, null) : null;
@@ -498,6 +499,7 @@ export async function crearTareaInforme(
       ...(datos.parent ? { parent: datos.parent } : {}),
       ...(datos.prioridad ? { priority: PRIORIDAD_CLICKUP[datos.prioridad] } : {}),
       ...(datos.tipoId != null ? { custom_item_id: datos.tipoId } : {}),
+      ...(datos.estado ? { status: datos.estado } : {}),
     }),
   });
 }
@@ -644,19 +646,4 @@ export async function listasConCarpeta(conocidas: string[]): Promise<ListaClickU
     }),
   );
   return [...new Map(porEspacio.flat().map((l) => [l.id, l])).values()];
-}
-
-// ---------------- Dudas de los partes semanales ----------------
-
-/** Lista donde van las dudas, por su nombre en ClickUp (suelta dentro de un espacio). La eligió Licen el 30/12/2026. */
-const LISTA_DUDAS = "Tareas Generales";
-
-/** ID de la lista para las dudas de los partes, o null si no existe o la app no la ve. */
-export async function listaDudas(): Promise<string | null> {
-  const { teams } = await llamar<{ teams: { id: string }[] }>(`/team`);
-  const espacios = await Promise.all(teams.map((t) => llamar<{ spaces: { id: string }[] }>(`/team/${t.id}/space`)));
-  const listas = await Promise.all(
-    espacios.flatMap((e) => e.spaces).map((s) => llamar<{ lists: { id: string; name: string }[] }>(`/space/${s.id}/list`)),
-  );
-  return listas.flatMap((l) => l.lists).find((l) => normalizar(l.name) === normalizar(LISTA_DUDAS))?.id ?? null;
 }

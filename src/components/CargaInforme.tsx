@@ -10,7 +10,7 @@ import { PRIORIDADES, type Prioridad } from "@/lib/tipos";
 import { useGrabadora } from "@/lib/useGrabadora";
 import { guardarCarga, leerCarga } from "@/lib/borrador";
 import { CampoSubobra, useSubobras } from "@/components/CampoSubobra";
-import { enviarDuda } from "@/app/informes/nuevo/acciones";
+import { enviarDuda, type EnvioDuda } from "@/app/informes/nuevo/acciones";
 import type { SubobrasElegidas } from "@/lib/subobras";
 
 type Medio = { blob: Blob; url: string; ext: string };
@@ -186,7 +186,10 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
 
   /** Dudas ya enviadas, por si hay que tocar Generar más de una vez. */
   const enviadas = useRef(0);
-  /** Manda cada renglón y cada audio a ClickUp como una tarea. Lo enviado se saca de la carga, así al reintentar no se repite. */
+  const sinEncargado = useRef(false);
+  /** Tarea principal ya creada en ClickUp, y para qué obra: al reintentar, las dudas que faltan van adentro. */
+  const principal = useRef<{ obra: string | null; id: string } | null>(null);
+  /** Manda cada renglón y cada audio a ClickUp como subtarea de una sola tarea. Lo enviado se saca de la carga, así al reintentar no se repite. */
   async function enviarDudas(): Promise<string | null> {
     const textos = renglones(dudas.texto);
     const audios = [dudas.audio, ...(dudas.mas ?? [])].filter((a) => a != null);
@@ -198,7 +201,10 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
       if (obraId) datos.set("obra", obraId);
       if (textos.length) datos.set("texto", textos[0]);
       else datos.set("audio", new File([audios[0].blob], `duda.${audios[0].ext}`, { type: audios[0].blob.type }));
-      const r = await enviarDuda(datos).catch(() => ({ ok: false, mensaje: "no hubo respuesta, revisá la señal" }));
+      if (principal.current?.obra === obraId) datos.set("principal", principal.current.id);
+      const r = await enviarDuda(datos).catch((): EnvioDuda => ({ ok: false, mensaje: "no hubo respuesta, revisá la señal" }));
+      if (r.principal) principal.current = { obra: obraId, id: r.principal };
+      sinEncargado.current ||= !!r.sinEncargado;
       if (!r.ok) return `No se pudo enviar una duda a ClickUp (${r.mensaje}). Quedó guardada acá: tocá Generar de nuevo o, para hacer el parte sin ella, borrala.`;
       enviadas.current++;
       if (textos.length) textos.shift();
@@ -290,7 +296,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
       const j = await res.json().catch(() => ({}));
       setError(j.error ?? "Error al procesar. Podés reintentar desde el informe.");
     }
-    router.push(`/informes/${id}${enviadas.current ? `?dudas=${enviadas.current}` : ""}`);
+    router.push(`/informes/${id}${enviadas.current ? `?dudas=${enviadas.current}${sinEncargado.current ? "&encargado=no" : ""}` : ""}`);
   }
 
   const ocupado = estado !== null;
@@ -472,7 +478,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
         <div className="card space-y-3">
           <h2 className="font-semibold">Dudas para la semana próxima (opcional)</h2>
           <p className="text-xs text-slate-500">
-            No aparecen en el parte: cada una se manda a ClickUp como una tarea. Escribí una por renglón o grabá cada una en un audio.
+            No aparecen en el parte: van a ClickUp en una tarea, cada una como subtarea. Escribí una por renglón o grabá cada una en un audio.
           </p>
           {complementos(dudas, "Una duda por renglón...")}
           {vacio && (dudas.audio || dudas.texto.trim()) && <p className="text-xs text-slate-500">Se envían al generar el parte: falta cargar al menos una foto o un comentario.</p>}
