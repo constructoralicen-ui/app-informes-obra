@@ -103,6 +103,13 @@ Los precios se administran en *Configuración > Precios* y lo que proponen los u
   cambiar texto, cantidad y ubicación (se actualizan en el informe y en ClickUp) y sumar tareas nuevas (van a *Tareas nuevas*).
   Es el mismo documento en el informe, en la obra y en Presupuestos. El botón *Pedir materiales* abre el formulario de
   ClickUp precargado; los títulos de sus preguntas están en `src/lib/presupuestos/pedidoMateriales.ts`.
+- **Importar Excel o PDF** (`/presupuestos/importar`, en la compu): lee un presupuesto ajeno a la app (hasta 4 MB), busca cada
+  tarea en la lista madre y deja revisar antes de crearlo. El Excel se lee sin IA si tiene un encabezado reconocible; el PDF
+  siempre usa IA. Las tareas que no están, o que vienen en otra unidad, entran con el precio del archivo y van a *Tareas nuevas*.
+- **Misma tarea en varias ubicaciones**: *+ otra ubicación* debajo de la ubicación de cada ítem, o *+ ubicación* en la lista de tareas.
+- **Tareas a ClickUp** (requiere `041_presupuesto_clickup.sql`): crea en la lista de la obra una tarea con el nombre y la fecha del
+  presupuesto > una por rubro > una por ubicación > las tareas con unidad y cantidad. No envía precios. Al volver a enviar
+  actualiza lo que cambió y no repite; lo que se quitó del presupuesto se avisa, pero no se borra en ClickUp.
 
 ## Honorarios (en prueba)
 

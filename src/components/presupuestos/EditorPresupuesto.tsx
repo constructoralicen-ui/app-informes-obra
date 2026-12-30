@@ -20,6 +20,7 @@ import { PedirMateriales } from "./PedirMateriales";
 import { claveTexto } from "@/lib/presupuestos/texto";
 import { CampoNumero, CampoUbicacion } from "./Campos";
 import { EditarBase, useEditarBase, type CambioBase } from "./EditarBase";
+import { EnviarPresupuesto } from "./EnviarPresupuesto";
 import { EditarTarea, type DatosTarea } from "./EditarTarea";
 import { BotonSugerir } from "./SugerirPrecio";
 import { useAnchoPanel } from "./useAnchoPanel";
@@ -54,8 +55,8 @@ interface Props {
 
 const OBRA_A_MANO = "a-mano";
 
-let contador = 0;
-const nuevaClave = () => `n${Date.now()}-${contador++}`;
+/** Es también el id con el que se guarda el ítem. */
+const nuevaClave = () => crypto.randomUUID();
 
 const pct = (n: number) => `${(n * 100).toLocaleString("es-AR", { maximumFractionDigits: 1 })} %`;
 
@@ -124,7 +125,13 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
             : "Guardado";
 
   // ---------- Selección de tareas ----------
-  const elegidas = useMemo(() => new Set(items.map((i) => i.tarea_id).filter(Boolean)), [items]);
+  /** Tarea de la madre → en cuántas ubicaciones está. */
+  const veces = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const i of items) if (i.tarea_id) m.set(i.tarea_id, (m.get(i.tarea_id) ?? 0) + 1);
+    return m;
+  }, [items]);
+  
 
   const desdeMadre = (r: RubroMadre, t: TareaMadre, ubicacion = ""): Item => ({
     key: nuevaClave(),
@@ -145,7 +152,7 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
 
   const alternar = (r: RubroMadre, t: TareaMadre) => {
     if (!puedeEditar) return;
-    if (elegidas.has(t.id)) {
+    if (veces.has(t.id)) {
       const cuantas = items.filter((i) => i.tarea_id === t.id).length;
       if (cuantas > 1 && !confirm(`"${t.nombre}" está cargada en ${cuantas} ubicaciones. ¿Quitarla de todas?`)) return;
       setItems((xs) => xs.filter((i) => i.tarea_id !== t.id));
@@ -162,6 +169,11 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
       const copia = { ...it, key: nuevaClave(), ubicacion: "", cantidad: null };
       return [...xs.slice(0, pos + 1), copia, ...xs.slice(pos + 1)];
     });
+  /** Desde el listado: otra vez la misma tarea, para cargarla en otro lugar. */
+  const repetirTarea = (t: TareaMadre) => {
+    const ultima = items.findLast((i) => i.tarea_id === t.id);
+    if (ultima) otraUbicacion(ultima);
+  };
   const repetida = (it: Item) =>
     items.some(
       (x) => x.key !== it.key && x.nombre.toLowerCase() === it.nombre.toLowerCase() && (x.ubicacion ?? "").trim().toLowerCase() === (it.ubicacion ?? "").trim().toLowerCase(),
@@ -322,6 +334,7 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
         </div>
         <span className={`text-sm ${guardado.error && pendiente ? "text-red-600" : "text-slate-500"}`}>{estadoTexto}</span>
         <div className="ml-auto flex gap-2">
+          {puedeEditar && presupuesto.tipo !== "materiales" && <EnviarPresupuesto id={presupuesto.id} listo={listo && items.length > 0} />}
           <a href={listo ? exportar("pdf") : undefined} target="_blank" className={`btn-secondary ${listo ? "" : "pointer-events-none opacity-50"}`}>⬇ PDF</a>
           <a href={listo ? exportar("excel") : undefined} className={`btn-secondary ${listo ? "" : "pointer-events-none opacity-50"}`}>⬇ Excel</a>
         </div>
@@ -396,9 +409,20 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                             )}
                             <div className="flex items-start rounded text-sm text-slate-700 hover:bg-slate-100">
                               <label className="flex flex-1 cursor-pointer items-start gap-2 px-1 py-1">
-                                <input type="checkbox" checked={elegidas.has(t.id)} onChange={() => alternar(r, t)} className="mt-0.5 accent-[#1ab6ce]" />
+                                <input type="checkbox" checked={veces.has(t.id)} onChange={() => alternar(r, t)} className="mt-0.5 accent-[#1ab6ce]" />
                                 <span>{t.nombre}</span>
                               </label>
+                              {veces.has(t.id) && (
+                                <button
+                                  type="button"
+                                  onClick={() => repetirTarea(t)}
+                                  title="Cargarla otra vez, en otra ubicación"
+                                  aria-label={`Agregar ${t.nombre} en otra ubicación`}
+                                  className="shrink-0 whitespace-nowrap px-1 py-1 text-xs text-celeste hover:underline"
+                                >
+                                  + ubicación{(veces.get(t.id) ?? 0) > 1 && ` (${veces.get(t.id)})`}
+                                </button>
+                              )}
                               {abrirBase && <EditarBase tipo="tarea" id={t.id} className="shrink-0 px-1 py-1 text-xs text-slate-500">{t.unidad}</EditarBase>}
                             </div>
                           </div>
@@ -445,7 +469,7 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
             <>
               {!items.length && (
                 <p className="card text-sm text-slate-500">
-                  Elegí tareas en la lista de la izquierda: aparecen acá con su rubro, unidad y precios. Solo tenés que cargar las cantidades.
+                  Elegí tareas en la lista de la izquierda: aparecen acá con su rubro, unidad y precios. Solo tenés que cargar las cantidades. Si una tarea va en más de un lugar, tocá «+ otra ubicación».
                 </p>
               )}
               {grupos.map((g) => (
@@ -483,6 +507,11 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                               className="input w-28 px-2 py-1.5"
                               placeholder="—"
                             />
+                            {puedeEditar && (
+                              <button type="button" onClick={() => otraUbicacion(it)} title="Repetir la tarea en otra ubicación" aria-label={`Agregar ${it.nombre} en otra ubicación`} className="mt-1 block whitespace-nowrap text-xs text-celeste hover:underline">
+                                + otra ubicación
+                              </button>
+                            )}
                           </td>
                           <td className="px-2 py-1.5">
                             {puedeEditar ? (
@@ -527,7 +556,6 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
                                   <button type="button" onClick={() => cambiarRubroUnidad(it)} title="Cambiar rubro o unidad" aria-label={`Cambiar rubro o unidad de ${it.nombre}`} className="text-slate-500 hover:text-celeste">⇄</button>
                                 )}
                                 {it.tarea_id && !it.tarea_nueva_id && <BotonSugerir tipo="tarea" id={it.tarea_id} />}
-                                <button type="button" onClick={() => otraUbicacion(it)} title="Agregar en otra ubicación" className="text-slate-500 hover:text-celeste">⧉</button>
                                 <button type="button" onClick={() => quitar(it.key)} title="Quitar" className="text-slate-500 hover:text-red-600">✕</button>
                               </span>
                             )}
