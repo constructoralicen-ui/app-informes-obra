@@ -41,7 +41,7 @@ import { BotonSugerir } from "@/components/presupuestos/SugerirPrecio";
 import { Ventana } from "@/components/presupuestos/Ventana";
 import { AccionesArchivo } from "./AccionesArchivo";
 import { CampoProveedor } from "./CampoProveedor";
-import { AnchosColumnas, BotonUnitario, BotonUnitarios, EncabezadoPrecios } from "./ColumnasPrecio";
+import { AnchosColumnas, BotonUnitario, BotonUnitarios, EncabezadoPrecios, ZoomTabla } from "./ColumnasPrecio";
 import { useColumnas } from "./useColumnas";
 import { EnviarClickUp } from "./EnviarClickUp";
 import { CampoTarea, OpcionesPrecio } from "./CampoTarea";
@@ -303,8 +303,9 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
         <div className="ml-auto"><AccionesArchivo id={c.id} drive={drive} bloqueado={pendiente || guardando || ocupado} /></div>
       </div>
 
+      <ZoomTabla columnas={columnas} />
       <div ref={medir} className="card overflow-x-auto p-0">
-        <table className="w-full table-fixed text-sm">
+        <table className="w-full table-fixed text-sm" style={{ zoom: columnas.zoom }}>
           <AnchosColumnas columnas={columnas} fijas={FIJAS} proveedores={proveedores.map((p) => p.id)} />
           <thead>
             <tr className="bg-slate-100 align-top">

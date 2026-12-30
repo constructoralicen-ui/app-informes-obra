@@ -1,3 +1,4 @@
+import { BarraZoom } from "@/components/BarraZoom";
 import type { useColumnas } from "./useColumnas";
 
 type Columnas = ReturnType<typeof useColumnas>[0];
@@ -50,7 +51,16 @@ export function BotonUnitarios({ columnas: c }: { columnas: Columnas }) {
       <button type="button" onClick={c.algunoAbierto ? c.ocultarTodos : c.mostrarTodos} className="btn-secondary">
         {c.algunoAbierto ? "Ocultar todos los unitarios" : c.entranTodos ? "Ver todos los unitarios" : "Ver unitarios"}
       </button>
-      {!c.entranTodos && <span className="text-xs text-slate-500">En esta pantalla no entran todos los unitarios: al ver uno se oculta otro.</span>}
+      {!c.entranTodos && <span className="text-xs text-slate-500">No entran todos los unitarios: al ver uno se oculta otro. Achicá el zoom para ver más.</span>}
     </span>
+  );
+}
+
+/** Barra de zoom de la tabla. */
+export function ZoomTabla({ columnas: c }: { columnas: Columnas }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+      <BarraZoom zoom={c.zoom} onCambio={c.setZoom} verEntera={c.verEntera} />
+    </div>
   );
 }
