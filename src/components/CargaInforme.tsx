@@ -6,26 +6,36 @@ import { createClient } from "@/lib/supabase/client";
 import { EXT, comprimirFoto } from "@/lib/medios";
 import { nombreFotos } from "@/lib/fotos";
 import { TIPOS, type TipoInforme } from "@/lib/tipoInforme";
+import { PRIORIDADES, type Prioridad } from "@/lib/tipos";
 import { useGrabadora } from "@/lib/useGrabadora";
 import { guardarCarga, leerCarga } from "@/lib/borrador";
 import { CampoSubobra, useSubobras } from "@/components/CampoSubobra";
+import { enviarDuda } from "@/app/informes/nuevo/acciones";
 import type { SubobrasElegidas } from "@/lib/subobras";
 
 type Medio = { blob: Blob; url: string; ext: string };
 /** Un recuadro: una o más fotos con su texto y/o su audio. Sin fotos = audio o nota general. */
-type Recuadro = { id: string; fotos: Medio[]; audio?: Medio; mas?: Medio[]; texto: string; subobra?: string };
+type Recuadro = { id: string; fotos: Medio[]; audio?: Medio; mas?: Medio[]; texto: string; subobra?: string; prioridad?: Prioridad };
 type MedioG = { blob: Blob; ext: string };
 /** `foto` es como se guardaba cuando había una sola por recuadro: puede quedar una carga así en el celular. */
-type RecuadroG = { id: string; foto?: MedioG; fotos?: MedioG[]; audio?: MedioG; mas?: MedioG[]; texto: string; subobra?: string };
+type RecuadroG = { id: string; foto?: MedioG; fotos?: MedioG[]; audio?: MedioG; mas?: MedioG[]; texto: string; subobra?: string; prioridad?: Prioridad };
 const conUrl = (m?: MedioG): Medio | undefined => m && { ...m, url: URL.createObjectURL(m.blob) };
 const sinUrl = (m?: Medio): MedioG | undefined => m && { blob: m.blob, ext: m.ext };
-const aGuardar = (r: Recuadro): RecuadroG => ({ id: r.id, texto: r.texto, subobra: r.subobra, fotos: r.fotos.map((m) => sinUrl(m)!), audio: sinUrl(r.audio), mas: r.mas?.map((m) => sinUrl(m)!) });
-const deGuardado = (r: RecuadroG): Recuadro => ({ id: r.id, texto: r.texto, subobra: r.subobra, fotos: (r.fotos ?? (r.foto ? [r.foto] : [])).map((m) => conUrl(m)!), audio: conUrl(r.audio), mas: r.mas?.map((m) => conUrl(m)!) });
+const aGuardar = (r: Recuadro): RecuadroG => ({ id: r.id, texto: r.texto, subobra: r.subobra, prioridad: r.prioridad, fotos: r.fotos.map((m) => sinUrl(m)!), audio: sinUrl(r.audio), mas: r.mas?.map((m) => sinUrl(m)!) });
+const deGuardado = (r: RecuadroG): Recuadro => ({ id: r.id, texto: r.texto, subobra: r.subobra, prioridad: r.prioridad, fotos: (r.fotos ?? (r.foto ? [r.foto] : [])).map((m) => conUrl(m)!), audio: conUrl(r.audio), mas: r.mas?.map((m) => conUrl(m)!) });
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const GENERAL_VACIO: Recuadro = { id: "general", fotos: [], texto: "" };
+const DUDAS_VACIO: Recuadro = { id: "dudas", fotos: [], texto: "" };
+const renglones = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);
 /** Recordatorio de lo que conviene aclarar en cada audio, antes de describir las tareas. */
 const PREGUNTAS = ["¿Ubicación?", "¿Cantidad y unidad?", "¿Fecha límite?"];
+/** Solo en los informes: los trabajos de un parte ya están hechos. */
+const PREGUNTA_PRIORIDAD = "¿Prioridad?";
+/** Texto de la nota, con la prioridad que se haya tocado para que la IA la ponga en sus tareas. */
+const notasDe = (r: Recuadro) => [r.texto.trim(), r.prioridad && `Prioridad elegida: ${r.prioridad}`].filter(Boolean).join("\n");
+/** Lo que entra en un envío al servidor, con margen. */
+const MAX_AUDIO_DUDA = 4 * 1024 * 1024;
 const ACEPTA_AUDIO = "audio/*,.opus,.ogg,.m4a,.mp3,.aac,.wav";
 
 /** Números (desde 1) de las fotos de un recuadro, contando las de los recuadros anteriores. */
@@ -54,6 +64,8 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
   const router = useRouter();
   const [recuadros, setRecuadros] = useState<Recuadro[]>([]);
   const [general, setGeneral] = useState<Recuadro>(GENERAL_VACIO);
+  /** Dudas para la semana próxima: van a ClickUp, no al parte. */
+  const [dudas, setDudas] = useState<Recuadro>(DUDAS_VACIO);
   const [estado, setEstado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -67,6 +79,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
   function agregarAudio(id: string, audio: Medio) {
     const sumar = (r: Recuadro): Recuadro => (r.audio ? { ...r, mas: [...(r.mas ?? []), audio] } : { ...r, audio });
     if (id === "general") setGeneral(sumar);
+    else if (id === "dudas") setDudas(sumar);
     else setRecuadros((rs) => rs.map((r) => (r.id === id ? sumar(r) : r)));
   }
 
@@ -79,22 +92,24 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
   const clave = `carga-${borrador}-${tipo}`;
   const cargado = useRef(false);
   useEffect(() => {
-    leerCarga<{ recuadros: RecuadroG[]; general: RecuadroG }>(clave).then((b) => {
+    leerCarga<{ recuadros: RecuadroG[]; general: RecuadroG; dudas?: RecuadroG }>(clave).then((b) => {
       if (b) {
         setRecuadros(b.recuadros.map(deGuardado));
         setGeneral(deGuardado(b.general));
+        if (b.dudas) setDudas(deGuardado(b.dudas));
       }
       cargado.current = true;
     });
   }, [clave]);
   useEffect(() => {
     if (!cargado.current) return;
-    const vacio = !recuadros.length && !general.audio && !general.texto.trim();
-    guardarCarga(clave, vacio ? null : { recuadros: recuadros.map(aGuardar), general: aGuardar(general) });
-  }, [clave, recuadros, general]);
+    const vacio = !recuadros.length && ![general, dudas].some((r) => r.audio || r.texto.trim());
+    guardarCarga(clave, vacio ? null : { recuadros: recuadros.map(aGuardar), general: aGuardar(general), dudas: aGuardar(dudas) });
+  }, [clave, recuadros, general, dudas]);
 
   function cambiar(id: string, cambios: Partial<Recuadro>) {
     if (id === "general") setGeneral((g) => ({ ...g, ...cambios }));
+    else if (id === "dudas") setDudas((d) => ({ ...d, ...cambios }));
     else setRecuadros((rs) => rs.map((r) => (r.id === id ? { ...r, ...cambios } : r)));
   }
 
@@ -169,6 +184,30 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
     return informe.id as string;
   }
 
+  /** Dudas ya enviadas, por si hay que tocar Generar más de una vez. */
+  const enviadas = useRef(0);
+  /** Manda cada renglón y cada audio a ClickUp como una tarea. Lo enviado se saca de la carga, así al reintentar no se repite. */
+  async function enviarDudas(): Promise<string | null> {
+    const textos = renglones(dudas.texto);
+    const audios = [dudas.audio, ...(dudas.mas ?? [])].filter((a) => a != null);
+    if (audios.some((a) => a.blob.size > MAX_AUDIO_DUDA)) return "Hay un audio demasiado largo en las dudas. Grabá cada duda en un audio corto.";
+    const total = textos.length + audios.length;
+    for (let n = 1; textos.length || audios.length; n++) {
+      setEstado(`Enviando dudas a ClickUp: ${n} de ${total}...`);
+      const datos = new FormData();
+      if (obraId) datos.set("obra", obraId);
+      if (textos.length) datos.set("texto", textos[0]);
+      else datos.set("audio", new File([audios[0].blob], `duda.${audios[0].ext}`, { type: audios[0].blob.type }));
+      const r = await enviarDuda(datos).catch(() => ({ ok: false, mensaje: "no hubo respuesta, revisá la señal" }));
+      if (!r.ok) return `No se pudo enviar una duda a ClickUp (${r.mensaje}). Quedó guardada acá: tocá Generar de nuevo o, para hacer el parte sin ella, borrala.`;
+      enviadas.current++;
+      if (textos.length) textos.shift();
+      else audios.shift();
+      setDudas({ ...DUDAS_VACIO, texto: textos.join("\n"), audio: audios[0], mas: audios.slice(1) });
+    }
+    return null;
+  }
+
   async function generar() {
     setError(null);
     const supabase = createClient();
@@ -194,7 +233,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
       if (et && !obraId && mensajeDe(et) !== et.message) return setError(mensajeDe(et));
       if (et) return setError(`No se pudo empezar la carga (${et.message}). Revisá la señal y probá de nuevo.`);
       const trabajos = [
-        ...conFoto.map((r, i) => ({ fotos: [r], gen: null, notas: r.texto.trim(), orden: i + 1, id: r.id })),
+        ...conFoto.map((r, i) => ({ fotos: [r], gen: null, notas: notasDe(r), orden: i + 1, id: r.id })),
         ...(hayGeneral ? [{ fotos: [] as Recuadro[], gen: general, notas: general.texto.trim(), orden: 1, id: "general" }] : []),
       ];
       const fallas: string[] = [];
@@ -223,7 +262,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
         return setError(`No se pudieron subir ${fallas.length} de ${trabajos.length} (${fallas[0]}). Quedaron guardados acá: revisá la señal y tocá Generar de nuevo.`);
       }
       await guardarCarga(clave, null);
-      return router.push(obraId ? `/obras/${obraId}` : "/obras?tipo=visita");
+      return router.push(obraId ? `/obras/${obraId}` : "/obras");
     }
 
     // Parte semanal: todo junto en un solo parte. Los textos de cada recuadro van como notas, con los números de sus fotos.
@@ -231,6 +270,11 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
       ...conFoto.map((r, i) => (r.texto.trim() ? `${nombreFotos(numerosDeFotos(conFoto, i))}: ${r.texto.trim()}` : "")),
       general.texto.trim(),
     ].filter(Boolean).join("\n");
+    const falla = await enviarDudas();
+    if (falla) {
+      setEstado(null);
+      return setError(falla);
+    }
     setEstado("Creando...");
     let id: string;
     try {
@@ -246,7 +290,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
       const j = await res.json().catch(() => ({}));
       setError(j.error ?? "Error al procesar. Podés reintentar desde el informe.");
     }
-    router.push(`/informes/${id}`);
+    router.push(`/informes/${id}${enviadas.current ? `?dudas=${enviadas.current}` : ""}`);
   }
 
   const ocupado = estado !== null;
@@ -311,7 +355,7 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
               ■ Terminar audio ({fmt(segundos)})
             </button>
           ) : (
-            <button className="btn-secondary w-full" onClick={() => grabar(r.id)} disabled={ocupado || grabando}>🎙️ Seguir grabando</button>
+            <button className="btn-secondary w-full" onClick={() => grabar(r.id)} disabled={ocupado || grabando}>🎙️ {r.id === "dudas" ? "Grabar otra duda" : "Seguir grabando"}</button>
           )}
         </div>
       ) : grabandoEn === r.id ? (
@@ -378,8 +422,27 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
           {obraId && campoSubobra(r)}
           <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
             <p className="font-semibold">Antes de describir las tareas, aclará:</p>
-            <ul className="mt-1 list-disc pl-5">{PREGUNTAS.map((p) => <li key={p}>{p}</li>)}</ul>
+            <ul className="mt-1 list-disc pl-5">{(tipo === "visita" ? [...PREGUNTAS, PREGUNTA_PRIORIDAD] : PREGUNTAS).map((p) => <li key={p}>{p}</li>)}</ul>
           </div>
+          {tipo === "visita" && (
+            <div role="group" aria-label="Prioridad">
+              <p className="label">Prioridad (tocá una o decila en el audio)</p>
+              <div className="grid grid-cols-4 gap-2">
+                {PRIORIDADES.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={r.prioridad === p}
+                    className={`btn px-1 py-2 text-sm capitalize ${r.prioridad === p ? t.boton : "btn-secondary"}`}
+                    onClick={() => cambiar(r.id, { prioridad: r.prioridad === p ? undefined : p })}
+                    disabled={ocupado}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <p className="text-xs text-slate-500">
             Contá qué se ve en {r.fotos.length > 1 ? "estas fotos" : "esta foto"}: escribilo o grabá un audio (o las dos cosas).
           </p>
@@ -404,6 +467,17 @@ export function CargaInforme({ obraId, tipo, borrador = obraId ?? "sin-obra" }: 
         {obraId && (general.audio || general.texto.trim()) && campoSubobra(general)}
         {complementos(general, "Algo que quieras agregar por escrito...")}
       </div>
+
+      {tipo === "semanal" && (
+        <div className="card space-y-3">
+          <h2 className="font-semibold">Dudas para la semana próxima (opcional)</h2>
+          <p className="text-xs text-slate-500">
+            No aparecen en el parte: cada una se manda a ClickUp como una tarea. Escribí una por renglón o grabá cada una en un audio.
+          </p>
+          {complementos(dudas, "Una duda por renglón...")}
+          {vacio && (dudas.audio || dudas.texto.trim()) && <p className="text-xs text-slate-500">Se envían al generar el parte: falta cargar al menos una foto o un comentario.</p>}
+        </div>
+      )}
 
       {aviso && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{aviso}</p>}
       {grabando && <p className="text-center text-xs text-slate-500">Mientras grabás, la pantalla queda encendida. Si se corta, lo grabado no se pierde.</p>}

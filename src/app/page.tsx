@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { puedeBackPresupuestos, requerirSesion, requerirUsuario } from "@/lib/auth";
 import { cargarEnlaces } from "@/lib/enlaces";
-import { puedeVerEnlace } from "@/lib/permisos";
+import { puedeVerEnlace, puedeVerObras } from "@/lib/permisos";
 import { AnchoCompleto } from "@/components/AnchoCompleto";
 import { EnlacesRapidos } from "@/components/EnlacesRapidos";
 import { IlustracionObra } from "@/components/IlustracionObra";
@@ -17,65 +17,77 @@ interface Acceso {
   fondo: string;
 }
 
-const COSTOS = "from-navy to-navy-oscuro";
+const AZUL = "from-navy to-navy-oscuro";
 // Mismos colores que en el resto de la app: informe coral, parte celeste, presupuestos azul
-const GRUPOS: { titulo: string; href?: string; grilla: string; accesos: Acceso[] }[] = [
+const GRUPOS: { titulo: string; href?: string; enlaces?: boolean; accesos: Acceso[] }[] = [
   {
     titulo: "Obras",
     href: "/obras",
-    grilla: "grid-cols-2",
     accesos: [
       {
-        href: "/obras?tipo=visita",
-        nombre: "Informes",
-        detalle: "Cargar o ver informes de visita",
+        href: "/informes/nuevo?tipo=visita",
+        nombre: "Nuevo informe",
+        detalle: "Cargar un informe de visita",
         icono: "M9 4H6a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-3M9 3h6v4H9zM8.5 12l1.5 1.5 2.5-3M14.5 12H16M8.5 17H16",
         fondo: "from-[#d9412b] to-[#a62d1c]",
       },
       {
-        href: "/obras?tipo=semanal",
-        nombre: "Parte semanal",
-        detalle: "Cargar o ver partes semanales",
+        href: "/informes/nuevo?tipo=semanal",
+        nombre: "Nuevo parte semanal",
+        detalle: "Cargar los trabajos de la semana",
         icono: "M4 6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2",
         fondo: "from-[#0f8295] to-[#0b5866]",
-      },
-    ],
-  },
-  {
-    titulo: "Costos",
-    grilla: "grid-cols-2 sm:grid-cols-3",
-    accesos: [
-      {
-        href: "/presupuestos",
-        nombre: "Presupuesto",
-        detalle: "Armar o ver presupuestos",
-        icono: "M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8.5 6.5h7v3h-7zM8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17h.01M12 17h.01M15.5 17h.01",
-        fondo: COSTOS,
       },
       {
         href: "/comparativas",
         nombre: "Comparativas",
         detalle: "Comparar proveedores y elegir ganador",
         icono: "M12 4v16M8 20h8M5 7h14M5 7l-2.5 6h5zM19 7l-2.5 6h5zM2.5 13a2.5 2.5 0 0 0 5 0M16.5 13a2.5 2.5 0 0 0 5 0",
-        fondo: COSTOS,
+        fondo: AZUL,
+      },
+    ],
+  },
+  {
+    titulo: "Oficina técnica",
+    enlaces: true,
+    accesos: [
+      {
+        href: "/presupuestos",
+        nombre: "Presupuesto",
+        detalle: "Armar o ver presupuestos",
+        icono: "M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8.5 6.5h7v3h-7zM8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17h.01M12 17h.01M15.5 17h.01",
+        fondo: AZUL,
       },
       {
         href: "/presupuestos/precios",
         nombre: "Consulta de precios",
         detalle: "Ver precios de mano de obra y materiales",
         icono: "M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.3 15.3 20.5 20.5M12.4 8.3c-.4-.5-1-.8-1.9-.8-1.1 0-1.9.5-1.9 1.4 0 2.1 3.9 1.1 3.9 3.2 0 .9-.8 1.4-2 1.4-.9 0-1.6-.3-2-.9M10.5 6.5v1M10.5 13.5v1",
-        fondo: COSTOS,
+        fondo: AZUL,
       },
     ],
   },
 ];
 
+/** Para quien puede ver informes o partes pero no cargarlos. */
+const VER_OBRAS: Acceso = {
+  href: "/obras",
+  nombre: "Ver obras",
+  detalle: "Informes y partes de cada obra",
+  icono: "M4 21V8l8-4 8 4v13M2.5 21h19M9 21v-5h6v5M8.5 11h.01M12 11h.01M15.5 11h.01",
+  fondo: "from-[#0f8295] to-[#0b5866]",
+};
+
 /** Página de inicio: accesos casi sin consultas (solo los enlaces rápidos), para que abra enseguida. Lo pendiente de aprobar aparece cuando llega. */
 export default async function Inicio() {
   const [{ perfil }, enlaces] = await Promise.all([requerirUsuario(), requerirSesion().then(({ supabase }) => cargarEnlaces(supabase))]);
-  const grupos = GRUPOS.map((g) => ({ ...g, accesos: g.accesos.filter((a) => puedeVerEnlace(perfil, a.href)) }))
-    // Los formularios los usan todos, también quien no tiene acceso a las obras
-    .filter((g) => g.accesos.length || (g.href === "/obras" && enlaces.length));
+  const grupos = GRUPOS.map((g) => {
+    const accesos = g.accesos.filter((a) => puedeVerEnlace(perfil, a.href));
+    const veObras = g.href === "/obras" && puedeVerObras(perfil);
+    if (veObras && !accesos.some((a) => a.href.startsWith("/informes/nuevo"))) accesos.unshift(VER_OBRAS);
+    // Los formularios los usan todos, también quien no tiene acceso a los presupuestos
+    return { ...g, href: veObras ? g.href : undefined, accesos, enlaces: g.enlaces ? enlaces : [] };
+  }).filter((g) => g.accesos.length || g.enlaces.length);
   const tieneAccesos = grupos.some((g) => g.accesos.length);
   const hoy = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" });
 
@@ -94,9 +106,9 @@ export default async function Inicio() {
 
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-6">
         {grupos.map((g) => (
-          <section key={g.titulo} className={`grid grid-rows-[auto_1fr] gap-3 ${g.href === "/obras" && enlaces.length ? "grid-cols-2 sm:grid-cols-3" : g.grilla}`}>
+          <section key={g.titulo} className={`grid grid-cols-2 grid-rows-[auto_1fr] gap-3 ${g.accesos.length + (g.enlaces.length ? 1 : 0) > 2 ? "sm:grid-cols-3" : ""}`}>
             <h2 className="col-span-full text-xl font-bold">
-              {g.href && g.accesos.length ? (
+              {g.href ? (
                 <Link href={g.href} className="group/titulo inline-flex items-center gap-2 hover:text-coral">
                   {g.titulo}
                   <span className="text-sm font-normal text-slate-500 group-hover/titulo:text-coral">Ver todas →</span>
@@ -119,7 +131,7 @@ export default async function Inicio() {
                 </span>
               </Link>
             ))}
-            {g.href === "/obras" && enlaces.length > 0 && <EnlacesRapidos enlaces={enlaces} />}
+            {g.enlaces.length > 0 && <EnlacesRapidos enlaces={g.enlaces} />}
           </section>
         ))}
       </div>

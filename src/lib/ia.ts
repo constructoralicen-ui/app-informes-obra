@@ -91,7 +91,7 @@ Reglas para las tareas:
 - "rubro": el rubro de obra (ej. Albañilería, Electricidad, Sanitarios, Pintura, Herrería, Estructura, Carpintería, Instalaciones, Limpieza, Seguridad e higiene, Administración). Si no es claro, el más probable.
 - "proveedor": empresa o gremio que la ejecuta si se menciona o se deduce; si no, cadena vacía.
 - "encargado": persona responsable si se menciona; si no, cadena vacía (se asigna a quien cargó el informe). Si coincide con un usuario de la lista, usá ese nombre exacto.
-- "prioridad": urgente (riesgo de seguridad o frena la obra), alta (esta semana), normal, baja.
+- "prioridad": urgente (riesgo de seguridad o frena la obra), alta (esta semana), normal, baja. Si en el audio o la nota se dice la prioridad ("prioridad alta", "es urgente", "no hay apuro"), va esa, aunque te parezca otra. "Prioridad elegida" en las notas vale para todas las tareas, salvo las que tengan otra dicha en el audio.
 - "ubicacion": dónde se hace la tarea dentro de la obra (piso, unidad funcional, ambiente, sector), tal como se dice en el audio.
 - "subobra": el sector, torre, edificio o etapa de la obra al que pertenece, si se menciona o se ve.
 - "cantidad" y "unidad": solo si se dice o se puede medir claramente (ej. "12" y "m2"). No estimes cantidades que nadie dijo.
