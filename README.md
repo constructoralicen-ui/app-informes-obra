@@ -115,9 +115,9 @@ Los precios se administran en *Configuración > Precios* y lo que proponen los u
   presupuesto > una por rubro > una por ubicación > las tareas con unidad y cantidad. No envía precios. Al volver a enviar
   actualiza lo que cambió y no repite; lo que se quitó del presupuesto se avisa, pero no se borra en ClickUp.
 
-## Honorarios (en prueba)
+## Honorarios
 
-`/honorarios`, solo administradores; se entra por *Configuración > Sistema*. Requiere `supabase/migraciones/036_honorarios.sql`, `037_honorarios_obras_del_mes.sql`, `038_honorarios_domingos_y_km.sql` y `039_honorarios_oficina_e_iva.sql`.
+`/honorarios`, solo administradores; se entra desde el menú o el inicio. Requiere `supabase/migraciones/036_honorarios.sql`, `037_honorarios_obras_del_mes.sql`, `038_honorarios_domingos_y_km.sql` y `039_honorarios_oficina_e_iva.sql`.
 Cinco pestañas: ajuste mensual (con histórico y configuración), novedades, planilla de obras, documentos y análisis.
 
 - Los datos se cargan en la app. El repositorio es público: no subir nombres ni importes reales.
@@ -131,7 +131,6 @@ Cinco pestañas: ajuste mensual (con histórico y configuración), novedades, pl
 - **Orden de los colaboradores** (`ordenarColaboradores`): por puesto y nombre, o el que se elija en Configuración (`orden` desde 1000).
 - Un mes confirmado no se modifica sin reabrirlo; solo los confirmados se exportan. Los archivos quedan en el bucket privado `honorarios`.
 - **Mail** (`_lib/mail.ts`): los archivos se mandan adjuntos desde un Gmail. Variables en Vercel: `MAIL_USUARIO` (la dirección) y `MAIL_CLAVE` (clave de aplicación de Google).
-- **Para sacarlo**: borrar `src/app/honorarios`, su línea en `src/lib/configuracion.ts` y en `next.config.ts`, y ejecutar lo que indica el encabezado de la migración.
 
 ## Google Drive
 

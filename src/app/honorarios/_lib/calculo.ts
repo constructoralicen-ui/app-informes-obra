@@ -1,4 +1,4 @@
-/** Cálculos del apartado de honorarios (de prueba). Sin acceso a la base, para poder probarlos solos. */
+/** Cálculos del sector de honorarios. Sin acceso a la base, para poder probarlos solos. */
 
 export type TipoNovedad = "adelanto" | "viatico" | "dia" | "domingo" | "extra";
 export const TIPOS_NOVEDAD: { clave: TipoNovedad; nombre: string; plural: string }[] = [

@@ -40,6 +40,7 @@ export function MenuMovil({ esAdmin, obras, presupuestos, configuracion, nombre 
             {obras && <Link href="/obras" className={item} onClick={cerrar}>🏗️ Obras</Link>}
             {presupuestos && <Link href="/presupuestos" className={item} onClick={cerrar}>🧾 Presupuestos</Link>}
             {presupuestos && <Link href="/comparativas" className={item} onClick={cerrar}>⚖️ Comparativas</Link>}
+            {esAdmin && <Link href="/honorarios" className={item} onClick={cerrar}>💵 Honorarios</Link>}
             {esAdmin && <Link href="/documentos" className={item} onClick={cerrar}>📁 Documentos</Link>}
             {configuracion && <Link href="/configuracion" className={item} onClick={cerrar}>⚙️ Configuración</Link>}
             <p className="border-t border-slate-200 px-3 pb-1 pt-3 text-sm text-slate-500">👤 {nombre}</p>
