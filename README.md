@@ -19,6 +19,9 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
   fechas, responsable (si el usuario tiene ID de ClickUp), etiquetas de rubro y proveedor, y todos los
   metadatos en la descripción.
 - **Informe** moderno en pantalla, con botón para descargar en PDF.
+- **Prioridad** en cada foto de un informe (opcional): va en las notas y la IA la pone en las tareas, que la llevan a ClickUp.
+- **Dudas para la semana próxima** en el parte semanal: cada renglón o audio se crea como tarea en la lista *Tareas Generales* de ClickUp
+  (se busca por nombre, `listaDudas`). No se guardan en el parte ni pasan por la IA que lo arma.
 - **SubObra** obligatoria en cada foto al cargar un informe o parte (requiere `035_subobras_informe.sql`), entre las de la obra elegida. Las opciones
   salen de ClickUp; de qué obra es cada una lo dicen el comienzo de su nombre (`src/lib/subobras.ts`) y, si no está ahí, la guía Excel.
 - **Compartir un parte**: el PDF, las fotos originales sueltas (de Google si ya se mudaron) y el nombre de la obra como texto, en ese orden y cada uno en su envío: mezcladas con el PDF, WhatsApp muestra las fotos como documentos. Chrome comparte hasta
@@ -103,6 +106,13 @@ Los precios se administran en *Configuración > Precios* y lo que proponen los u
   cambiar texto, cantidad y ubicación (se actualizan en el informe y en ClickUp) y sumar tareas nuevas (van a *Tareas nuevas*).
   Es el mismo documento en el informe, en la obra y en Presupuestos. El botón *Pedir materiales* abre el formulario de
   ClickUp precargado; los títulos de sus preguntas están en `src/lib/presupuestos/pedidoMateriales.ts`.
+- **Importar Excel o PDF** (`/presupuestos/importar`, en la compu): lee un presupuesto ajeno a la app (hasta 4 MB), busca cada
+  tarea en la lista madre y deja revisar antes de crearlo. El Excel se lee sin IA si tiene un encabezado reconocible; el PDF
+  siempre usa IA. Las tareas que no están, o que vienen en otra unidad, entran con el precio del archivo y van a *Tareas nuevas*.
+- **Misma tarea en varias ubicaciones**: *+ otra ubicación* debajo de la ubicación de cada ítem, o *+ ubicación* en la lista de tareas.
+- **Tareas a ClickUp** (requiere `041_presupuesto_clickup.sql`): crea en la lista de la obra una tarea con el nombre y la fecha del
+  presupuesto > una por rubro > una por ubicación > las tareas con unidad y cantidad. No envía precios. Al volver a enviar
+  actualiza lo que cambió y no repite; lo que se quitó del presupuesto se avisa, pero no se borra en ClickUp.
 
 ## Honorarios (en prueba)
 

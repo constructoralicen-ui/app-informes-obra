@@ -8,7 +8,7 @@ import { buscadorParecidas, opcionParecida } from "@/lib/presupuestos/parecidas"
 import { fechaCorta } from "@/lib/titulos";
 import { EdicionBase } from "@/components/presupuestos/EditarBase";
 import { SugerirPrecios } from "@/components/presupuestos/SugerirPrecio";
-import { ConfirmarTareas } from "@/components/presupuestos/ConfirmarTareas";
+import { ConfirmarInforme } from "@/components/presupuestos/ConfirmarInforme";
 
 // Confirmar también actualiza las tareas en ClickUp, que puede tardar
 export const maxDuration = 300;
@@ -51,7 +51,7 @@ export default async function PresupuestoInformePage({ params, searchParams }: P
       </div>
       <EdicionBase permitida={puedeBackPresupuestos(perfil)}>
       <SugerirPrecios sector="informe" origen={[informe.titulo ?? "Informe de visita", obra].filter(Boolean).join(" · ")}>
-      <ConfirmarTareas
+      <ConfirmarInforme
         key={tipo}
         informeId={id}
         tipo={tipo}

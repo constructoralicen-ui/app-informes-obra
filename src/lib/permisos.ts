@@ -27,7 +27,8 @@ export const puedeVerObras = (perfil: Perfil | null) => puedeVer(perfil, "inform
 
 /** Para los accesos del inicio: si el usuario entra a la página de ese enlace. */
 export function puedeVerEnlace(perfil: Perfil | null, href: string) {
-  if (href.startsWith("/obras")) return puedeVer(perfil, href.includes("tipo=semanal") ? "partes" : "informes");
+  if (href.startsWith("/informes/nuevo")) return puedeEditar(perfil, href.includes("tipo=semanal") ? "partes" : "informes");
+  if (href.startsWith("/obras")) return puedeVerObras(perfil);
   if (href.startsWith("/presupuestos/precios")) return puedeVer(perfil, "precios");
   if (href.startsWith("/presupuestos") || href.startsWith("/comparativas")) return puedeVer(perfil, "presupuestos");
   return true;

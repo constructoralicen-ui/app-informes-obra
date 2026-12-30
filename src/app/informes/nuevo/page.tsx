@@ -1,10 +1,12 @@
-import Link from "next/link";
 import { requerirSector, requerirSesion } from "@/lib/auth";
+import { BotonInicio } from "@/components/BotonInicio";
 import { CargaConObra } from "@/components/CargaConObra";
 import { sectorDe } from "@/lib/permisos";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
-/** Informe o parte nuevo desde el menú: la obra se elige acá, o se carga sin obra. */
+export const maxDuration = 120; // transcribir una duda grabada puede tardar
+
+/** Informe o parte nuevo desde el inicio: la obra se elige acá, o se carga sin obra. */
 export default async function NuevoSinObra({ searchParams }: PageProps<"/informes/nuevo">) {
   const tipo = tipoDe((await searchParams).tipo);
   const { supabase, user } = await requerirSesion();
@@ -17,8 +19,8 @@ export default async function NuevoSinObra({ searchParams }: PageProps<"/informe
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <div>
-        <Link href={`/obras?tipo=${tipo}`} className="text-sm text-slate-500 hover:underline">← {TIPOS[tipo].plural}</Link>
-        <h1 className="text-2xl font-bold">
+        <BotonInicio />
+        <h1 className="mt-3 text-2xl font-bold">
           Nuevo <span className={`rounded-lg px-2 ${TIPOS[tipo].chip}`}>{TIPOS[tipo].nombre.toLowerCase()}</span>
         </h1>
       </div>

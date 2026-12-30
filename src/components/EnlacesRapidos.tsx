@@ -2,7 +2,7 @@ import type { Enlace } from "@/lib/enlaces";
 
 /**
  * Formularios y páginas de afuera, en el inicio. Se cargan en Configuración. En la computadora es un recuadro como los demás
- * accesos; en el celular, una fila discreta de botones, para que resalten Informes y Parte semanal.
+ * accesos; en el celular, una fila discreta de botones, para que resalten los accesos de la app.
  */
 export function EnlacesRapidos({ enlaces }: { enlaces: Enlace[] }) {
   return (

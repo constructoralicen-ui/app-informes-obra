@@ -4,8 +4,9 @@ import { BotonSugerir } from "./SugerirPrecio";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { confirmarPresupuesto, type FilaConfirmada } from "@/app/informes/[id]/presupuesto/acciones";
+import type { ResultadoConfirmar } from "@/app/informes/[id]/presupuesto/acciones";
 import type { ConsumoMaterial } from "@/lib/presupuestos/calculo";
+import type { FilaConfirmada } from "@/lib/presupuestos/confirmar";
 import type { cargarMadre } from "@/lib/presupuestos/datos";
 import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
 import { claveUnidad } from "@/lib/presupuestos/parecidas";
@@ -13,30 +14,54 @@ import { claveTexto } from "@/lib/presupuestos/texto";
 import { EditarBase, useEditarBase, type CambioBase } from "./EditarBase";
 import type { Confianza, Sugerencia } from "@/lib/presupuestos/sugerir";
 
-type Rubros = Awaited<ReturnType<typeof cargarMadre>>;
+export type Rubros = Awaited<ReturnType<typeof cargarMadre>>;
 type TareaMadre = Rubros[number]["tareas"][number] & { rubro: Rubros[number] };
 
-interface TareaInforme {
+/** Tarea del informe o del archivo importado, como vino. */
+export interface TareaOriginal {
   id: string;
   titulo: string;
   rubro: string | null;
   unidad: string | null;
   cantidad: number | null;
   ubicacion: string;
+  /** Precios unitarios sin IVA que traía el archivo. */
+  material?: number | null;
+  mano_obra?: number | null;
+}
+
+export interface Inicial {
+  tarea: TareaOriginal;
+  opciones: string[];
+  /** Con cuál entra elegida; si no se indica, con la primera opción. */
+  elegida?: string | null;
+  rubro_id: string | null;
+  /** Lo que se sabe de la coincidencia sin preguntarle a la IA. */
+  confianza?: Confianza;
 }
 
 interface Props {
-  informeId: string;
+  /** De dónde vienen las tareas. */
+  fuente: "informe" | "archivo";
   tipo: "presupuesto" | "materiales";
   tituloInicial: string;
-  iniciales: { tarea: TareaInforme; opciones: string[]; rubro_id: string | null }[];
+  iniciales: Inicial[];
   rubros: Rubros;
   consumos: ConsumoMaterial[];
+  /** Con los precios que traía el archivo, en lugar de los de la lista madre. */
+  preciosDelArchivo?: boolean;
+  /** Le pide a la IA las tareas de la lista madre que corresponden. */
+  sugerencias: (ids: string[], signal: AbortSignal) => Promise<Record<string, Sugerencia>>;
+  /** Pedir las sugerencias al abrir; si no, con un botón y solo para las que no coinciden. */
+  sugerirAlEntrar: boolean;
+  guardar: (d: { tipo: "presupuesto" | "materiales"; titulo: string; filas: FilaConfirmada[] }) => Promise<ResultadoConfirmar>;
+  /** A dónde ir con el presupuesto guardado. */
+  destino: (id: string) => string;
 }
 
 interface Fila {
   key: string;
-  original: TareaInforme | null;
+  original: TareaOriginal | null;
   incluir: boolean;
   opciones: string[];
   /** Elegidas con el buscador: siguen a mano aunque se cambie a tarea nueva. */
@@ -52,6 +77,8 @@ interface Fila {
   material: string;
   manoObra: string;
   buscando: boolean;
+  /** Entró con la misma tarea de la lista madre: no hace falta revisarla. */
+  exacta: boolean;
   /** La persona ya eligió o escribió: las sugerencias de la IA no la pisan. */
   tocada: boolean;
 }
@@ -72,7 +99,7 @@ const ETIQUETA: Record<Confianza, { texto: string; clase: string }> = {
 
 let contador = 0;
 
-export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rubros, consumos }: Props) {
+export function ConfirmarTareas({ fuente, tipo, tituloInicial, iniciales, rubros, consumos, preciosDelArchivo = false, sugerencias: pedir, sugerirAlEntrar, guardar, destino }: Props) {
   const router = useRouter();
   const conPrecios = tipo === "presupuesto";
   const madre = useMemo(() => new Map<string, TareaMadre>(rubros.flatMap((r) => r.tareas.map((t) => [t.id, { ...t, rubro: r }] as const))), [rubros]);
@@ -85,7 +112,7 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
   const conMateriales = useMemo(() => new Set(consumos.map((c) => c.tarea_id)), [consumos]);
 
   /** Lo que se completa al elegir una tarea de la madre (o ninguna: tarea nueva). */
-  const eleccion = (original: TareaInforme | null, id: string | null): Partial<Fila> => {
+  const eleccion = (original: TareaOriginal | null, id: string | null): Partial<Fila> => {
     const m = id ? madre.get(id) : undefined;
     // La cantidad del informe sirve solo si está en la misma unidad que la tarea elegida
     const sirve = !!original && original.cantidad != null && (!m || !original.unidad || claveUnidad(original.unidad) === claveUnidad(m.unidad));
@@ -93,8 +120,8 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
       madre_id: m?.id ?? null,
       nombre: m?.nombre ?? original?.titulo ?? "",
       unidad: m?.unidad ?? original?.unidad?.toUpperCase() ?? "",
-      material: m ? numeroCampo(m.precio_material) : "",
-      manoObra: m ? numeroCampo(m.precio_mano_obra) : "",
+      material: numeroCampo(m ? m.precio_material : original?.material),
+      manoObra: numeroCampo(m ? m.precio_mano_obra : original?.mano_obra),
       buscando: false,
       ...(original ? { cantidad: sirve ? numeroCampo(original.cantidad, 3) : "" } : {}),
     };
@@ -107,13 +134,14 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
     return { ...e, nombre: f.nombre, cantidad: mismaUnidad ? f.cantidad : (e.cantidad ?? "") };
   };
 
-  const filaNueva = (original: TareaInforme | null, opciones: string[], rubro_id: string | null, key: string): Fila => ({
+  const filaNueva = (original: TareaOriginal | null, opciones: string[], rubro_id: string | null, key: string, confianza: Confianza | null = null, elegida: string | null = opciones[0] ?? null): Fila => ({
     key,
     original,
     incluir: true,
     opciones,
     buscadas: [],
-    confianza: null,
+    confianza,
+    exacta: confianza === "alta",
     madre_id: null,
     nombre: "",
     unidad: "",
@@ -124,23 +152,20 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
     manoObra: "",
     buscando: false,
     tocada: false,
-    ...eleccion(original, opciones[0] ?? null),
+    ...eleccion(original, elegida),
   });
 
   const [titulo, setTitulo] = useState(tituloInicial);
-  const [filas, setFilas] = useState<Fila[]>(() => iniciales.map((i) => filaNueva(i.tarea, i.opciones, i.rubro_id, i.tarea.id)));
-  const [ia, setIa] = useState<"buscando" | "lista" | "error">(iniciales.length && rubros.length ? "buscando" : "lista");
+  const [filas, setFilas] = useState<Fila[]>(() => iniciales.map((i) => filaNueva(i.tarea, i.opciones, i.rubro_id, i.tarea.id, i.confianza, i.elegida)));
+  const [soloRevisar, setSoloRevisar] = useState(false);
+  const [ia, setIa] = useState<"sin pedir" | "buscando" | "lista" | "error">(!iniciales.length || !rubros.length ? "lista" : sugerirAlEntrar ? "buscando" : "sin pedir");
   const [error, setError] = useState("");
   const [hecho, setHecho] = useState<{ id: string; avisos: string[] } | null>(null);
   const [guardando, iniciar] = useTransition();
 
-  useEffect(() => {
-    if (!iniciales.length || !rubros.length) return;
-    const corte = new AbortController();
-    fetch(`/api/informes/${informeId}/sugerencias`, { method: "POST", signal: corte.signal })
-      .then(async (r) => {
-        if (!r.ok) throw new Error();
-        const { sugerencias } = (await r.json()) as { sugerencias: Record<string, Sugerencia> };
+  const buscarConIA = (ids: string[], signal: AbortSignal) =>
+    pedir(ids, signal)
+      .then((sugerencias) => {
         setFilas((fs) =>
           fs.map((f) => {
             const s = f.original && sugerencias[f.original.id];
@@ -152,12 +177,19 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
         setIa("lista");
       })
       .catch(() => {
-        if (!corte.signal.aborted) setIa("error");
+        if (!signal.aborted) setIa("error");
       });
+
+  useEffect(() => {
+    if (!sugerirAlEntrar || !iniciales.length || !rubros.length) return;
+    const corte = new AbortController();
+    buscarConIA(iniciales.map((i) => i.tarea.id), corte.signal);
     return () => corte.abort();
     // Se pide una sola vez, al entrar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** Las que no coinciden justo y nadie tocó todavía. */
+  const paraIA = filas.filter((f) => f.original && f.incluir && !f.exacta && !f.tocada).map((f) => f.original!.id);
 
   const cambiar = (key: string, c: Partial<Fila>) => setFilas((fs) => fs.map((f) => (f.key === key ? { ...f, tocada: true, ...c } : f)));
   const agregar = () => setFilas((fs) => [...fs, { ...filaNueva(null, [], null, `n${contador++}`), buscando: true, tocada: true }]);
@@ -179,8 +211,11 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
     const m = f.madre_id ? madre.get(f.madre_id) : undefined;
     return !m || claveTexto(m.nombre) !== claveTexto(f.nombre) || claveUnidad(m.unidad) !== claveUnidad(f.unidad);
   };
+  /** En la lista madre, pero con el precio que traía el archivo. */
+  const propio = (f: Fila) => preciosDelArchivo && !esNueva(f) && (f.original?.material != null || f.original?.mano_obra != null);
   const precios = (f: Fila) => {
     const m = f.madre_id ? madre.get(f.madre_id) : undefined;
+    if (propio(f)) return { material: f.original!.material ?? 0, manoObra: f.original!.mano_obra ?? 0 };
     return m && !esNueva(f)
       ? { material: m.precio_material, manoObra: m.precio_mano_obra }
       : { material: leer(f.material) ?? 0, manoObra: leer(f.manoObra) ?? 0 };
@@ -200,24 +235,25 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
   const confirmar = () => {
     setError("");
     const datos: FilaConfirmada[] = elegidas.map((f) => ({
-      tarea_informe_id: f.original?.id ?? null,
+      tarea_informe_id: fuente === "informe" ? (f.original?.id ?? null) : null,
       madre_id: f.madre_id,
       nombre: f.nombre,
       unidad: f.unidad,
       cantidad: leer(f.cantidad),
       ubicacion: f.ubicacion,
       rubro_id: f.rubro_id || null,
-      precio_material: leer(f.material),
-      precio_mano_obra: leer(f.manoObra),
+      ...(propio(f)
+        ? { precio_propio: true, precio_material: precios(f).material, precio_mano_obra: precios(f).manoObra }
+        : { precio_material: leer(f.material), precio_mano_obra: leer(f.manoObra) }),
     }));
     iniciar(async () => {
       try {
-        const r = await confirmarPresupuesto(informeId, { tipo, titulo, filas: datos });
+        const r = await guardar({ tipo, titulo, filas: datos });
         if (!r.ok) return setError(r.mensaje);
         if (r.avisos.length) return setHecho(r);
-        router.push(`/informes/${informeId}?presupuesto=${r.id}#presupuestos`);
+        router.push(destino(r.id));
       } catch {
-        setError("Se cortó la conexión. Antes de reintentar, fijate en el informe si ya quedó guardado.");
+        setError("Se cortó la conexión. Antes de reintentar, fijate en Presupuestos si ya quedó guardado.");
       }
     });
   };
@@ -230,7 +266,7 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
         <ul className="list-disc space-y-1 pl-5 text-sm text-amber-700">
           {hecho.avisos.map((a, i) => <li key={i}>{a}</li>)}
         </ul>
-        <Link href={`/informes/${informeId}?presupuesto=${hecho.id}#presupuestos`} className="btn-primary">Ver en el informe</Link>
+        <Link href={destino(hecho.id)} className="btn-primary">Ver el presupuesto</Link>
       </div>
     );
 
@@ -246,16 +282,31 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
             <span className="text-celeste"><span className="mr-2 inline-block h-2 w-2 animate-ping rounded-full bg-celeste" />Buscando las tareas más parecidas…</span>
           ) : ia === "error" ? (
             <span className="text-amber-700">La IA no respondió: las sugerencias son por coincidencia de palabras.</span>
+          ) : ia === "sin pedir" && paraIA.length > 0 ? (
+            <button type="button" className="btn-secondary px-3 py-2" title="Compara el texto con toda la lista madre" onClick={() => { setIa("buscando"); buscarConIA(paraIA, new AbortController().signal); }}>
+              ✨ Buscar mejores coincidencias con IA ({paraIA.length})
+            </button>
           ) : (
             "Revisá cada tarea y confirmá al final."
           )}
         </p>
       </div>
 
+      {fuente === "archivo" && filas.some((f) => f.exacta) && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {[false, true].map((solo) => (
+            <button key={String(solo)} type="button" aria-pressed={soloRevisar === solo} onClick={() => setSoloRevisar(solo)}
+              className={`rounded-xl border px-3 py-1.5 ${soloRevisar === solo ? "border-celeste bg-teal-50 text-slate-900" : "border-slate-300 text-slate-600 hover:border-slate-400"}`}>
+              {solo ? `Para revisar (${filas.filter((f) => !f.exacta).length})` : `Todas (${filas.length})`}
+            </button>
+          ))}
+          <span className="text-slate-500">{filas.filter((f) => f.exacta).length} son iguales a las de la lista madre.</span>
+        </div>
+      )}
       {!filas.length && <p className="card text-sm text-slate-500">El informe no tiene tareas. Podés agregarlas acá abajo.</p>}
       {!rubros.length && <p className="card text-sm text-amber-700">La lista madre todavía no tiene tareas cargadas: todo va a quedar como tarea nueva.</p>}
 
-      {filas.map((f) => {
+      {filas.filter((f) => !soloRevisar || !f.exacta).map((f) => {
         const m = f.madre_id ? madre.get(f.madre_id) : undefined;
         const nueva = esNueva(f);
         const opciones = [...new Set([...f.opciones, ...f.buscadas, ...(m ? [m.id] : [])])].filter((id) => madre.has(id));
@@ -269,7 +320,7 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
                 <input type="checkbox" className="mt-1 h-4 w-4 accent-[#1ab6ce]" checked={f.incluir} onChange={(e) => cambiar(f.key, { incluir: e.target.checked })} aria-label={`Incluir ${f.original.titulo}`} />
               ) : null}
               <div className="min-w-0 flex-1">
-                <p className="text-xs uppercase tracking-wide text-slate-500">{f.original ? "Del informe" : "Tarea agregada"}</p>
+                <p className="text-xs uppercase tracking-wide text-slate-500">{f.original ? (fuente === "informe" ? "Del informe" : "Del archivo") : "Tarea agregada"}</p>
                 {f.original && (
                   <p className="font-semibold">
                     {f.original.titulo}
@@ -376,10 +427,11 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
                 )}
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                  {otraUnidad && <span className="text-amber-700">El informe dice {numeroCampo(f.original!.cantidad, 3)} {f.original!.unidad}: cargá la cantidad en {unidad}.</span>}
+                  {otraUnidad && <span className="text-amber-700">{fuente === "informe" ? "El informe" : "El archivo"} dice {numeroCampo(f.original!.cantidad, 3)} {f.original!.unidad}: cargá la cantidad en {unidad}.</span>}
                   {sinMateriales(f) && <span>Sin materiales cargados para esta tarea: no suma al listado.</span>}
                   {puedeBase && m && !nueva && <EditarBase tipo="tarea" id={m.id} onCambio={(c) => cambioEnMadre(m.id, c)}>Cambiar rubro o unidad en la lista madre</EditarBase>}
                   {m && !nueva && <BotonSugerir tipo="tarea" id={m.id} className="text-celeste hover:underline">Sugerir otro precio</BotonSugerir>}
+                  {propio(f) && <span>Con el precio del archivo.</span>}
                   {conPrecios && (
                     <span className="ml-auto text-sm">
                       {pesos(p.material + p.manoObra)} × {f.cantidad || "0"} = <b className="text-slate-800">{pesos((leer(f.cantidad) ?? 0) * (p.material + p.manoObra))}</b>
@@ -402,12 +454,12 @@ export function ConfirmarTareas({ informeId, tipo, tituloInicial, iniciales, rub
             {sinCantidad > 0 && <span className="text-amber-700"> · {sinCantidad} sin cantidad</span>}
             {incompletas > 0 && <span className="text-red-700"> · {incompletas} sin texto o unidad</span>}
           </p>
-          <p className="text-xs text-slate-500">Al confirmar, los cambios de texto, cantidad y ubicación pasan al informe y a ClickUp.</p>
+          <p className="text-xs text-slate-500">{fuente === "informe" ? "Al confirmar, los cambios de texto, cantidad y ubicación pasan al informe y a ClickUp." : "Al confirmar se crea el presupuesto y lo podés seguir editando."}</p>
           {error && <p className="mt-1 text-red-700" role="alert">{error}</p>}
         </div>
         {conPrecios && <p className="text-lg font-bold text-celeste">{pesos(neto)} <span className="text-xs font-normal text-slate-500">+ IVA</span></p>}
         <button type="button" className="btn-primary" disabled={guardando || !elegidas.length || incompletas > 0} onClick={confirmar}>
-          {guardando ? "Guardando y actualizando ClickUp…" : conPrecios ? "Confirmar y crear presupuesto" : "Confirmar y crear listado"}
+          {guardando ? (fuente === "informe" ? "Guardando y actualizando ClickUp…" : "Guardando…") : conPrecios ? "Confirmar y crear presupuesto" : "Confirmar y crear listado"}
         </button>
       </div>
     </div>

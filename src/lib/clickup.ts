@@ -9,13 +9,26 @@ function token() {
   return t;
 }
 
+/** Respuesta de error de ClickUp. */
+export class ErrorClickUp extends Error {
+  constructor(readonly estado: number, detalle: string, private readonly libera: number | null) {
+    super(`ClickUp respondió ${estado}: ${detalle}`);
+  }
+  /** ClickUp acepta una cantidad de pedidos por minuto: segundos hasta que vuelve a aceptar. Null si el error es otro. */
+  get espera() {
+    if (this.estado !== 429) return null;
+    const falta = this.libera ? Math.ceil(this.libera - Date.now() / 1000) + 1 : 60;
+    return Math.min(65, Math.max(2, falta));
+  }
+}
+
 /** Llamada a la API de ClickUp. Tira error si no responde bien. */
 export async function llamar<T>(ruta: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API}${ruta}`, {
     ...init,
     headers: { Authorization: token(), ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...init.headers },
   });
-  if (!res.ok) throw new Error(`ClickUp respondió ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new ErrorClickUp(res.status, await res.text(), Number(res.headers.get("x-ratelimit-reset")) || null);
   return (await res.json()) as T;
 }
 
@@ -325,6 +338,25 @@ export async function completarTareaClickUp(taskId: string, tarea: Tarea, extra:
   return { avisos };
 }
 
+/**
+ * Corrige en ClickUp solo lo que cambió en la app: el nombre, de qué tarea depende y los campos de `claves`.
+ * No toca la descripción ni nada de lo que se haya cargado allá. Si algo falla, tira error.
+ */
+export async function corregirTareaClickUp(
+  taskId: string,
+  cambios: { name?: string; parent?: string },
+  tarea: Tarea,
+  claves: ("obra" | "subobra" | "rubro" | "ubicacion" | "unidad" | "cantidad")[],
+  extra: { obra: string; contexto: ContextoLista },
+) {
+  if (Object.keys(cambios).length) await llamar(`/task/${taskId}`, { method: "PUT", body: JSON.stringify(cambios) });
+  const propios = claves.map((k) => buscarCampo(extra.contexto.campos, k)).filter((c): c is CampoClickUp => !!c);
+  const { custom_fields, vacios, avisos } = valoresCampos(tarea, { obra: extra.obra, encargadoClickUpId: null, contexto: { campos: propios, miembros: [] } });
+  for (const c of custom_fields) await cargarCampo(taskId, c);
+  for (const id of vacios) await llamar(`/task/${taskId}/field/${id}`, { method: "DELETE" });
+  return { avisos };
+}
+
 /** Carga un campo personalizado en una tarea que ya existe. */
 export async function cargarCampo(taskId: string, { id, ...valor }: ValorCampo) {
   await llamar(`/task/${taskId}/field/${id}`, { method: "POST", body: JSON.stringify(valor) });
@@ -612,4 +644,19 @@ export async function listasConCarpeta(conocidas: string[]): Promise<ListaClickU
     }),
   );
   return [...new Map(porEspacio.flat().map((l) => [l.id, l])).values()];
+}
+
+// ---------------- Dudas de los partes semanales ----------------
+
+/** Lista donde van las dudas, por su nombre en ClickUp (suelta dentro de un espacio). La eligió Licen el 30/12/2026. */
+const LISTA_DUDAS = "Tareas Generales";
+
+/** ID de la lista para las dudas de los partes, o null si no existe o la app no la ve. */
+export async function listaDudas(): Promise<string | null> {
+  const { teams } = await llamar<{ teams: { id: string }[] }>(`/team`);
+  const espacios = await Promise.all(teams.map((t) => llamar<{ spaces: { id: string }[] }>(`/team/${t.id}/space`)));
+  const listas = await Promise.all(
+    espacios.flatMap((e) => e.spaces).map((s) => llamar<{ lists: { id: string; name: string }[] }>(`/space/${s.id}/list`)),
+  );
+  return listas.flatMap((l) => l.lists).find((l) => normalizar(l.name) === normalizar(LISTA_DUDAS))?.id ?? null;
 }

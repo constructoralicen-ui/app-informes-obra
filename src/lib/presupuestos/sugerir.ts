@@ -32,6 +32,7 @@ export async function sugerirConIA(
   informeId: string | null,
   tareas: { id: string; titulo: string; rubro: string | null; unidad: string | null }[],
   madre: { id: string; nombre: string; unidad: string; rubro: string; subtitulo: string | null }[],
+  modelo = MODELO_CLAUDE,
 ): Promise<Record<string, Sugerencia>> {
   if (!tareas.length || !madre.length) return {};
   const client = new Anthropic({ maxRetries: 3 });
@@ -46,7 +47,7 @@ export async function sugerirConIA(
 
   const msg = await client.beta.messages
     .stream({
-      model: MODELO_CLAUDE,
+      model: modelo,
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",

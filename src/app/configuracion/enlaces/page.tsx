@@ -12,7 +12,7 @@ export default async function EnlacesPage({ searchParams }: PageProps<"/configur
   const filas = [...(enlaces.length ? enlaces : INICIALES), ...Array.from({ length: LIBRES }, (): Enlace => ({ nombre: "", href: "" }))];
   return (
     <form key={JSON.stringify(enlaces)} action={guardarEnlaces} className="card space-y-4">
-      <p className="text-sm text-slate-600">Aparecen en el inicio, en un recuadro dentro de Obras, para todos los usuarios. Para sacar uno, borrá su dirección y guardá.</p>
+      <p className="text-sm text-slate-600">Aparecen en el inicio, en un recuadro dentro de Oficina técnica, para todos los usuarios. Para sacar uno, borrá su dirección y guardá.</p>
       {filas.map((e, n) => (
         <div key={n} className="grid gap-2 sm:grid-cols-[14rem_minmax(0,1fr)]">
           <input name="nombre" defaultValue={e.nombre} aria-label={`Nombre del enlace ${n + 1}`} placeholder="Nombre" className="input" />
