@@ -614,6 +614,38 @@ export async function tareasDeLista<T extends { name: string }>(listId: string):
 
 export const nombresDeTareas = async (listId: string) => (await tareasDeLista(listId)).map((t) => t.name);
 
+// ---------------- Listas de obra ----------------
+
+export type ListaClickUp = { id: string; nombre: string; carpeta: string | null };
+type CarpetaRemota = { id: string; name: string; lists?: ({ id: string; name: string } | string)[] };
+
+/** Todas las listas de los espacios donde está, dentro de una carpeta, alguna de las listas indicadas. */
+export async function listasConCarpeta(conocidas: string[]): Promise<ListaClickUp[]> {
+  const pedir = <T,>(ruta: string) => llamar<T>(ruta, { signal: AbortSignal.timeout(15_000) });
+  const { teams } = await pedir<{ teams: { id: string }[] }>("/team");
+  const espacios = (await Promise.all(teams.map((t) => pedir<{ spaces: { id: string }[] }>(`/team/${t.id}/space?archived=false`)))).flatMap((r) => r.spaces);
+  const porEspacio = await Promise.all(
+    espacios.map(async ({ id }) => {
+      // Las subcarpetas vienen en la misma respuesta, al mismo nivel que las demás
+      const { folders } = await pedir<{ folders: CarpetaRemota[] }>(`/space/${id}/folder?archived=false`);
+      const listas = (
+        await Promise.all(
+          folders.map(async (c) => {
+            const propias = c.lists?.length && c.lists.every((l) => typeof l === "object")
+              ? (c.lists as { id: string; name: string }[])
+              : (await pedir<{ lists: { id: string; name: string }[] }>(`/folder/${c.id}/list?archived=false`)).lists;
+            return propias.map((l) => ({ id: l.id, nombre: l.name.trim(), carpeta: c.name as string | null }));
+          }),
+        )
+      ).flat();
+      if (!listas.some((l) => conocidas.includes(l.id))) return [];
+      const sueltas = await pedir<{ lists: { id: string; name: string }[] }>(`/space/${id}/list?archived=false`);
+      return [...listas, ...sueltas.lists.map((l) => ({ id: l.id, nombre: l.name.trim(), carpeta: null }))];
+    }),
+  );
+  return [...new Map(porEspacio.flat().map((l) => [l.id, l])).values()];
+}
+
 // ---------------- Dudas de los partes semanales ----------------
 
 /** Lista donde van las dudas, por su nombre en ClickUp (suelta dentro de un espacio). La eligió Licen el 30/12/2026. */

@@ -6,7 +6,7 @@ import { Numero } from "@/components/Numero";
 /** En el inicio: lo que espera aprobación, con un acceso a cada cosa. Si no hay nada, no se muestra. */
 export async function PorAprobar() {
   const pendientes = await pendientesPorAprobar();
-  const secciones = gruposConfiguracion(false).flatMap((g) => g.secciones).filter((s) => s.aviso && pendientes[s.aviso]);
+  const secciones = gruposConfiguracion(true).filter((g) => g.nombre === "Por aprobar").flatMap((g) => g.secciones).filter((s) => s.aviso && pendientes[s.aviso]);
   if (!secciones.length) return null;
   return (
     <section className="card flex flex-wrap items-center gap-2 py-3 text-sm">

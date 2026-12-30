@@ -18,6 +18,7 @@ const GRUPOS: { nombre: string; icono: string; secciones: Seccion[] }[] = [
     nombre: "Por aprobar",
     icono: "✅",
     secciones: [
+      { href: "/configuracion/aprobar/obras-nuevas", texto: "Obras nuevas", titulo: "Obras nuevas de ClickUp", detalle: "Las que están en ClickUp y no en la app", admin: true, aviso: "obras" },
       { href: "/configuracion/aprobar/tareas-nuevas", texto: "Tareas nuevas", detalle: "Tareas que no estaban en la planilla madre", aviso: "tareas" },
       { href: "/configuracion/aprobar/precios-sugeridos", texto: "Precios sugeridos", detalle: "Precios que propusieron los usuarios", aviso: "precios" },
       { href: "/configuracion/aprobar/altas-clickup", texto: "Contratistas y proveedores", titulo: "Contratistas y proveedores nuevos", detalle: "Los de las comparativas que no están en ClickUp", aviso: "altas" },
