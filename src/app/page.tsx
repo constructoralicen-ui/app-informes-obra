@@ -67,6 +67,18 @@ const GRUPOS: { titulo: string; href?: string; enlaces?: boolean; accesos: Acces
       },
     ],
   },
+  {
+    titulo: "Administración",
+    accesos: [
+      {
+        href: "/honorarios",
+        nombre: "Honorarios",
+        detalle: "Calcular el mes y repartirlo por obra",
+        icono: "M3 6h18v12H3zM12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6M6 9.5v5M18 9.5v5",
+        fondo: AZUL,
+      },
+    ],
+  },
 ];
 
 /** Para quien puede ver informes o partes pero no cargarlos. */

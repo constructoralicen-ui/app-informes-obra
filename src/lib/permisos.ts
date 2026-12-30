@@ -31,5 +31,6 @@ export function puedeVerEnlace(perfil: Perfil | null, href: string) {
   if (href.startsWith("/obras")) return puedeVerObras(perfil);
   if (href.startsWith("/presupuestos/precios")) return puedeVer(perfil, "precios");
   if (href.startsWith("/presupuestos") || href.startsWith("/comparativas")) return puedeVer(perfil, "presupuestos");
+  if (href.startsWith("/honorarios")) return perfil?.rol === "admin";
   return true;
 }

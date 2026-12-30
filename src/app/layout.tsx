@@ -49,6 +49,7 @@ async function Encabezado() {
             {obras && <Link href="/obras" className={link}>Obras</Link>}
             {presupuestos && <Link href="/presupuestos" className={link}>Presupuestos</Link>}
             {presupuestos && <Link href="/comparativas" className={link}>Comparativas</Link>}
+            {esAdmin && <Link href="/honorarios" className={link}>Honorarios</Link>}
             {esAdmin && <Link href="/documentos" className={link}>Documentos</Link>}
             {configuracion && <Link href="/configuracion" className={link}>Configuración</Link>}
             <MenuUsuario nombre={nombre} />
