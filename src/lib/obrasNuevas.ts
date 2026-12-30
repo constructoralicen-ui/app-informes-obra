@@ -42,6 +42,8 @@ export interface ObraAsociada {
   opcion: string | null;
   /** false: la opción es una sugerencia, falta que la confirmen. */
   confirmada: boolean;
+  /** Otra obra que sale con la misma opción. */
+  comparte: string | null;
 }
 
 /** Como opcionUnica, pero "P464" y "464" son el mismo lote, y "Marquez" y "Marqués" la misma palabra. */
@@ -51,23 +53,39 @@ function unica(nombre: string, opciones: string[]) {
   return i < 0 ? null : opciones[i];
 }
 
+/** Listas y opciones que no se reconocen por el nombre, o se reconocerían mal. Las confirmó Licen el 30/12/2026. */
+const CONFIRMADAS: Record<string, string> = {
+  "SOM (P) - Casa Walter Catan": "SOM(P) - CANALES 5107 (WALTER)",
+  "SOM - Predio Spa": "SMR - SPA",
+  "UTH - Lima 265 4to piso": "UTH - LIMA 265 - SG",
+};
+function opcionConfirmada(lista: string | null, opciones: string[]) {
+  const par = lista && Object.entries(CONFIRMADAS).find(([l]) => normalizar(l) === normalizar(lista));
+  return (par && opciones.find((x) => normalizar(x) === normalizar(par[1]))) || null;
+}
+
 /** Con qué opción del desplegable Obra salen las tareas de cada obra: la anotada en mapa_obras o la que se llama igual que la obra. */
 function asociar({ listas, opciones }: Pick<Leido, "listas" | "opciones">, obras: ObraApp[], mapa: Record<string, string>): ObraAsociada[] {
   const exacta = (o: ObraApp) => opciones.find((x) => normalizar(x) === normalizar(mapa[o.nombre] ?? o.nombre)) ?? null;
   const usadas = new Set(obras.map(exacta));
   const libres = opciones.filter((x) => !usadas.has(x));
-  return obras.map((o) => {
+  const todas = obras.map((o) => {
     const segura = exacta(o);
+    const nombreLista = listas.find((l) => l.id === o.clickup_list_id)?.nombre ?? null;
+    // Si la obra ya se llama como su lista, vale lo que hayan anotado en la app
+    const fija = nombreLista === o.nombre && mapa[o.nombre] ? null : opcionConfirmada(nombreLista, opciones);
+    const opcion = fija ?? segura ?? unica(mapa[o.nombre] ?? o.nombre, libres);
     return {
       id: o.id,
       nombre: o.nombre,
       activa: o.activa,
       lista: o.clickup_list_id,
-      nombreLista: listas.find((l) => l.id === o.clickup_list_id)?.nombre ?? null,
-      opcion: segura ?? unica(mapa[o.nombre] ?? o.nombre, libres),
-      confirmada: !!segura,
+      nombreLista,
+      opcion,
+      confirmada: !!opcion && opcion === segura,
     };
   });
+  return todas.map((o) => ({ ...o, comparte: (o.opcion && todas.find((x) => x.id !== o.id && x.opcion === o.opcion)?.nombre) || null }));
 }
 
 /** Lo que falta sumar. No incluye las ignoradas. */
@@ -86,8 +104,9 @@ export function obrasNuevas(leido: Pick<Leido, "listas" | "opciones">, obras: Ob
   const usadas = new Set<string>();
 
   const todas: ObraNueva[] = leido.listas.filter((l) => !vinculadas.has(l.id)).map((lista) => {
-    const elegida = unica(lista.nombre, [...sinLista.map((o) => o.nombre), ...opciones]);
-    const obra = sinLista.find((o) => o.nombre === elegida);
+    const fija = opcionConfirmada(lista.nombre, leido.opciones);
+    const elegida = fija ?? unica(lista.nombre, [...sinLista.map((o) => o.nombre), ...opciones]);
+    const obra = sinLista.find((o) => (fija ? iguales(enClickUp[o.nombre] ?? o.nombre, fija) : o.nombre === elegida));
     const opcion = obra ? null : elegida;
     if (opcion) usadas.add(opcion);
     return {
@@ -126,7 +145,10 @@ export async function cargarObrasNuevas(supabase: SupabaseClient, recien?: Leido
   const leido = recien ?? parsear<Leido>(valor(LEIDO), { at: 0, listas: [], opciones: [] });
   const ignoradas = parsear<string[]>(valor(IGNORADAS), []);
   const mapa = parsear<Record<string, string>>(valor("mapa_obras"), {});
-  return { leido, obras: asociar(leido, obras!, mapa), ...obrasNuevas(leido, obras!, mapa, ignoradas) };
+  const asociadas = asociar(leido, obras!, mapa);
+  // Sin haber leído el desplegable no se puede saber si falta algo
+  const porConfirmar = leido.opciones.length ? asociadas.filter((o) => o.activa && !o.confirmada && (o.lista || o.opcion)) : [];
+  return { leido, obras: asociadas, porConfirmar, ...obrasNuevas(leido, obras!, mapa, ignoradas) };
 }
 
 /** Como cargarObrasNuevas, pero leyendo ClickUp antes si lo guardado tiene más de un minuto. */

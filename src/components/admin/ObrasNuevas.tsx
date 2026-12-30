@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { Resultado } from "@/app/acciones";
+import { vincularObra, type Resultado } from "@/app/acciones";
 import { buscarObrasNuevas, ignorarObra, sumarObra } from "@/app/configuracion/aprobar/obras-nuevas/acciones";
 import type { ObraAsociada, ObraNueva } from "@/lib/obrasNuevas";
 import { Aviso } from "./Aviso";
 import { CampoOpcion } from "./CampoOpcion";
 
 /** Las obras de ClickUp que faltan en la app, para sumarlas o descartarlas. */
-export function ObrasNuevas({ nuevas, ignoradas, sinLista, opciones }: { nuevas: ObraNueva[]; ignoradas: ObraNueva[]; sinLista: ObraAsociada[]; opciones: string[] }) {
+export function ObrasNuevas({ porConfirmar, nuevas, ignoradas, sinLista, opciones }: { porConfirmar: ObraAsociada[]; nuevas: ObraNueva[]; ignoradas: ObraNueva[]; sinLista: ObraAsociada[]; opciones: string[] }) {
   // El aviso va acá arriba: al sumar una obra, su recuadro desaparece
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [ocupado, iniciar] = useTransition();
@@ -29,7 +29,10 @@ export function ObrasNuevas({ nuevas, ignoradas, sinLista, opciones }: { nuevas:
         {ocupado ? "Un momento…" : "Buscar de nuevo en ClickUp"}
       </button>
       {resultado && <Aviso {...resultado} />}
-      {!nuevas.length && <p className="card text-sm text-slate-500">No hay obras nuevas para sumar.</p>}
+      {!nuevas.length && !porConfirmar.length && <p className="card text-sm text-slate-500">No hay obras nuevas ni vinculaciones para revisar.</p>}
+      {porConfirmar.length > 0 && <h2 className="text-lg font-semibold">Vinculaciones para confirmar ({porConfirmar.length})</h2>}
+      {porConfirmar.map((o) => <Vinculacion key={`${o.id}:${o.opcion}`} obra={o} opciones={opciones} ocupado={ocupado} hacer={hacer} />)}
+      {nuevas.length > 0 && <h2 className="text-lg font-semibold">Obras nuevas ({nuevas.length})</h2>}
       {nuevas.map((o) => <Propuesta key={o.clave} obra={o} sinLista={sinLista} opciones={opciones} ocupado={ocupado} hacer={hacer} />)}
       {ignoradas.length > 0 && (
         <details className="card py-3 text-sm">
@@ -45,6 +48,25 @@ export function ObrasNuevas({ nuevas, ignoradas, sinLista, opciones }: { nuevas:
         </details>
       )}
     </div>
+  );
+}
+
+/** Una obra de la app a la que le falta confirmar su opción del desplegable Obra. */
+function Vinculacion({ obra, opciones, ocupado, hacer }: { obra: ObraAsociada; opciones: string[]; ocupado: boolean; hacer: (accion: () => Promise<Resultado>) => void }) {
+  const [opcion, setOpcion] = useState(obra.opcion ?? "");
+  return (
+    <form
+      onSubmit={(e) => { e.preventDefault(); hacer(() => vincularObra(obra.id, obra.lista ?? "", opcion)); }}
+      className="card grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+    >
+      <div className="min-w-0 self-center">
+        <p className="break-words font-semibold">{obra.nombre}</p>
+        {obra.nombreLista && obra.nombreLista !== obra.nombre && <p className="break-words text-xs text-slate-500">Lista de ClickUp: {obra.nombreLista}</p>}
+        <p className="text-xs text-slate-500">{obra.opcion ? "Esta opción del desplegable parece ser la suya." : "Ninguna opción del desplegable se le parece: elegila."}</p>
+      </div>
+      <CampoOpcion opciones={opciones} valor={opcion} cambiar={setOpcion} obra={obra.nombre} />
+      <button disabled={ocupado || !opcion} className="btn-primary disabled:opacity-40">Vincular</button>
+    </form>
   );
 }
 

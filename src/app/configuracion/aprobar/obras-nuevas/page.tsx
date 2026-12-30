@@ -4,14 +4,14 @@ import { ObrasNuevas } from "@/components/admin/ObrasNuevas";
 
 export default async function ObrasNuevasPage() {
   const { supabase } = await requerirAdmin();
-  const { leido, obras, nuevas, ignoradas } = await obrasAlDia(supabase);
+  const { leido, obras, porConfirmar, nuevas, ignoradas } = await obrasAlDia(supabase);
   return (
     <section className="space-y-4">
       <p className="text-sm text-slate-500">
-        Obras que están en ClickUp y todavía no en la app. Revisá el nombre y sumalas con un toque; si es una lista que no corresponde a una obra, tocá «No es una obra».
+        Cuando en ClickUp aparece una lista de obra o una opción nueva en el desplegable Obra, acá se sugiere cómo sumarla o vincularla. Si no corresponde a una obra, tocá «No es una obra».
       </p>
       {leido.error && <p className="card text-sm text-amber-800">No se pudo leer ClickUp, así que esto puede estar desactualizado. {leido.error}</p>}
-      <ObrasNuevas nuevas={nuevas} ignoradas={ignoradas} opciones={leido.opciones} sinLista={obras.filter((o) => !o.lista)} />
+      <ObrasNuevas porConfirmar={porConfirmar} nuevas={nuevas} ignoradas={ignoradas} opciones={leido.opciones} sinLista={obras.filter((o) => !o.lista)} />
     </section>
   );
 }

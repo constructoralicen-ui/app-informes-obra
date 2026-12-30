@@ -9,9 +9,9 @@ async function contarObrasNuevas() {
   const { supabase, perfil } = await sesionActual();
   if (perfil?.rol !== "admin") return 0;
   try {
-    const { leido, nuevas } = await cargarObrasNuevas(supabase);
+    const { leido, nuevas, porConfirmar } = await cargarObrasNuevas(supabase);
     if (vencido(leido, 10)) after(() => actualizarObrasNuevas().catch((e) => console.error("Obras nuevas de ClickUp", e)));
-    return nuevas.length;
+    return nuevas.length + porConfirmar.length;
   } catch (e) {
     console.error("No se pudieron contar las obras nuevas", e);
     return 0;

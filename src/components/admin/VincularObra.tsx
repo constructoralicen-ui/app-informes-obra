@@ -35,6 +35,7 @@ export function VincularObra({ obra, opciones }: { obra: ObraAsociada; opciones:
         <b>{obra.nombre}</b> {!obra.activa && <span className="text-xs text-slate-400">(archivada)</span>}{" "}
         {guardada ? <span className="text-xs text-emerald-700">✓ vinculada</span> : <span className="text-xs text-amber-600">sin lista</span>}
         {!obra.confirmada && <span className="block text-xs text-amber-600">{obra.opcion ? "Opción sugerida: revisala y guardá" : "Falta elegir la opción del desplegable"}</span>}
+        {obra.comparte && <span className="block text-xs text-amber-600">{obra.comparte} usa la misma opción</span>}
       </span>
       <label className="min-w-0">
         <span className="label">Lista de ClickUp</span>

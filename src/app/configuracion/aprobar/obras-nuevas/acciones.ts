@@ -70,10 +70,10 @@ export async function buscarObrasNuevas(): Promise<Resultado> {
   const { supabase } = await requerirAdmin();
   try {
     await actualizarObrasNuevas();
-    const { leido, nuevas } = await cargarObrasNuevas(supabase);
+    const { leido, nuevas, porConfirmar } = await cargarObrasNuevas(supabase);
     refrescar();
     if (leido.error) return { ok: false, mensaje: `No se pudo leer ClickUp: ${leido.error}` };
-    return { ok: true, mensaje: nuevas.length ? `Hay ${nuevas.length} para revisar.` : "No hay obras nuevas en ClickUp." };
+    return { ok: true, mensaje: nuevas.length + porConfirmar.length ? `Hay ${nuevas.length + porConfirmar.length} para revisar.` : "No hay nada nuevo en ClickUp." };
   } catch (e) {
     return { ok: false, mensaje: `No se pudo buscar: ${e instanceof Error ? e.message : "error"}` };
   }
