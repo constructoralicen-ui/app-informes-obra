@@ -32,7 +32,7 @@ const SEVERIDAD: Record<string, string> = {
 
 export default async function InformePage({ params, searchParams }: PageProps<"/informes/[id]">) {
   const { id } = await params;
-  const { presupuesto, dudas } = await searchParams;
+  const { presupuesto, dudas, encargado } = await searchParams;
   const dudasEnviadas = Number(dudas) || 0;
   const { supabase, user } = await requerirSesion();
   // Una sola consulta, que también dice de qué lista de ClickUp leer los desplegables mientras carga el resto
@@ -117,6 +117,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
       {dudasEnviadas > 0 && (
         <p role="status" className="no-print rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
           {dudasEnviadas === 1 ? "La duda para la semana próxima ya está en ClickUp." : `Las ${dudasEnviadas} dudas para la semana próxima ya están en ClickUp.`} No forman parte de este parte.
+          {encargado === "no" && " Quedaron sin Encargado: en ClickUp no hay ninguno que se llame como tu usuario."}
         </p>
       )}
 
