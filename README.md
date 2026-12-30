@@ -20,8 +20,9 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
   metadatos en la descripción.
 - **Informe** moderno en pantalla, con botón para descargar en PDF.
 - **Prioridad** en cada foto de un informe (opcional): va en las notas y la IA la pone en las tareas, que la llevan a ClickUp.
-- **Dudas para la semana próxima** en el parte semanal: cada renglón o audio se crea como tarea en la lista *Tareas Generales* de ClickUp
-  (se busca por nombre, `listaDudas`). No se guardan en el parte ni pasan por la IA que lo arma.
+- **Dudas para la semana próxima** en el parte semanal: crean en ClickUp una tarea en estado *Trabado* con cada duda (renglón o audio) como subtarea,
+  y quien cargó el parte como *Encargado* (`src/lib/dudas.ts`). La lista se elige en *Configuración > ClickUp*; si no, *Tareas Generales*.
+  No se guardan en el parte ni pasan por la IA que lo arma.
 - **SubObra** obligatoria en cada foto al cargar un informe o parte (requiere `035_subobras_informe.sql`), entre las de la obra elegida. Las opciones
   salen de ClickUp; de qué obra es cada una lo dicen el comienzo de su nombre (`src/lib/subobras.ts`) y, si no está ahí, la guía Excel.
 - **Compartir un parte**: el PDF, las fotos originales sueltas (de Google si ya se mudaron) y el nombre de la obra como texto, en ese orden y cada uno en su envío: mezcladas con el PDF, WhatsApp muestra las fotos como documentos. Chrome comparte hasta
