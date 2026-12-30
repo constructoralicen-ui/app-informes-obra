@@ -64,3 +64,13 @@ export function ZoomTabla({ columnas: c }: { columnas: Columnas }) {
     </div>
   );
 }
+
+/** Flecha que contrae o expande las filas de IVA a tiempo para inicio. */
+export function BotonCondiciones({ abiertas, onCambio }: { abiertas: boolean; onCambio: (abiertas: boolean) => void }) {
+  return (
+    <button type="button" onClick={() => onCambio(!abiertas)} aria-expanded={abiertas} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-semibold hover:text-celeste">
+      <span aria-hidden className={`text-xs transition-transform ${abiertas ? "" : "-rotate-90"}`}>▾</span>
+      <span>IVA Y CONDICIONES{!abiertas && <span className="block text-xs font-normal text-slate-500">Factura, anticipo, forma de pago y tiempos</span>}</span>
+    </button>
+  );
+}

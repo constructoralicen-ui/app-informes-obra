@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   COSTO_FINAL,
   FILAS_CONDICIONES,
@@ -17,7 +18,7 @@ import {
 } from "@/lib/comparativas/calculo";
 import type { ComparativaDB } from "@/lib/comparativas/datos";
 import { pesos } from "@/lib/presupuestos/formato";
-import { AnchosColumnas, BotonUnitario, BotonUnitarios, EncabezadoPrecios, ZoomTabla } from "./ColumnasPrecio";
+import { AnchosColumnas, BotonCondiciones, BotonUnitario, BotonUnitarios, EncabezadoPrecios, ZoomTabla } from "./ColumnasPrecio";
 import { useColumnas } from "./useColumnas";
 
 /** Ancho de unidad y cantidad. */
@@ -28,6 +29,7 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
   const tareas = todas.filter((t) => t.nombre.trim());
   const proveedores = proveedoresCargados(c.proveedores, tareas);
   const [columnas, medir] = useColumnas(proveedores.map((p) => p.id), FIJAS.reduce((a, b) => a + b));
+  const [verCondiciones, setVerCondiciones] = useState(false);
   const totales = new Map(proveedores.map((p) => [p.id, totalesDe(tareas, p)]));
   const nombre = (id: string) => nombreProveedor(c.proveedores.find((p) => p.id === id)!, c.proveedores.findIndex((p) => p.id === id));
   /** Un total con tareas sin cotizar no se puede comparar con los demás. */
@@ -114,10 +116,14 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
           </tbody>
           <tbody className="divide-y divide-slate-200 border-t-2 border-slate-300 text-slate-600">
             <tr>
+              <td colSpan={3}><BotonCondiciones abiertas={verCondiciones} onCambio={setVerCondiciones} /></td>
+              {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l-2 border-slate-400/70" />)}
+            </tr>
+            {verCondiciones && <tr>
               <td colSpan={3} className="px-3 py-2.5">IVA</td>
               {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l-2 border-slate-400/70 px-3 text-right">{porcentaje(p.iva * 100)}</td>)}
-            </tr>
-            {condiciones.map((f) => (
+            </tr>}
+            {verCondiciones && condiciones.map((f) => (
               <tr key={f.clave}>
                 <td colSpan={3} className="px-3 py-2.5">{f.texto}</td>
                 {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className="border-l-2 border-slate-400/70 px-3 text-right">{textoCondicion(p, f.clave) || "—"}</td>)}
