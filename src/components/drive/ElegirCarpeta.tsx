@@ -55,7 +55,7 @@ export function ElegirCarpeta({ tipo, actual, puede }: { tipo: TipoDocumento; ac
       <span className="min-w-48 flex-1">
         <span className="block font-semibold">{NOMBRE_TIPO[tipo]}</span>
         <span className="text-sm text-slate-500">{actual ? `📁 ${actual.nombre} › Obra${tipo === "comparativa" ? " › Rubro" : ""}` : "Sin carpeta: no se guardan en Drive"}</span>
-        {actual && <span className="block text-xs text-slate-500">{seGuardaSolo(tipo) ? "Se guardan solas" : "Se guardan cuando tocás Guardar en Drive"}</span>}
+        {actual && <span className="block text-xs text-slate-500">{seGuardaSolo(tipo) ? "Se guardan solas al finalizarlas" : "Se guardan cuando tocás Guardar en Drive"}</span>}
       </span>
       {puede && (
         <button type="button" className="btn-secondary" onClick={() => { setAbierto(true); setResultado(null); ir([RAIZ]); }}>

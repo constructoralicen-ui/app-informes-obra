@@ -8,8 +8,10 @@ export const NOMBRE_TIPO: Record<TipoDocumento, string> = {
   parte: "Partes semanales",
 };
 
-/** Lo único que se guarda solo en Drive. El resto se guarda cuando alguien toca "Guardar en Drive". */
+/** Lo único que se guarda solo en Drive, al finalizarse. El resto se guarda cuando alguien toca "Guardar en Drive". */
 export const seGuardaSolo = (tipo: TipoDocumento) => tipo === "comparativa";
+
+export const SIN_CERRAR = "El PDF se guarda en Drive cuando la comparativa se finaliza con un ganador elegido.";
 
 /** Mensaje de un error para mostrar en pantalla. */
 export function errorDe(e: unknown) {
@@ -29,4 +31,4 @@ export interface EnlaceDrive {
   enlace: string;
 }
 
-export type ResultadoEnlaces = { ok: true; enlaces: EnlaceDrive[]; guardado: string } | { ok: false; mensaje: string };
+export type ResultadoEnlaces = { ok: true; enlaces: EnlaceDrive[]; guardado: string; aviso?: string } | { ok: false; mensaje: string };

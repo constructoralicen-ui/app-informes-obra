@@ -44,6 +44,7 @@ export function BotonDrive({ tipo, id, className = "btn-secondary" }: { tipo: Ti
                   <a href={e.enlace} target="_blank" rel="noreferrer" className="btn-secondary">Abrir ↗</a>
                 </div>
               ))}
+              {r.aviso && <p className="text-sm text-amber-700">{r.aviso}</p>}
               {!seGuardaSolo(tipo) && <p className="text-sm text-slate-600">Si después lo cambiás en la app, volvé a tocar el botón para actualizarlo en Drive.</p>}
               <p className="text-xs text-slate-500">
                 Guardado en Drive: {fechaHora(r.guardado)} · El enlace lo puede abrir solo quien tenga acceso a esa carpeta en Google Drive

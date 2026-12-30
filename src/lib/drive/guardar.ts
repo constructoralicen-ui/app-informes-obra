@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { leerConexion, tokenDe, type Conexion } from "./conexion";
 import { FUENTES, MIME, TIPOS_ACTIVOS, type DocumentoDrive } from "./documentos";
 import { copiarArchivo, crearCarpeta, ErrorDrive, leerArchivo, listarCarpeta, reservarId, subirArchivo } from "./google";
-import { errorDe, seGuardaSolo, type EnlaceDrive, type Formato, type TipoDocumento } from "./tipos";
+import { errorDe, seGuardaSolo, SIN_CERRAR, type EnlaceDrive, type Formato, type TipoDocumento } from "./tipos";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const ESPERA = 15_000;
@@ -94,6 +94,8 @@ export async function guardarEnDrive(tipo: TipoDocumento, id: string, { ordenar 
     const c = await leerConexion();
     const raiz = c?.carpetas[tipo];
     if (!c?.refresh_token || !raiz) return { ok: false, mensaje: "Falta elegir la carpeta de Google Drive en Configuración > Google Drive." };
+    const { cerrado } = FUENTES[tipo] ?? {};
+    if (cerrado && !(await cerrado(db, id))) return { ok: false, mensaje: SIN_CERRAR };
     await tomarTurno(db, tipo, id);
     turno = true;
     const inicio = ahora(); // lo que cambie desde acá queda pendiente
@@ -200,8 +202,8 @@ export async function carpetaDeObra(db: SupabaseClient, token: string, raiz: str
   return elegida;
 }
 
-/** Enlaces de un documento; si no estaba guardado o le faltan cambios, lo guarda primero. */
-export async function enlacesDe(tipo: TipoDocumento, id: string): Promise<{ enlaces: EnlaceDrive[]; guardado: string }> {
+/** Enlaces de un documento; si no estaba guardado o le faltan cambios, lo guarda primero. Si está abierto, da el último que se guardó. */
+export async function enlacesDe(tipo: TipoDocumento, id: string): Promise<{ enlaces: EnlaceDrive[]; guardado: string; aviso?: string }> {
   const db = createAdminClient();
   const leer = () =>
     Promise.all([
@@ -210,14 +212,18 @@ export async function enlacesDe(tipo: TipoDocumento, id: string): Promise<{ enla
     ]);
   // Los Excel que se guardaban antes siguen en Drive, pero ya no se actualizan: no se ofrecen
   let [{ data: doc }, { data: archivos }] = await leer();
-  if (!alDia(doc) || !archivos?.length || nombreViejo(tipo, archivos[0].nombre)) {
+  const { cerrado } = FUENTES[tipo] ?? {};
+  const abierto = !!cerrado && !(await cerrado(db, id));
+  if (abierto && !archivos?.some((a) => a.enlace)) throw new Error(SIN_CERRAR);
+  if (!abierto && (!alDia(doc) || !archivos?.length || nombreViejo(tipo, archivos[0].nombre))) {
     const r = await guardarEnDrive(tipo, id);
     if (!r.ok) throw new Error(r.mensaje);
     [{ data: doc }, { data: archivos }] = await leer();
   }
   return {
     enlaces: (archivos ?? []).flatMap((a) => (a.enlace ? [{ formato: a.formato, nombre: a.nombre, enlace: a.enlace }] : [])),
-    guardado: doc?.guardado_at ?? ahora(),
+    guardado: (abierto ? archivos?.[0]?.subido_at : doc?.guardado_at) ?? ahora(),
+    ...(abierto ? { aviso: "La comparativa está abierta: este es el último PDF que se guardó. Se actualiza al finalizarla." } : {}),
   };
 }
 
