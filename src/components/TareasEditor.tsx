@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { agregarTarea, borrarTarea, guardarCambios } from "@/app/acciones";
 import { EditarTarea, fechaTarea, type DatosTarea } from "@/components/EditarTarea";
 import type { OpcionesGuia } from "@/lib/guia";
+import { leerRespaldo } from "@/lib/respaldo";
+import { useBorrador } from "@/lib/useAutoguardado";
 import { subobrasDe } from "@/lib/subobras";
 import { agruparPorRubro, partirRubro } from "@/lib/rubros";
 import type { Prioridad, Tarea } from "@/lib/tipos";
@@ -54,6 +56,19 @@ export function TareasEditor(props: {
     setPrevias({ tareas: props.tareasIniciales, titulo: props.titulo });
     setTareas(props.tareasIniciales);
   }
+
+  // Lo que no se llegó a guardar queda en el dispositivo: al volver, se abre la tarea que se estaba editando
+  const claveTarea = (id: string | null) => `tarea-${id ?? `nueva-${props.informeId}`}`;
+  useBorrador(props.puedeEditar ? `titulo-${props.informeId}` : null, titulo !== props.titulo ? titulo : null, setTitulo);
+  useEffect(() => {
+    if (!props.puedeEditar) return;
+    queueMicrotask(() => {
+      const id = [null, ...props.tareasIniciales.map((t) => t.id)].find((x) => leerRespaldo(claveTarea(x)));
+      if (id !== undefined) setAbierta((a) => a ?? { id, rubro: null });
+    });
+    // Solo al entrar
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Listas desplegables (de ClickUp). Subobras: las de esta obra, más las que no se sabe de qué obra son. Sin obra, todas.
   const deLaObra = subobrasDe(props.opciones.subobras, [props.obraNombre, props.obraClickUp]);
@@ -275,6 +290,7 @@ export function TareasEditor(props: {
           fotos={props.fotos}
           semanal={semanal}
           soloLectura={!props.puedeEditar}
+          borrador={claveTarea(abierta.id)}
           onGuardar={(cambios) => guardarTarea(abierta.id, cambios)}
           onEliminar={() => eliminar(abierta.id!)}
           onCerrar={() => setAbierta(null)}

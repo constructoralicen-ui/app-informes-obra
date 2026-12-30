@@ -13,18 +13,20 @@ function abrir(): Promise<IDBDatabase> {
   });
 }
 
-/** Guarda cualquier carga sin enviar bajo una clave (por ejemplo la carga de una obra). */
-export async function guardarCarga(clave: string, valor: unknown) {
+/** Devuelve si se pudo guardar (el dispositivo puede no tener lugar). Guarda cualquier carga sin enviar bajo una clave (por ejemplo la carga de una obra). */
+export async function guardarCarga(clave: string, valor: unknown): Promise<boolean> {
   try {
     const db = await abrir();
-    await new Promise<void>((ok) => {
+    return await new Promise((ok) => {
       const tx = db.transaction(TABLA, "readwrite");
       if (valor == null) tx.objectStore(TABLA).delete(clave);
       else tx.objectStore(TABLA).put(valor, clave);
-      tx.oncomplete = () => ok();
-      tx.onerror = () => ok();
+      tx.oncomplete = () => ok(true);
+      tx.onerror = tx.onabort = () => ok(false);
     });
-  } catch {}
+  } catch {
+    return false;
+  }
 }
 
 export async function leerCarga<T>(clave: string): Promise<T | null> {

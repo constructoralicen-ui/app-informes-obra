@@ -39,6 +39,9 @@ import { claveUnidad, opcionParecida } from "@/lib/presupuestos/parecidas";
 import { CampoNumero } from "@/components/presupuestos/Campos";
 import { BotonSugerir } from "@/components/presupuestos/SugerirPrecio";
 import { Ventana } from "@/components/presupuestos/Ventana";
+import { anotarAbierto, quitarAbierto } from "@/lib/abiertos";
+import { AvisoRecuperado } from "@/components/AvisoRecuperado";
+import { useAutoguardado } from "@/lib/useAutoguardado";
 import { AccionesArchivo } from "./AccionesArchivo";
 import { CampoProveedor } from "./CampoProveedor";
 import { AnchosColumnas, BotonCondiciones, BotonUnitario, BotonUnitarios, EncabezadoPrecios, ZoomTabla } from "./ColumnasPrecio";
@@ -105,7 +108,6 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   const [revisando, setRevisando] = useState(false);
   const [buscandoPrecio, setBuscandoPrecio] = useState<string | null>(null);
   const [{ directorio, guardado: deContratistas }, setProveedoresConocidos] = useState<{ directorio: ProveedorConRubro[]; guardado: DatosContratistas }>({ directorio: [], guardado: { vinculos: {}, asignados: {} } });
-  const [guardando, iniciarGuardado] = useTransition();
   const [ocupado, iniciarAccion] = useTransition();
   /** Se intentó finalizar con condiciones sin completar: se marcan en rojo. */
   const [exigir, setExigir] = useState(false);
@@ -126,32 +128,27 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
     () => ({ nombre, fecha, proveedores, ganador_id: ganador, observaciones, tareas }),
     [nombre, fecha, proveedores, ganador, observaciones, tareas],
   );
-  const foto = useMemo(() => JSON.stringify(datos), [datos]);
-  const [guardado, setGuardado] = useState<{ foto: string; hora: string | null; error: string | null }>(() => ({ foto, hora: null, error: null }));
-  const pendiente = !cerrada && foto !== guardado.foto;
-
-  const guardar = async () => {
-    const r = await guardarComparativa(c.id, datos).catch(() => ({ ok: false, mensaje: "sin conexión", guardado: undefined }));
-    setGuardado((g) =>
-      r.ok
-        ? { foto, hora: new Date(r.guardado!).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }), error: null }
-        : { ...g, error: `No se pudo guardar: ${r.mensaje}` },
-    );
-    return r.ok;
-  };
+  const auto = useAutoguardado({
+    clave: `comparativa-${c.id}`,
+    datos,
+    version: c.updated_at,
+    activo: !cerrada,
+    pausado: ocupado,
+    guardar: (d) => guardarComparativa(c.id, d),
+    restaurar: (d) => {
+      setNombre(d.nombre);
+      setFecha(d.fecha);
+      setProveedores(d.proveedores);
+      setGanador(d.ganador_id);
+      setObservaciones(d.observaciones);
+      setTareas(d.tareas);
+    },
+  });
+  const { pendiente, guardando } = auto;
   useEffect(() => {
-    if (!pendiente || ocupado) return;
-    const t = setTimeout(() => iniciarGuardado(async () => void (await guardar())), 1000);
-    return () => clearTimeout(t);
-    // guardar usa los datos de esta misma foto
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendiente, foto, ocupado]);
-  useEffect(() => {
-    if (!pendiente) return;
-    const aviso = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", aviso);
-    return () => window.removeEventListener("beforeunload", aviso);
-  }, [pendiente]);
+    if (cerrada) quitarAbierto(`/comparativas/${c.id}`);
+    else anotarAbierto(`/comparativas/${c.id}`, nombre.trim() || "Comparativa sin nombre");
+  }, [cerrada, c.id, nombre]);
 
   // ---------- Tareas ----------
   const licen = proveedores.find((p) => p.licen);
@@ -252,7 +249,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
       return;
     }
     if (!confirm(`¿Finalizar la comparativa con ${nombreGanador} como ganador?`)) return;
-    accion(async () => ((await guardar()) ? finalizarComparativa(c.id) : { ok: false, mensaje: "No se pudo guardar la comparativa, así que no se finalizó.", avisos: [] }));
+    accion(async () => ((await auto.guardarYa()) ? finalizarComparativa(c.id) : { ok: false, mensaje: "No se pudo guardar la comparativa, así que no se finalizó.", avisos: [] }));
   };
   const cambiarObra = (obra: string) => accion(async () => ({ ...(await asignarObra(c.id, obra)), avisos: [] }));
   /** La obra se puede poner o cambiar hasta que la comparativa se envía a ClickUp. */
@@ -263,19 +260,12 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
       {obras.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
     </select>
   );
-  const estado = cerrada
-    ? "Finalizada"
-    : guardando
-      ? "Guardando…"
-      : guardado.error && pendiente
-        ? guardado.error
-        : pendiente
-          ? "Cambios sin guardar…"
-          : guardado.hora ? `Guardado ${guardado.hora}` : "Guardado";
+  const estado = cerrada ? "Finalizada" : auto.estado;
   const FIJA = "sticky left-0 z-10 bg-panel";
 
   return (
     <div className="space-y-4" data-guardado-automatico>
+      <AvisoRecuperado recuperado={auto.recuperado} rescate={auto.rescate} />
       <div className="card grid gap-3 md:grid-cols-2 xl:grid-cols-[2fr_1fr_1.2fr_1.2fr_10rem]">
         <div>
           <label className="label" htmlFor="c-nombre">Comparativa</label>
@@ -302,7 +292,7 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <span className={`text-sm ${guardado.error && pendiente ? "text-red-600" : cerrada ? "text-emerald-700" : "text-slate-500"}`}>{estado}</span>
+        <span className={`text-sm ${auto.falla ? "text-red-600" : cerrada ? "text-emerald-700" : "text-slate-500"}`}>{estado}</span>
         {!cerrada && <button type="button" onClick={() => setRevisando(true)} disabled={bloqueada || !escritas.length} className="btn-secondary">✨ Mejorar redacción y buscar coincidencias</button>}
         {!cerrada && <button type="button" onClick={agregarProveedor} disabled={bloqueada} className="btn-secondary">+ Agregar proveedor</button>}
         <BotonUnitarios columnas={columnas} />

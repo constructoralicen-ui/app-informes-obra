@@ -27,6 +27,9 @@ analiza las fotos y arma un **informe** y un **listado de tareas**, que se revis
   salen de ClickUp; de qué obra es cada una lo dicen el comienzo de su nombre (`src/lib/subobras.ts`) y, si no está ahí, la guía Excel.
 - **Compartir un parte**: el PDF, las fotos originales sueltas (de Google si ya se mudaron) y el nombre de la obra como texto, en ese orden y cada uno en su envío: mezcladas con el PDF, WhatsApp muestra las fotos como documentos. Chrome comparte hasta
   10 archivos por vez, así que con más fotos se hace en varios envíos.
+- **Guardado automático**: presupuestos y comparativas se guardan solos en la base, con una copia en el dispositivo hasta que se confirma
+  (`src/lib/useAutoguardado.ts`); lo que se guarda con un botón (editar una tarea de un informe) queda como borrador en el dispositivo, y las fotos y
+  audios sin enviar, en IndexedDB (`src/lib/borrador.ts`). El inicio ofrece seguir lo que quedó abierto (`src/lib/abiertos.ts`).
 
 ## Puesta en marcha
 

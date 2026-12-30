@@ -11,6 +11,7 @@ import type { cargarMadre } from "@/lib/presupuestos/datos";
 import { numeroCampo, pesos, UNIDADES } from "@/lib/presupuestos/formato";
 import { claveUnidad } from "@/lib/presupuestos/parecidas";
 import { claveTexto } from "@/lib/presupuestos/texto";
+import { useAvisoAlCerrar } from "@/lib/useAutoguardado";
 import { EditarBase, useEditarBase, type CambioBase } from "./EditarBase";
 import type { Confianza, Sugerencia } from "@/lib/presupuestos/sugerir";
 
@@ -162,6 +163,7 @@ export function ConfirmarTareas({ fuente, tipo, tituloInicial, iniciales, rubros
   const [error, setError] = useState("");
   const [hecho, setHecho] = useState<{ id: string; avisos: string[] } | null>(null);
   const [guardando, iniciar] = useTransition();
+  useAvisoAlCerrar(true); // lo revisado recién se guarda al confirmar
 
   const buscarConIA = (ids: string[], signal: AbortSignal) =>
     pedir(ids, signal)

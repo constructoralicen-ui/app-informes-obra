@@ -85,7 +85,9 @@ export async function guardarComparativa(id: string, d: DatosComparativa): Promi
     })),
   });
   if (error) return { ok: false, mensaje: error.message };
-  return { ok: true, guardado: new Date().toISOString() };
+  // La hora de la base es la versión con la que se reconoce si lo recuperado en un dispositivo quedó viejo
+  const { data } = await supabase.from("comp_comparativas").select("updated_at").eq("id", id).maybeSingle<{ updated_at: string }>();
+  return { ok: true, guardado: data?.updated_at ?? new Date().toISOString() };
 }
 
 /** Pone o cambia la obra de una comparativa que todavía no se envió a ClickUp. */

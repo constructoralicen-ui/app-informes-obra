@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { PRIORIDADES, type Prioridad, type Tarea } from "@/lib/tipos";
 import { BotonSugerir } from "@/components/presupuestos/SugerirPrecio";
 import { miniatura } from "@/lib/fotos";
+import { borrarRespaldo } from "@/lib/respaldo";
+import { useBorrador } from "@/lib/useAutoguardado";
 import type { OpcionesGuia } from "@/lib/guia";
 
 export type DatosTarea = Pick<
@@ -36,6 +38,8 @@ export function EditarTarea(props: {
   fotos: string[];
   semanal: boolean;
   soloLectura: boolean;
+  /** Clave con la que se conserva en el dispositivo lo que no se llegó a guardar. */
+  borrador: string;
   /** Devuelve un mensaje de error, o null si salió bien (y la ventana se cierra). */
   onGuardar: (cambios: Partial<DatosTarea>) => Promise<string | null>;
   onEliminar: () => Promise<string | null>;
@@ -66,13 +70,16 @@ export function EditarTarea(props: {
     if (d && !d.open) d.showModal();
   }, []);
 
-  // Aviso si se quiere salir de la página con cambios sin guardar
-  useEffect(() => {
-    if (!hayCambios) return;
-    const fn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", fn);
-    return () => window.removeEventListener("beforeunload", fn);
-  }, [hayCambios]);
+  // Si se sale de la página con cambios sin guardar, se avisa y quedan en el dispositivo
+  const [recuperado, setRecuperado] = useState(false);
+  useBorrador(soloLectura ? null : props.borrador, hayCambios ? cambios : null, (c) => {
+    setDatos((d) => ({ ...d, ...c }));
+    setRecuperado(true);
+  });
+  const salir = () => {
+    borrarRespaldo(props.borrador);
+    props.onCerrar();
+  };
 
   const cambiar = (c: Partial<DatosTarea>) => {
     setError(null);
@@ -82,7 +89,7 @@ export function EditarTarea(props: {
   function cerrar() {
     if (ocupado) return;
     if (hayCambios) setPreguntar("descartar");
-    else props.onCerrar();
+    else salir();
   }
 
   async function ejecutar(que: "guardar" | "eliminar") {
@@ -94,7 +101,7 @@ export function EditarTarea(props: {
       : await props.onEliminar();
     setOcupado(null);
     if (e) setError(e);
-    else props.onCerrar();
+    else salir();
   }
 
   return (
@@ -216,6 +223,7 @@ export function EditarTarea(props: {
           {datos.titulo.trim() && (
             <BotonSugerir texto={datos.titulo.trim()} className="text-sm text-celeste hover:underline">$ Sugerir un precio para {semanal ? "este trabajo" : "esta tarea"}</BotonSugerir>
           )}
+          {recuperado && !error && <p role="status" className="rounded-xl bg-emerald-50 p-2 text-sm text-emerald-800">Recuperamos lo que habías escrito y no se había guardado. Tocá Guardar para que quede.</p>}
           {error && <p role="alert" className="rounded-xl bg-red-50 p-2 text-sm text-red-700">{error}</p>}
           {preguntar ? (
             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -226,7 +234,7 @@ export function EditarTarea(props: {
               <button
                 type="button"
                 className="btn bg-red-600 text-white"
-                onClick={() => (preguntar === "descartar" ? props.onCerrar() : ejecutar("eliminar"))}
+                onClick={() => (preguntar === "descartar" ? salir() : ejecutar("eliminar"))}
               >
                 {preguntar === "descartar" ? "Descartar" : "Eliminar"}
               </button>

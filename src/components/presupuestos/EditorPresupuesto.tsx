@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { guardarPresupuesto, proponerTarea } from "@/app/presupuestos/acciones";
 import {
   agrupar,
@@ -24,6 +25,9 @@ import { EnviarPresupuesto } from "./EnviarPresupuesto";
 import { EditarTarea, type DatosTarea } from "./EditarTarea";
 import { BotonSugerir } from "./SugerirPrecio";
 import { useAnchoPanel } from "./useAnchoPanel";
+import { anotarAbierto, quitarAbierto } from "@/lib/abiertos";
+import { AvisoRecuperado } from "@/components/AvisoRecuperado";
+import { useAutoguardado, useBorrador } from "@/lib/useAutoguardado";
 
 export interface TareaMadre {
   id: string;
@@ -43,7 +47,7 @@ export interface RubroMadre {
 }
 
 interface Props {
-  presupuesto: { id: string; titulo: string | null; obra_id: string | null; obra_nombre: string | null; iva: number; notas: string | null; tipo?: "presupuesto" | "materiales" };
+  presupuesto: { id: string; titulo: string | null; obra_id: string | null; obra_nombre: string | null; iva: number; notas: string | null; updated_at: string; tipo?: "presupuesto" | "materiales" };
   itemsIniciales: Item[];
   rubros: RubroMadre[];
   consumos: ConsumoMaterial[];
@@ -71,7 +75,6 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
   const [pestana, setPestana] = useState<"presupuesto" | "materiales">(presupuesto.tipo ?? "presupuesto");
   const [busqueda, setBusqueda] = useState("");
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
-  const [guardando, iniciar] = useTransition();
   const { ancho, contenedor, barra } = useAnchoPanel();
 
   // ---------- Guardado automático ----------
@@ -81,48 +84,35 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
     () => ({ titulo, obra_id: obraId, conservarObraNombre, iva, notas, items }),
     [titulo, obraId, conservarObraNombre, iva, notas, items],
   );
-  const foto = useMemo(() => JSON.stringify(datos), [datos]);
-  const [guardado, setGuardado] = useState<{ foto: string; hora: string | null; error: string | null }>(() => ({
-    foto,
-    hora: null,
-    error: null,
-  }));
-  const pendiente = puedeEditar && foto !== guardado.foto;
-
+  const auto = useAutoguardado({
+    clave: `presupuesto-${presupuesto.id}`,
+    datos,
+    version: presupuesto.updated_at,
+    activo: puedeEditar,
+    guardar: (d) => guardarPresupuesto(presupuesto.id, d),
+    restaurar: (d) => {
+      setTitulo(d.titulo);
+      setObra(d.conservarObraNombre ? OBRA_A_MANO : d.obra_id ?? "");
+      setIva(d.iva);
+      setNotas(d.notas);
+      setItems(d.items);
+    },
+  });
+  const { pendiente, guardando } = auto;
+  const enlace = `/presupuestos/${presupuesto.id}`;
   useEffect(() => {
-    if (!pendiente) return;
-    const t = setTimeout(() => {
-      iniciar(async () => {
-        const r = await guardarPresupuesto(presupuesto.id, datos);
-        setGuardado((g) =>
-          r.ok
-            ? { foto, hora: new Date(r.guardado!).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }), error: null }
-            : { ...g, error: `No se pudo guardar: ${r.mensaje}` },
-        );
-      });
-    }, 1000);
-    return () => clearTimeout(t);
-  }, [pendiente, foto, datos, presupuesto.id]);
-
-  // Avisar si se cierra la página con cambios sin guardar
-  useEffect(() => {
-    if (!pendiente) return;
-    const aviso = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", aviso);
-    return () => window.removeEventListener("beforeunload", aviso);
-  }, [pendiente]);
-
-  const estadoTexto = !puedeEditar
-    ? "Solo lectura"
-    : guardando
-      ? "Guardando…"
-      : guardado.error && pendiente
-        ? guardado.error
-        : pendiente
-          ? "Cambios sin guardar…"
-          : guardado.hora
-            ? `Guardado ${guardado.hora}`
-            : "Guardado";
+    if (puedeEditar) anotarAbierto(enlace, `Presupuesto: ${titulo.trim() || "sin nombre"}`);
+  }, [puedeEditar, enlace, titulo]);
+  const router = useRouter();
+  const [cerrando, setCerrando] = useState(false);
+  const cerrar = async () => {
+    if (nueva.abierta && nueva.nombre.trim() && !confirm(`La tarea nueva "${nueva.nombre.trim()}" todavía no se agregó al presupuesto. ¿Cerrar igual?`)) return;
+    setCerrando(true);
+    if (!(await auto.guardarYa()) && !confirm("No se pudo guardar. Lo cargado queda en esta computadora y se recupera al volver a abrir el presupuesto acá. ¿Cerrar igual?"))
+      return setCerrando(false);
+    quitarAbierto(enlace);
+    router.push("/presupuestos");
+  };
 
   // ---------- Selección de tareas ----------
   /** Tarea de la madre → en cuántas ubicaciones está. */
@@ -246,6 +236,11 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
   // ---------- Tarea nueva ----------
   const [nueva, setNueva] = useState({ abierta: false, rubro_id: "", nombre: "", unidad: "", ubicacion: "", material: null as number | null, manoObra: null as number | null, error: "" });
   const [creando, iniciarCreacion] = useTransition();
+  useBorrador(
+    puedeEditar ? `presupuesto-${presupuesto.id}-tarea-nueva` : null,
+    nueva.abierta && (nueva.nombre.trim() || nueva.material != null || nueva.manoObra != null) ? { ...nueva, error: "" } : null,
+    setNueva,
+  );
   const crearTarea = () => {
     const r = rubros.find((x) => x.id === nueva.rubro_id);
     iniciarCreacion(async () => {
@@ -299,6 +294,7 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
 
   return (
     <div className="space-y-4" data-guardado-automatico>
+      <AvisoRecuperado recuperado={auto.recuperado} rescate={auto.rescate} />
       {/* ---------- Encabezado ---------- */}
       <div className="card grid gap-3 md:grid-cols-[2fr_2fr_7rem]">
         <div>
@@ -332,7 +328,13 @@ export function EditorPresupuesto({ presupuesto, itemsIniciales, rubros, consumo
             </button>
           ))}
         </div>
-        <span className={`text-sm ${guardado.error && pendiente ? "text-red-600" : "text-slate-500"}`}>{estadoTexto}</span>
+        {puedeEditar && (
+          <>
+            <button type="button" onClick={auto.guardarYa} disabled={guardando || cerrando} title="Guardar ahora y seguir trabajando" className="btn-primary">💾 Guardar</button>
+            <button type="button" onClick={cerrar} disabled={cerrando} title="Guardar y salir. Se puede volver a abrir y seguir" className="btn-secondary">{cerrando ? "Cerrando…" : "✕ Cerrar"}</button>
+          </>
+        )}
+        <span role="status" className={`text-sm ${auto.falla ? "text-red-600" : "text-slate-500"}`}>{puedeEditar ? auto.estado : "Solo lectura"}</span>
         <div className="ml-auto flex gap-2">
           {puedeEditar && presupuesto.tipo !== "materiales" && <EnviarPresupuesto id={presupuesto.id} listo={listo && items.length > 0} />}
           <a href={listo ? exportar("pdf") : undefined} target="_blank" className={`btn-secondary ${listo ? "" : "pointer-events-none opacity-50"}`}>⬇ PDF</a>

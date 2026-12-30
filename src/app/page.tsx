@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { SeguirDonde } from "@/components/SeguirDonde";
 import { puedeBackPresupuestos, requerirSesion, requerirUsuario } from "@/lib/auth";
 import { cargarEnlaces } from "@/lib/enlaces";
 import { puedeVerEnlace, puedeVerObras } from "@/lib/permisos";
@@ -113,6 +114,8 @@ export default async function Inicio() {
           <p className="mt-2 text-white/85">{tieneAccesos ? "¿Qué querés hacer?" : "Todavía no tenés sectores habilitados. Pedile al administrador que te dé acceso."}</p>
         </div>
       </section>
+
+      <SeguirDonde />
 
       {puedeBackPresupuestos(perfil) && <Suspense><PorAprobar /></Suspense>}
 
