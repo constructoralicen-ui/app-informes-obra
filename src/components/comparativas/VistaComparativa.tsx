@@ -17,7 +17,7 @@ import {
 } from "@/lib/comparativas/calculo";
 import type { ComparativaDB } from "@/lib/comparativas/datos";
 import { pesos } from "@/lib/presupuestos/formato";
-import { AnchosColumnas, BotonUnitario, BotonUnitarios, EncabezadoPrecios } from "./ColumnasPrecio";
+import { AnchosColumnas, BotonUnitario, BotonUnitarios, EncabezadoPrecios, ZoomTabla } from "./ColumnasPrecio";
 import { useColumnas } from "./useColumnas";
 
 /** Ancho de unidad y cantidad. */
@@ -72,9 +72,9 @@ export function VistaComparativa({ comparativa: c, tareas: todas }: { comparativ
         })}
       </div>
 
-      <div className="hidden sm:block"><BotonUnitarios columnas={columnas} /></div>
+      <div className="hidden space-y-3 sm:block"><BotonUnitarios columnas={columnas} /><ZoomTabla columnas={columnas} /></div>
       <div ref={medir} className="card hidden overflow-x-auto p-0 sm:block">
-        <table className="w-full table-fixed text-sm">
+        <table className="w-full table-fixed text-sm" style={{ zoom: columnas.zoom }}>
           <AnchosColumnas columnas={columnas} fijas={FIJAS} proveedores={proveedores.map((p) => p.id)} />
           <thead>
             <tr className="bg-slate-100">

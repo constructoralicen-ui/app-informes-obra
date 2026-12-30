@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { BarraZoom, zoomJusto } from "@/components/BarraZoom";
 import {
   aCeldas, aFilas, clave, columnasDe, conIva, diferencias, nombreMes, pesosDeActividad, proponer, siempreVisible, totalPorRazon,
   type Actividad, type Celdas, type Colaborador, type ObraHon, type Prorrateo, type TotalColaborador,
@@ -91,8 +92,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
     const caja = marco.current;
     const tabla = caja?.querySelector("table")?.getBoundingClientRect();
     if (!caja || !tabla) return;
-    const justo = Math.min((caja.clientWidth * zoom) / tabla.width, (window.innerHeight * 0.75 * zoom) / tabla.height, 1);
-    setZoom(Math.max(0.3, Math.floor(justo * 100) / 100));
+    setZoom(zoomJusto(Math.min((caja.clientWidth * zoom) / tabla.width, (window.innerHeight * 0.75 * zoom) / tabla.height)));
   }
 
   /** Marca o desmarca una obra y vuelve a repartir a ese colaborador. Nada se guarda hasta confirmar. */
@@ -211,10 +211,7 @@ export function Planilla({ periodo, cerrado, personas, obras, conClickUp, razone
       {cerrado && <Exportar periodo={periodo} personas={personas} />}
 
       <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
-        <label className="flex items-center gap-2">Zoom de la tabla <input type="range" min={30} max={130} step={5} value={Math.round(zoom * 100)} onChange={(e) => setZoom(Number(e.target.value) / 100)} /></label>
-        <span className="w-12 tabular-nums">{Math.round(zoom * 100)} %</span>
-        <button type="button" className="btn-secondary px-3 py-1" onClick={verEntera}>Ver entera</button>
-        <button type="button" className="btn-secondary px-3 py-1" disabled={zoom === 1} onClick={() => setZoom(1)}>100 %</button>
+        <BarraZoom zoom={zoom} onCambio={setZoom} verEntera={verEntera} />
         {!cerrado && ocultas.length > 0 && (
           <select aria-label="Agregar obra a la planilla" className="input ml-auto w-auto max-w-xs py-1.5" value="" onChange={(e) => agregarObra(e.target.value)}>
             <option value="">+ Agregar obra a la planilla…</option>
