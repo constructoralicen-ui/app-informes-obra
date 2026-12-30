@@ -32,6 +32,8 @@ interface Fuente {
   listar: (db: SupabaseClient) => Promise<string[]>;
   /** Arma los archivos de hoy; null si el documento ya no existe o no corresponde guardarlo. */
   generar: (db: SupabaseClient, id: string) => Promise<DocumentoDrive | null>;
+  /** Si ya se puede guardar. Mientras no, no se sube nada y lo que hubiera en Drive queda como estaba. */
+  cerrado?: (db: SupabaseClient, id: string) => Promise<boolean>;
   /** Cómo se llama hoy el PDF: los guardados con un nombre anterior quedan pendientes y se renombran al guardarlos. */
   nombreVigente?: RegExp;
 }
@@ -63,7 +65,16 @@ export const FUENTES: Partial<Record<TipoDocumento, Fuente>> = {
   },
   comparativa: {
     tabla: "comp_comparativas",
-    listar: async (db) => ids(await todasLasFilas<{ id: string }>((a, b) => db.from("comp_comparativas").select("id").order("id").range(a, b))),
+    // Solo las finalizadas con ganador: mientras se arman no se guarda ningún PDF
+    listar: async (db) =>
+      ids(await todasLasFilas<{ id: string }>((a, b) =>
+        db.from("comp_comparativas").select("id").eq("estado", "finalizada").not("ganador_id", "is", null).order("id").range(a, b),
+      )),
+    cerrado: async (db, id) => {
+      const { data, error } = await db.from("comp_comparativas").select("estado, ganador_id").eq("id", id).maybeSingle();
+      if (error) throw new Error(error.message);
+      return data?.estado === "finalizada" && !!data.ganador_id;
+    },
     generar: async (db, id) => {
       const [r, pdf] = await Promise.all([cargarComparativa(db, id), archivoComparativa(db, id, "pdf")]);
       if (!r || !pdf) return null;

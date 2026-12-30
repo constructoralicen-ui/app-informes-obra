@@ -85,7 +85,6 @@ export async function guardarComparativa(id: string, d: DatosComparativa): Promi
     })),
   });
   if (error) return { ok: false, mensaje: error.message };
-  programarEnDrive("comparativa", id);
   return { ok: true, guardado: new Date().toISOString() };
 }
 
@@ -98,7 +97,8 @@ export async function asignarObra(id: string, obraId: string): Promise<{ ok: boo
   if (!puede) return { ok: false, mensaje: "No tenés permiso para cargar comparativas en esa obra." };
   const { data, error } = await ctx.supabase.from("comp_comparativas").update({ obra_id: obraId }).eq("id", id).is("clickup_task_id", null).select("id");
   if (error || !data?.length) return { ok: false, mensaje: error?.message ?? SIN_PERMISO };
-  programarEnDrive("comparativa", id);
+  // En Drive solo están las finalizadas: el PDF pasa a la carpeta de la obra nueva
+  if (ctx.comparativa.estado === "finalizada") programarEnDrive("comparativa", id);
   refrescar(ctx.comparativa);
   revalidatePath(`/obras/${obraId}`);
   return { ok: true, mensaje: "Obra guardada." };
@@ -204,6 +204,7 @@ export async function finalizarComparativa(id: string): Promise<ResultadoFinaliz
     .select("id");
   if (error || !cerrada?.length) return falla(error?.message ?? "La comparativa ya está finalizada.");
 
+  programarEnDrive("comparativa", id);
   const avisos = nuevas.length ? [`${nuevas.length === 1 ? "1 tarea que no estaba" : `${nuevas.length} tareas que no estaban`} en la lista madre ${nuevas.length === 1 ? "pasó" : "pasaron"} a Tareas Nuevas.`] : [];
   avisos.push(...(await registrarAltas(createAdminClient(), c, user.id)));
   refrescar(c);

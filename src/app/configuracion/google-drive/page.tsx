@@ -28,7 +28,7 @@ export default async function AdminDrivePage({ searchParams }: PageProps<"/confi
   const [{ aviso }, c, origen] = await Promise.all([searchParams, leerConexion(), origenApp()]);
   const intro = (
     <p className="text-sm text-slate-500">
-      La app guarda cada documento en la carpeta que elijas, dentro de una subcarpeta por obra (las comparativas, además, por rubro). Las comparativas se guardan solas; el resto, cuando tocás Guardar en Drive. Las fotos de los informes
+      La app guarda cada documento en la carpeta que elijas, dentro de una subcarpeta por obra (las comparativas, además, por rubro). Las comparativas se guardan solas al finalizarlas; el resto, cuando tocás Guardar en Drive. Las fotos de los informes
       van con ellos; las fotos de los partes van a <Link href="/configuracion/google-fotos" className="font-semibold text-celeste hover:underline">Google Fotos</Link>.
     </p>
   );
@@ -119,7 +119,7 @@ export default async function AdminDrivePage({ searchParams }: PageProps<"/confi
         <div className="card space-y-3">
           <h3 className="font-semibold">Comparativas</h3>
           <p className="text-sm text-slate-600">
-            Se guarda el PDF; el Excel se descarga desde la app. Los cambios se guardan solos, unos segundos después de hacerlos. Con este botón se suben las que ya estaban en la app o hayan quedado sin subir.
+            Se guarda el PDF; el Excel se descarga desde la app. Se sube solo, unos segundos después de finalizar la comparativa con su ganador; si la volvés a editar, se actualiza cuando la finalizás de nuevo. Con este botón se suben las finalizadas que hayan quedado sin subir.
           </p>
           {fallas.length > 0 && <Aviso ok={false} mensaje={`Lo último que falló: ${fallas.slice(0, 3).join(" · ")}`} />}
           <GuardarPendientes pendientes={pendientes.length} />
