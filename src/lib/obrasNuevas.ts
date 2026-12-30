@@ -126,6 +126,21 @@ export async function actualizarObrasNuevas(): Promise<Leido> {
   return leido;
 }
 
+/**
+ * Antes de cambiarle el nombre a una obra: anota cómo se llama en el desplegable Obra de ClickUp. Con ese nombre salen
+ * sus tareas y se reconocen sus subobras, así que cambiarlo en la app no las afecta.
+ */
+export async function recordarNombreClickUp(supabase: SupabaseClient, anterior: string, nuevo: string) {
+  const { data, error } = await supabase.from("ajustes").select("clave, valor").in("clave", ["mapa_obras", LEIDO]);
+  if (error) throw new Error(error.message);
+  const valor = (clave: string) => data.find((a) => a.clave === clave)?.valor as string | undefined;
+  const mapa = parsear<Record<string, string>>(valor("mapa_obras"), {});
+  const { opciones } = parsear<Pick<Leido, "opciones">>(valor(LEIDO), { opciones: [] });
+  mapa[nuevo] = mapa[anterior] ?? opciones.find((o) => normalizar(o) === normalizar(anterior)) ?? unica(anterior, opciones) ?? anterior;
+  const { error: alGuardar } = await supabase.from("ajustes").upsert({ clave: "mapa_obras", valor: JSON.stringify(mapa) });
+  if (alGuardar) throw new Error(alGuardar.message);
+}
+
 export async function marcarIgnorada(supabase: SupabaseClient, clave: string, ignorar: boolean) {
   const { data, error } = await supabase.from("ajustes").select("valor").eq("clave", IGNORADAS).maybeSingle();
   if (error) throw new Error(error.message);

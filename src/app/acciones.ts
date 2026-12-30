@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { puedeEditarInforme, requerirAdmin, requerirUsuario } from "@/lib/auth";
+import { recordarNombreClickUp } from "@/lib/obrasNuevas";
 import { createAdminClient } from "@/lib/supabase/server";
 import { SECTORES, type Sector } from "@/lib/permisos";
 import type { Nivel, Prioridad, Rol } from "@/lib/tipos";
@@ -38,6 +39,16 @@ export async function guardarObra(formData: FormData): Promise<Resultado> {
       : {}),
     activa: formData.get("activa") !== "false",
   };
+  if (id) {
+    const { data: antes } = await supabase.from("obras").select("nombre").eq("id", id).maybeSingle();
+    if (antes && antes.nombre !== nombre) {
+      try {
+        await recordarNombreClickUp(supabase, antes.nombre, nombre);
+      } catch (e) {
+        return { ok: false, mensaje: `No se pudo guardar: ${e instanceof Error ? e.message : "error"}` };
+      }
+    }
+  }
   const { error } = id
     ? await supabase.from("obras").update(datos).eq("id", id)
     : await supabase.from("obras").insert(datos);
@@ -100,20 +111,30 @@ export async function importarGuia(_prev: ResultadoGuia, formData: FormData): Pr
         ? { ok: true, mensaje: `Glosario importado: ${guia.glosarioItems} expresiones. La IA ya las usa para redactar las tareas.` }
         : { ok: false, mensaje: "No encontré hojas de la guía ni una hoja Glosario en ese archivo." };
     }
+    // Las obras que cambiaron de nombre en la app conservan el que tienen en ClickUp, aunque la guía traiga el anterior
+    const [{ data: obras }, { data: mapa }] = await Promise.all([
+      supabase.from("obras").select("id, nombre"),
+      supabase.from("ajustes").select("valor").eq("clave", "mapa_obras").maybeSingle(),
+    ]);
+    let previo: Record<string, string> = {};
+    try {
+      previo = JSON.parse(mapa?.valor ?? "{}");
+    } catch {}
+    previo = Object.fromEntries(Object.entries(previo).filter(([nombre]) => obras?.some((o) => o.nombre === nombre)));
     const { error } = await supabase.from("ajustes").upsert([
       { clave: "indicaciones_guia", valor: guia.texto || null },
-      { clave: "mapa_obras", valor: JSON.stringify(guia.mapaObras) },
+      { clave: "mapa_obras", valor: JSON.stringify({ ...previo, ...guia.mapaObras }) },
       { clave: "opciones_guia", valor: JSON.stringify(guia.opciones) },
       { clave: "guia_importada", valor: new Date().toISOString() },
     ]);
     if (error) throw new Error(error.message);
 
     // Asociar listas de ClickUp a las obras de la app que coinciden por nombre
-    const { data: obras } = await supabase.from("obras").select("id, nombre");
     let asociadas = 0;
     const sinObra: string[] = [];
     for (const [nombre, lista] of Object.entries(guia.listas)) {
-      const o = obras?.find((x) => x.nombre.trim().toLowerCase() === nombre.trim().toLowerCase());
+      const igual = (x: string | undefined) => x?.trim().toLowerCase() === nombre.trim().toLowerCase();
+      const o = obras?.find((x) => igual(x.nombre)) ?? obras?.find((x) => igual(previo[x.nombre]));
       if (!o || !lista) {
         sinObra.push(nombre);
         continue;

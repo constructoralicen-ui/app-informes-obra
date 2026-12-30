@@ -51,8 +51,10 @@ export function ObrasNuevas({ nuevas, ignoradas, sinLista }: { nuevas: ObraNueva
 
 function Propuesta({ obra, sinLista, ocupado, hacer }: { obra: ObraNueva; sinLista: ObraSinLista[]; ocupado: boolean; hacer: (accion: () => Promise<Resultado>) => void }) {
   const [obraId, setObraId] = useState(obra.parecida ?? "");
-  const [nombre, setNombre] = useState(obra.nombre);
   const { lista } = obra;
+  // Una obra que ya estaba toma el nombre de la lista; se puede cambiar antes de vincular
+  const nombrePara = (id: string) => (id && lista ? lista.nombre : obra.nombre);
+  const [nombre, setNombre] = useState(nombrePara(obra.parecida ?? ""));
   // Si mientras tanto esa obra recibió otra lista, ya no se puede elegir
   const elegida = sinLista.some((o) => o.id === obraId) ? obraId : "";
 
@@ -71,18 +73,16 @@ function Propuesta({ obra, sinLista, ocupado, hacer }: { obra: ObraNueva; sinLis
         {lista && sinLista.length > 0 && (
           <label>
             <span className="label">En la app es</span>
-            <select value={elegida} onChange={(e) => setObraId(e.target.value)} className="input">
+            <select value={elegida} onChange={(e) => { setObraId(e.target.value); setNombre(nombrePara(e.target.value)); }} className="input">
               <option value="">Una obra nueva</option>
               {sinLista.map((o) => <option key={o.id} value={o.id}>{o.nombre}{o.activa ? "" : " (archivada)"}</option>)}
             </select>
           </label>
         )}
-        {!elegida && (
-          <label>
-            <span className="label">Nombre en la app</span>
-            <input value={nombre} onChange={(e) => setNombre(e.target.value)} required className="input" />
-          </label>
-        )}
+        <label>
+          <span className="label">{elegida ? "Pasa a llamarse" : "Nombre en la app"}</span>
+          <input value={nombre} onChange={(e) => setNombre(e.target.value)} required className="input" />
+        </label>
       </div>
       {!elegida && !obra.enDesplegable && (
         <p className="text-xs text-amber-600">No encontré esta obra en el desplegable Obra de ClickUp. Agregala ahí con el mismo nombre, así las tareas salen con la obra puesta.</p>
