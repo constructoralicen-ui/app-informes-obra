@@ -1,0 +1,135 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { buscarCampo, listasConCarpeta, normalizar, obtenerCampos, opcionesDe, type ListaClickUp } from "@/lib/clickup";
+import { opcionUnica } from "@/lib/presupuestos/parecidas";
+import { createAdminClient } from "@/lib/supabase/server";
+
+/**
+ * Obras que están en ClickUp y no en la app: listas sin vincular de los espacios donde ya hay obras vinculadas, y
+ * opciones del desplegable Obra. Lo leído se guarda en ajustes, para contarlas en el menú sin esperar a ClickUp.
+ */
+const LEIDO = "obras_clickup";
+const IGNORADAS = "obras_clickup_ignoradas";
+
+interface Leido {
+  at: number;
+  listas: ListaClickUp[];
+  /** Opciones del desplegable Obra. */
+  opciones: string[];
+  error?: string;
+}
+type ObraApp = { id: string; nombre: string; activa: boolean; clickup_list_id: string | null };
+
+export interface ObraNueva {
+  /** Para ignorarla: "lista:ID" u "opcion:NOMBRE". */
+  clave: string;
+  /** Lista de ClickUp, o null si solo está en el desplegable Obra. */
+  lista: ListaClickUp | null;
+  /** Nombre propuesto: el del desplegable si se reconoce, así las tareas salen con la obra bien puesta. */
+  nombre: string;
+  /** Obra de la app, sin lista, que parece ser la misma. */
+  parecida: string | null;
+  enDesplegable: boolean;
+}
+
+/** Como opcionUnica, pero "P464" y "464" son el mismo lote. */
+function unica(nombre: string, opciones: string[]) {
+  const limpio = (s: string) => s.replace(/\bp(?=\d)/gi, "");
+  const i = opciones.map(limpio).indexOf(opcionUnica(limpio(nombre), opciones.map(limpio)) ?? "");
+  return i < 0 ? null : opciones[i];
+}
+
+/** Lo que falta sumar. No incluye las ignoradas. */
+export function obrasNuevas(leido: Pick<Leido, "listas" | "opciones">, obras: ObraApp[], enClickUp: Record<string, string>, ignoradas: string[]) {
+  const iguales = (a: string, b: string) => normalizar(a) === normalizar(b);
+  // Primero las que se llaman igual; recién con el resto se buscan parecidas. Si no, "QUILMES 2" pasaría por "QUILMES".
+  const libres = obras.filter((o) => !leido.opciones.some((x) => iguales(x, o.nombre) || iguales(x, enClickUp[o.nombre] ?? "")));
+  const opciones = leido.opciones.filter(
+    (x) =>
+      normalizar(x) !== "varias obras" &&
+      !obras.some((o) => iguales(x, o.nombre) || iguales(x, enClickUp[o.nombre] ?? "")) &&
+      !unica(x, libres.map((o) => o.nombre)),
+  );
+  const vinculadas = new Set(obras.map((o) => o.clickup_list_id));
+  const sinLista = obras.filter((o) => !o.clickup_list_id);
+  const usadas = new Set<string>();
+
+  const todas: ObraNueva[] = leido.listas.filter((l) => !vinculadas.has(l.id)).map((lista) => {
+    const elegida = unica(lista.nombre, [...sinLista.map((o) => o.nombre), ...opciones]);
+    const obra = sinLista.find((o) => o.nombre === elegida);
+    const opcion = obra ? null : elegida;
+    if (opcion) usadas.add(opcion);
+    return {
+      clave: `lista:${lista.id}`,
+      lista,
+      nombre: opcion ?? lista.nombre,
+      parecida: obra?.id ?? null,
+      enDesplegable: !!opcion || leido.opciones.some((x) => iguales(x, lista.nombre)),
+    };
+  });
+  for (const nombre of opciones)
+    if (!usadas.has(nombre)) todas.push({ clave: `opcion:${normalizar(nombre)}`, lista: null, nombre, parecida: null, enDesplegable: true });
+
+  return { nuevas: todas.filter((o) => !ignoradas.includes(o.clave)), ignoradas: todas.filter((o) => ignoradas.includes(o.clave)) };
+}
+
+const parsear = <T,>(texto: string | null | undefined, vacio: T): T => {
+  try {
+    return texto ? (JSON.parse(texto) as T) : vacio;
+  } catch {
+    return vacio;
+  }
+};
+
+/**
+ * Lo último que se leyó de ClickUp, comparado con las obras de hoy. `recien`: lo que devolvió actualizarObrasNuevas; en una
+ * página hay que pasarlo, porque Next reutiliza la consulta anterior y no vería lo que se acaba de guardar.
+ */
+export async function cargarObrasNuevas(supabase: SupabaseClient, recien?: Leido) {
+  const [{ data: ajustes, error: e1 }, { data: obras, error: e2 }] = await Promise.all([
+    supabase.from("ajustes").select("clave, valor").in("clave", [LEIDO, IGNORADAS, "mapa_obras"]),
+    supabase.from("obras").select("id, nombre, activa, clickup_list_id").order("nombre").returns<ObraApp[]>(),
+  ]);
+  if (e1 || e2) throw new Error((e1 ?? e2)!.message);
+  const valor = (clave: string) => ajustes!.find((a) => a.clave === clave)?.valor as string | undefined;
+  const leido = recien ?? parsear<Leido>(valor(LEIDO), { at: 0, listas: [], opciones: [] });
+  const ignoradas = parsear<string[]>(valor(IGNORADAS), []);
+  return { leido, obras: obras!, ...obrasNuevas(leido, obras!, parsear(valor("mapa_obras"), {}), ignoradas) };
+}
+
+export const vencido = (leido: Leido, minutos: number) => Date.now() - leido.at > minutos * 60_000;
+
+/** Lee ClickUp y lo guarda. Si falla conserva lo anterior y anota el error. Solo después de verificar que es administrador. */
+export async function actualizarObrasNuevas(): Promise<Leido> {
+  const db = createAdminClient();
+  const { data: obras, error } = await db.from("obras").select("clickup_list_id").not("clickup_list_id", "is", null);
+  if (error) throw new Error(error.message);
+  let leido: Leido;
+  try {
+    const vinculadas = obras.map((o) => o.clickup_list_id as string);
+    if (!vinculadas.length) throw new Error("Todavía no hay ninguna obra vinculada con ClickUp: vinculá la primera en Conexiones > Obras con ClickUp.");
+    const listas = await listasConCarpeta(vinculadas);
+    // El desplegable Obra es el mismo en todas las listas; se prueba con algunas por si una ya no existe
+    let opciones: string[] | null = null;
+    for (const id of vinculadas.slice(0, 3)) {
+      opciones = await obtenerCampos(id, AbortSignal.timeout(8000)).then((c) => opcionesDe(buscarCampo(c, "obra")), () => null);
+      if (opciones?.length) break;
+    }
+    if (!opciones) throw new Error("ClickUp no devolvió el desplegable Obra.");
+    leido = { at: Date.now(), listas, opciones };
+  } catch (e) {
+    console.error("No se pudieron buscar obras nuevas en ClickUp", e);
+    const { data } = await db.from("ajustes").select("valor").eq("clave", LEIDO).maybeSingle();
+    leido = { ...parsear<Leido>(data?.valor, { at: 0, listas: [], opciones: [] }), at: Date.now(), error: e instanceof Error ? e.message : "ClickUp no respondió." };
+  }
+  const { error: alGuardar } = await db.from("ajustes").upsert({ clave: LEIDO, valor: JSON.stringify(leido) });
+  if (alGuardar) throw new Error(alGuardar.message);
+  return leido;
+}
+
+export async function marcarIgnorada(supabase: SupabaseClient, clave: string, ignorar: boolean) {
+  const { data, error } = await supabase.from("ajustes").select("valor").eq("clave", IGNORADAS).maybeSingle();
+  if (error) throw new Error(error.message);
+  const resto = parsear<string[]>(data?.valor, []).filter((c) => c !== clave);
+  const { error: alGuardar } = await supabase.from("ajustes").upsert({ clave: IGNORADAS, valor: JSON.stringify(ignorar ? [...resto, clave] : resto) });
+  if (alGuardar) throw new Error(alGuardar.message);
+}

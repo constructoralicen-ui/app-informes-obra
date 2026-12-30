@@ -11,7 +11,8 @@ export default async function AdminObrasPage() {
   return (
     <section className="space-y-3">
       <p className="text-sm text-slate-500">
-        La lista de ClickUp de cada obra se vincula en <Link href="/configuracion/obras-clickup" className="text-celeste hover:underline">Obras con ClickUp</Link>.
+        La lista de ClickUp de cada obra se vincula en <Link href="/configuracion/obras-clickup" className="text-celeste hover:underline">Obras con ClickUp</Link>. Las que agregues en ClickUp aparecen solas en{" "}
+        <Link href="/configuracion/aprobar/obras-nuevas" className="text-celeste hover:underline">Obras nuevas</Link>.
       </p>
       <FormObra />
       {porCliente(obras ?? []).map(({ cliente, lista }) => (
