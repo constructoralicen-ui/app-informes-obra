@@ -11,7 +11,8 @@ import { programarEnDrive } from "@/lib/drive/guardar";
 import { condicionesQueFaltan, textoQueFalta, observacionesParaEditar, origenComparativa, PRECIOS_LICEN, proveedorNuevo, type Proveedor, type TareaComparada } from "@/lib/comparativas/calculo";
 import { cargarComparativa, faltaMigracion, type ComparativaDB } from "@/lib/comparativas/datos";
 import { camposParaEnviar, enviarComparativa, registrarAltas, type CamposEnvio, type ResultadoEnvio } from "@/lib/comparativas/clickup";
-import { cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
+import { leerMadre, quitarSugerenciasGanador, sugerirPreciosGanador, type TareaMadre } from "@/lib/comparativas/preciosMadre";
+import { cargarMadre } from "@/lib/presupuestos/datos";
 import { pesos } from "@/lib/presupuestos/formato";
 import { opcionParecida } from "@/lib/presupuestos/parecidas";
 import { sugerirConIA, type Sugerencia } from "@/lib/presupuestos/sugerir";
@@ -141,14 +142,14 @@ export async function coincidenciasMadre(tareas: TareaTexto[]): Promise<{ ok: tr
 export type ResultadoFinalizar = { ok: boolean; mensaje: string; avisos: string[] };
 
 /**
- * Cierra la comparativa con su ganador: manda a Tareas Nuevas las tareas que no están en la lista madre
- * y compara los proveedores con los de ClickUp.
+ * Cierra la comparativa con su ganador: manda a Tareas Nuevas las tareas que no están en la lista madre,
+ * sugiere cambiar los precios de Licen que se alejan de los del ganador y compara los proveedores con los de ClickUp.
  */
 export async function finalizarComparativa(id: string): Promise<ResultadoFinalizar> {
   const falla = (mensaje: string): ResultadoFinalizar => ({ ok: false, mensaje, avisos: [] });
   const ctx = await editable(id);
   if (!ctx) return falla(SIN_PERMISO);
-  const { supabase, user, comparativa: c, tareas } = ctx;
+  const { supabase, user, perfil, comparativa: c, tareas } = ctx;
   if (c.estado === "finalizada") return falla("La comparativa ya está finalizada.");
   const ganador = c.proveedores.find((p) => p.id === c.ganador_id && !p.licen);
   if (!ganador) return falla("Elegí el proveedor ganador.");
@@ -163,11 +164,13 @@ export async function finalizarComparativa(id: string): Promise<ResultadoFinaliz
 
   // ---------- Tareas que no están en la lista madre ----------
   let nuevas: typeof tareas;
+  let madre: TareaMadre[];
   try {
-    const [madre, { data: rubros }] = await Promise.all([
-      todasLasFilas<{ id: string; nombre: string }>((a, b) => supabase.from("pres_tareas").select("id, nombre").eq("activa", true).order("id").range(a, b)),
+    const [filasMadre, { data: rubros }] = await Promise.all([
+      leerMadre(supabase),
       supabase.from("pres_rubros").select("id, nombre").eq("activo", true),
     ]);
+    madre = filasMadre;
     const nombres = new Set(madre.map((t) => claveTexto(t.nombre)));
     nuevas = tareas.filter((t) => !t.tarea_id && !t.material_id && !t.tarea_nueva_id && !nombres.has(claveTexto(t.nombre)));
     if (nuevas.length) {
@@ -206,7 +209,9 @@ export async function finalizarComparativa(id: string): Promise<ResultadoFinaliz
 
   programarEnDrive("comparativa", id);
   const avisos = nuevas.length ? [`${nuevas.length === 1 ? "1 tarea que no estaba" : `${nuevas.length} tareas que no estaban`} en la lista madre ${nuevas.length === 1 ? "pasó" : "pasaron"} a Tareas Nuevas.`] : [];
-  avisos.push(...(await registrarAltas(createAdminClient(), c, user.id)));
+  const admin = createAdminClient();
+  avisos.push(...(await sugerirPreciosGanador(supabase, admin, c, tareas, madre, { id: user.id, nombre: perfil.nombre || perfil.email })));
+  avisos.push(...(await registrarAltas(admin, c, user.id)));
   refrescar(c);
   return { ok: true, mensaje: `Comparativa finalizada. Ganador: ${ganador.nombre}.`, avisos };
 }
@@ -216,6 +221,7 @@ export async function reabrirComparativa(id: string): Promise<ResultadoFinalizar
   if (!ctx) return { ok: false, mensaje: SIN_PERMISO, avisos: [] };
   const { error } = await ctx.supabase.from("comp_comparativas").update({ estado: "borrador", finalizada_at: null }).eq("id", id);
   if (error) return { ok: false, mensaje: error.message, avisos: [] };
+  if (ctx.comparativa.estado === "finalizada") await quitarSugerenciasGanador(ctx.supabase, createAdminClient(), ctx.comparativa, ctx.tareas);
   refrescar(ctx.comparativa);
   return { ok: true, mensaje: "Comparativa abierta para editar.", avisos: [] };
 }

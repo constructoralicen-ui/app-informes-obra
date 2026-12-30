@@ -71,7 +71,8 @@ export default async function PreciosSugeridosPage() {
   return (
     <div className="space-y-6">
       <p className="text-sm text-slate-600">
-        Precios que sugirieron los usuarios desde presupuestos, informes y comparativas. Al aprobar uno se actualiza la planilla madre o el
+        Precios que sugirieron los usuarios desde presupuestos, informes y comparativas, y los que la app propone al finalizar una comparativa si el
+        ganador cotizó 10 % o más por arriba o por debajo de Licen. Al aprobar uno se actualiza la planilla madre o el
         preciario de materiales; podés corregirlo antes. Todos están <b>sin IVA</b>. Los presupuestos ya armados no cambian.
       </p>
       <section className="space-y-3">
