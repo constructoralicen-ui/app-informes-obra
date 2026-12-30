@@ -9,6 +9,8 @@ import type { Item } from "@/lib/presupuestos/calculo";
 
 const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
+const ES_UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 const SOLO_WEB = "Los presupuestos se arman desde la web, no desde el celular.";
 
 /** Crea un presupuesto (con una obra de la app o sin obra) y abre el armado. */
@@ -52,6 +54,8 @@ export async function guardarPresupuesto(id: string, d: DatosPresupuesto): Promi
   if (error) return { ok: false, mensaje: error.message };
 
   const filas = d.items.map((i, n) => ({
+    // Cada ítem conserva su id: así se sabe qué tarea de ClickUp le corresponde
+    id: ES_UUID.test(i.key) ? i.key : crypto.randomUUID(),
     presupuesto_id: id,
     tarea_id: i.tarea_id,
     tarea_nueva_id: i.tarea_nueva_id,
@@ -70,7 +74,7 @@ export async function guardarPresupuesto(id: string, d: DatosPresupuesto): Promi
   const { error: e1 } = await supabase.from("pres_items").delete().eq("presupuesto_id", id);
   if (e1) return { ok: false, mensaje: e1.message };
   if (filas.length) {
-    const { error: e2 } = await supabase.from("pres_items").insert(filas);
+    const { error: e2 } = await supabase.from("pres_items").upsert(filas);
     if (e2) return { ok: false, mensaje: e2.message };
   }
   programarEnDrive("presupuesto", id);

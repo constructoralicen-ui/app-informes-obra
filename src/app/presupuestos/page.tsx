@@ -84,7 +84,10 @@ export default async function PresupuestosPage() {
           <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-celeste">Presupuestos</p>
           <h1 className="text-2xl font-bold">Presupuestos de obra</h1>
         </div>
-        {puedeVer(perfil, "precios") && <Link href="/presupuestos/precios" className="btn-secondary">🔎 Consultar precios</Link>}
+        <div className="flex flex-wrap gap-2">
+          {arma && <Link href="/presupuestos/importar" className="btn-secondary">⬆ Importar Excel o PDF</Link>}
+          {puedeVer(perfil, "precios") && <Link href="/presupuestos/precios" className="btn-secondary">🔎 Consultar precios</Link>}
+        </div>
       </div>
 
       <section className="space-y-3">

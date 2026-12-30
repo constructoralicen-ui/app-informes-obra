@@ -6,6 +6,8 @@ import { costoClaude, costoTranscripcion, registrarConsumo } from "@/lib/consumo
 import { TIPOS_DUDA } from "@/lib/tiposSugerencias";
 
 export const MODELO_CLAUDE = process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
+/** El que eligió Licen para gastar menos. */
+export const MODELO_ECONOMICO = "claude-sonnet-5-6";
 const MODELO_TRANSCRIPCION = process.env.TRANSCRIPTION_MODEL ?? "gpt-4o-transcribe";
 
 /** Transcribe un audio a texto (español). */
@@ -143,7 +145,7 @@ export type Esfuerzo = "low" | "medium" | "high";
 type FormaInforme = { modelo: string; esfuerzo: Esfuerzo; precisiones?: string };
 const FORMAS = {
   /** Cuesta cerca de la mitad. La eligió Licen comparando el mismo parte (23/12/2026). */
-  economica: { modelo: "claude-sonnet-5-6", esfuerzo: "medium", precisiones: PRECISIONES_SONNET },
+  economica: { modelo: MODELO_ECONOMICO, esfuerzo: "medium", precisiones: PRECISIONES_SONNET },
   anterior: { modelo: MODELO_CLAUDE, esfuerzo: "high" },
 } satisfies Record<string, FormaInforme>;
 /** Cómo se arman los informes y partes. Para volver a la de antes alcanza con poner FORMAS.anterior. */

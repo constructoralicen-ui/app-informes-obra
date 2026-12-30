@@ -11,39 +11,12 @@ import { opcionesVigentes } from "@/lib/desplegables";
 import { parsearOpciones } from "@/lib/guia";
 import { enviarAClickUp } from "@/lib/procesar";
 import { claveUnidad, opcionParecida } from "@/lib/presupuestos/parecidas";
-import { insertarTareasNuevas } from "@/lib/presupuestos/tareasNuevas";
-import { claveTexto } from "@/lib/presupuestos/texto";
+import { armarFilas, guardarFilas, revisarFilas, type FilaConfirmada } from "@/lib/presupuestos/confirmar";
 import type { Tarea } from "@/lib/tipos";
-
-export interface FilaConfirmada {
-  /** Tarea del informe de la que sale; null si se agregó al confirmar. */
-  tarea_informe_id: string | null;
-  /** Tarea de la lista madre elegida; null si es una tarea nueva. */
-  madre_id: string | null;
-  nombre: string;
-  unidad: string;
-  cantidad: number | null;
-  ubicacion: string;
-  /** Solo para tareas nuevas o modificadas. */
-  rubro_id: string | null;
-  precio_material: number | null;
-  precio_mano_obra: number | null;
-}
 
 export type ResultadoConfirmar = { ok: true; id: string; avisos: string[] } | { ok: false; mensaje: string };
 
-interface MadreDB {
-  id: string;
-  rubro_id: string;
-  nombre: string;
-  unidad: string;
-  precio_material: number;
-  precio_mano_obra: number;
-  orden: number;
-}
-
 const errorDe = (e: unknown) => (e instanceof Error ? e.message : "error");
-const precio = (n: number | null) => (n != null && Number.isFinite(n) && n >= 0 ? n : null);
 
 /**
  * Crea el presupuesto (o el listado de materiales) con las tareas confirmadas, propone las tareas nuevas
@@ -63,27 +36,14 @@ export async function confirmarPresupuesto(
   if (!(await puedeEditarInforme(informe))) return { ok: false, mensaje: "No tenés permiso para editar esta obra." };
   if (!puedeEditar(perfil, "presupuestos")) return { ok: false, mensaje: "No tenés permiso para armar presupuestos." };
 
-  const filas = d.filas.map((f) => ({
-    ...f,
-    nombre: f.nombre.trim(),
-    unidad: f.unidad.trim().toUpperCase(),
-    ubicacion: f.ubicacion.trim(),
-    cantidad: f.cantidad != null && Number.isFinite(f.cantidad) && f.cantidad >= 0 ? f.cantidad : null,
-  }));
-  if (!filas.length) return { ok: false, mensaje: "Elegí al menos una tarea." };
-  if (filas.some((f) => !f.nombre || !f.unidad)) return { ok: false, mensaje: "Todas las tareas necesitan texto y unidad." };
-
-  const madreIds = [...new Set(filas.map((f) => f.madre_id).filter((x): x is string => !!x))];
-  const [{ data: madre, error: eMadre }, { data: rubros }, { data: tareas }] = await Promise.all([
-    supabase
-      .from("pres_tareas")
-      .select("id, rubro_id, nombre, unidad, precio_material, precio_mano_obra, orden")
-      .in("id", madreIds.length ? madreIds : ["00000000-0000-0000-0000-000000000000"])
-      .returns<MadreDB[]>(),
-    supabase.from("pres_rubros").select("id, codigo, nombre, orden"),
+  const revisadas = revisarFilas(d.filas);
+  if (typeof revisadas === "string") return { ok: false, mensaje: revisadas };
+  const [armado, { data: tareas }] = await Promise.all([
+    armarFilas(supabase, revisadas).catch((e) => errorDe(e)),
     supabase.from("tareas").select("*").eq("informe_id", informeId).returns<Tarea[]>(),
   ]);
-  if (eMadre) return { ok: false, mensaje: eMadre.message };
+  if (typeof armado === "string") return { ok: false, mensaje: armado };
+  const armadas = armado;
 
   const { data: nuevo, error } = await supabase
     .from("pres_presupuestos")
@@ -94,66 +54,20 @@ export async function confirmarPresupuesto(
     const falta = error.code === "PGRST204" || error.code === "42703";
     return { ok: false, mensaje: falta ? "Falta ejecutar la migración 016 en Supabase." : error.message };
   }
-  const deshacer = async (mensaje: string): Promise<ResultadoConfirmar> => {
-    await supabase.from("pres_presupuestos").delete().eq("id", nuevo.id);
-    return { ok: false, mensaje };
-  };
-
-  // Una tarea de la madre con otro texto u otra unidad es una tarea nueva para aprobar en Configuración
-  const armadas = filas.map((f) => {
-    const m = madre?.find((x) => x.id === f.madre_id) ?? null;
-    const mismaUnidad = !!m && claveUnidad(m.unidad) === claveUnidad(f.unidad);
-    const esNueva = !m || !mismaUnidad || claveTexto(m.nombre) !== claveTexto(f.nombre);
-    return { f, m, mismaUnidad, esNueva, rubro: rubros?.find((r) => r.id === (m?.rubro_id ?? f.rubro_id)) ?? null };
-  });
-
   const obra = (informe.obras as unknown as { nombre: string } | null)?.nombre ?? "";
-  const propuestas = armadas.filter((a) => a.esNueva);
-  // El id se genera acá para poder vincular cada ítem con su propuesta
-  const idPropuesta = new Map(propuestas.map((a) => [a, crypto.randomUUID()]));
-  if (propuestas.length) {
-    const cargo = informe.profiles as unknown as { nombre: string | null; email: string } | null;
-    const { error: e } = await insertarTareasNuevas(
-      supabase,
-      propuestas.map((a) => ({
-        id: idPropuesta.get(a),
-        informe_id: informeId,
-        // Las del informe las cargó quien lo hizo en obra; las agregadas acá, quien confirma (lo completa la base)
-        cargada_por: a.f.tarea_informe_id ? (cargo?.nombre ?? cargo?.email ?? null) : null,
-        texto_original: tareas?.find((t) => t.id === a.f.tarea_informe_id)?.texto_original ?? null,
-        autor_id: user.id,
-        origen: `Informe: ${informe.titulo ?? "sin título"}${obra ? ` (${obra})` : ""}${a.m ? ` · modifica "${a.m.nombre}"` : ""}`,
-        rubro_id: a.rubro?.id ?? null,
-        nombre: a.f.nombre,
-        unidad: a.f.unidad,
-        ubicaciones: a.f.ubicacion || null,
-        precio_material: precio(a.f.precio_material),
-        precio_mano_obra: precio(a.f.precio_mano_obra),
-      })),
-    );
-    if (e) return deshacer(e.message);
+  const cargo = informe.profiles as unknown as { nombre: string | null; email: string } | null;
+  const fallo = await guardarFilas(supabase, nuevo.id, armadas, (a) => ({
+    informe_id: informeId,
+    // Las del informe las cargó quien lo hizo en obra; las agregadas acá, quien confirma (lo completa la base)
+    cargada_por: a.f.tarea_informe_id ? (cargo?.nombre ?? cargo?.email ?? null) : null,
+    texto_original: tareas?.find((t) => t.id === a.f.tarea_informe_id)?.texto_original ?? null,
+    autor_id: user.id,
+    origen: `Informe: ${informe.titulo ?? "sin título"}${obra ? ` (${obra})` : ""}${a.m ? ` · modifica "${a.m.nombre}"` : ""}`,
+  }));
+  if (fallo) {
+    await supabase.from("pres_presupuestos").delete().eq("id", nuevo.id);
+    return { ok: false, mensaje: fallo };
   }
-
-  const { error: eItems } = await supabase.from("pres_items").insert(
-    armadas.map((a) => ({
-      presupuesto_id: nuevo.id,
-      // Si solo cambió el texto se mantiene el vínculo con la madre: de ahí salen los materiales
-      tarea_id: a.mismaUnidad ? a.m!.id : null,
-      tarea_nueva_id: idPropuesta.get(a) ?? null,
-      rubro_id: a.rubro?.id ?? null,
-      rubro_codigo: a.rubro?.codigo ?? "XX",
-      rubro_nombre: a.rubro?.nombre ?? "TAREAS NUEVAS",
-      rubro_orden: a.rubro?.orden ?? 9999,
-      nombre: a.esNueva ? a.f.nombre : a.m!.nombre,
-      unidad: a.esNueva ? a.f.unidad : a.m!.unidad,
-      precio_material: a.esNueva ? (precio(a.f.precio_material) ?? 0) : a.m!.precio_material,
-      precio_mano_obra: a.esNueva ? (precio(a.f.precio_mano_obra) ?? 0) : a.m!.precio_mano_obra,
-      ubicacion: a.f.ubicacion || null,
-      cantidad: a.f.cantidad,
-      orden: a.m?.orden ?? 9999,
-    })),
-  );
-  if (eItems) return deshacer(eItems.message);
   programarEnDrive("presupuesto", nuevo.id);
 
   // ---------- Informe y ClickUp ----------
