@@ -581,3 +581,18 @@ export async function tareasDeLista<T extends { name: string }>(listId: string):
 }
 
 export const nombresDeTareas = async (listId: string) => (await tareasDeLista(listId)).map((t) => t.name);
+
+// ---------------- Dudas de los partes semanales ----------------
+
+/** Lista donde van las dudas, por su nombre en ClickUp (suelta dentro de un espacio). La eligió Licen el 30/12/2026. */
+const LISTA_DUDAS = "Tareas Generales";
+
+/** ID de la lista para las dudas de los partes, o null si no existe o la app no la ve. */
+export async function listaDudas(): Promise<string | null> {
+  const { teams } = await llamar<{ teams: { id: string }[] }>(`/team`);
+  const espacios = await Promise.all(teams.map((t) => llamar<{ spaces: { id: string }[] }>(`/team/${t.id}/space`)));
+  const listas = await Promise.all(
+    espacios.flatMap((e) => e.spaces).map((s) => llamar<{ lists: { id: string; name: string }[] }>(`/space/${s.id}/list`)),
+  );
+  return listas.flatMap((l) => l.lists).find((l) => normalizar(l.name) === normalizar(LISTA_DUDAS))?.id ?? null;
+}

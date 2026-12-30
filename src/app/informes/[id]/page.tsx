@@ -32,7 +32,8 @@ const SEVERIDAD: Record<string, string> = {
 
 export default async function InformePage({ params, searchParams }: PageProps<"/informes/[id]">) {
   const { id } = await params;
-  const { presupuesto } = await searchParams;
+  const { presupuesto, dudas } = await searchParams;
+  const dudasEnviadas = Number(dudas) || 0;
   const { supabase, user } = await requerirSesion();
   // Una sola consulta, que también dice de qué lista de ClickUp leer los desplegables mientras carga el resto
   const consulta = supabase
@@ -93,7 +94,7 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
   return (
     <div className="space-y-5">
       <div className="no-print">
-        <Link href={obra ? `/obras/${obra.id}` : `/obras?tipo=${tipo}`} className="text-sm text-slate-500 hover:underline">← {obra?.nombre ?? T.plural}</Link>
+        <Link href={obra ? `/obras/${obra.id}` : "/obras"} className="text-sm text-slate-500 hover:underline">← {obra?.nombre ?? "Obras"}</Link>
       </div>
 
       <header className={`card bg-gradient-to-br text-white ${T.header}`}>
@@ -112,6 +113,12 @@ export default async function InformePage({ params, searchParams }: PageProps<"/
           <EstadoBadge estado={informe.estado} />
         </div>
       </header>
+
+      {dudasEnviadas > 0 && (
+        <p role="status" className="no-print rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+          {dudasEnviadas === 1 ? "La duda para la semana próxima ya está en ClickUp." : `Las ${dudasEnviadas} dudas para la semana próxima ya están en ClickUp.`} No forman parte de este parte.
+        </p>
+      )}
 
       {!obra && puede && <AsignarObra informeId={id} obras={(obrasActivas ?? []).filter((o) => perfil.rol === "admin" || permisos?.some((m) => m.obra_id === o.id))} semanal={semanal} esperando={informe.estado === "procesando"} />}
 

@@ -4,6 +4,8 @@ import { puedeEditarInforme, requerirSesion, requerirUsuario } from "@/lib/auth"
 import { CargaInforme } from "@/components/CargaInforme";
 import { TIPOS, tipoDe } from "@/lib/tipoInforme";
 
+export const maxDuration = 120; // transcribir una duda grabada puede tardar
+
 export default async function NuevoInforme({ params, searchParams }: PageProps<"/obras/[id]/nuevo">) {
   const { id } = await params;
   const tipo = tipoDe((await searchParams).tipo);
