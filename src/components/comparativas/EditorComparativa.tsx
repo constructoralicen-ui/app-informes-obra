@@ -41,7 +41,7 @@ import { BotonSugerir } from "@/components/presupuestos/SugerirPrecio";
 import { Ventana } from "@/components/presupuestos/Ventana";
 import { AccionesArchivo } from "./AccionesArchivo";
 import { CampoProveedor } from "./CampoProveedor";
-import { AnchosColumnas, BotonUnitario, BotonUnitarios, EncabezadoPrecios, ZoomTabla } from "./ColumnasPrecio";
+import { AnchosColumnas, BotonCondiciones, BotonUnitario, BotonUnitarios, EncabezadoPrecios, ZoomTabla } from "./ColumnasPrecio";
 import { useColumnas } from "./useColumnas";
 import { EnviarClickUp } from "./EnviarClickUp";
 import { CampoTarea, OpcionesPrecio } from "./CampoTarea";
@@ -109,6 +109,8 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   const [ocupado, iniciarAccion] = useTransition();
   /** Se intentó finalizar con condiciones sin completar: se marcan en rojo. */
   const [exigir, setExigir] = useState(false);
+  /** Filas de IVA a tiempo para inicio: arrancan contraídas. */
+  const [verCondiciones, setVerCondiciones] = useState(false);
   const cerrada = c.estado === "finalizada";
   const bloqueada = cerrada || ocupado;
 
@@ -240,7 +242,11 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
   const finalizar = () => {
     const [primero] = condicionesQueFaltan(proveedores, tareas);
     if (primero) {
-      setExigir(true);
+      // Los campos tienen que estar a la vista antes de llevar el cursor al primero que falta
+      flushSync(() => {
+        setExigir(true);
+        setVerCondiciones(true);
+      });
       setMensaje({ ok: false, mensaje: textoQueFalta(condicionesQueFaltan(proveedores, tareas)), avisos: [] });
       document.getElementById(`${primero.filas[0].clave}-${primero.id}`)?.focus();
       return;
@@ -402,6 +408,11 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
           </tbody>
           <tbody className="divide-y divide-slate-200 border-t-2 border-slate-300">
             <tr>
+              <td className={FIJA}><BotonCondiciones abiertas={verCondiciones} onCambio={setVerCondiciones} /></td>
+              <td colSpan={3} />
+              {proveedores.map((p) => <td key={p.id} colSpan={columnas.columnas(p.id)} className={BORDE} />)}
+            </tr>
+            {verCondiciones && <tr>
               <td className={`${FIJA} px-3`}>IVA</td>
               <td colSpan={3} />
               {proveedores.map((p) => (
@@ -409,8 +420,8 @@ export function EditorComparativa({ comparativa: c, tareasIniciales, madre, mate
                   <CampoNumero valor={Math.round(p.iva * 10000) / 100} formato={porcentaje} onCambio={(n) => cambiarProveedor(p.id, { iva: (n ?? 0) / 100 })} disabled={bloqueada} className={`${CELDA} text-right`} aria-label="IVA" />
                 </td>
               ))}
-            </tr>
-            {FILAS_CONDICIONES.map((f) => (
+            </tr>}
+            {verCondiciones && FILAS_CONDICIONES.map((f) => (
               <tr key={f.clave}>
                 <td className={`${FIJA} px-3`}>{f.texto}{OBLIGATORIAS.has(f.clave) && <span title="Obligatorio para finalizar" className="text-coral"> *</span>}</td>
                 <td colSpan={3} />
