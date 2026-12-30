@@ -6,7 +6,7 @@ import { obtenerIpc } from "@/lib/presupuestos/indec";
 import { variacionDe } from "@/lib/presupuestos/indicadores";
 import { todasLasFilas } from "@/lib/presupuestos/datos";
 import {
-  esPeriodo, mesElegido, ordenarColaboradores, totalDe,
+  esPeriodo, mesElegido, ordenarColaboradores, ordenarObras, totalDe,
   type Actividad, type Colaborador, type Config, type Estimacion, type Honorario, type Mes, type Novedad, type ObraHon, type Prorrateo,
 } from "./calculo";
 
@@ -33,7 +33,7 @@ export const abrir = cache(async () => {
 
 export const leerConfig = async (db: SupabaseClient) => sin(await db.from("hon_config").select("*").single<Config>());
 export const leerColaboradores = async (db: SupabaseClient) => ordenarColaboradores(sin(await db.from("hon_colaboradores").select("*").returns<Colaborador[]>()) ?? []);
-export const leerObras = async (db: SupabaseClient) => sin(await db.from("hon_obras").select("*").order("orden").order("nombre").returns<ObraHon[]>()) ?? [];
+export const leerObras = async (db: SupabaseClient) => ordenarObras(sin(await db.from("hon_obras").select("*").returns<ObraHon[]>()) ?? []);
 export const leerMeses = async (db: SupabaseClient) => sin(await db.from("hon_meses").select("periodo, estado, pct, ipc_real").order("periodo").returns<Mes[]>()) ?? [];
 export const leerEstimaciones = async (db: SupabaseClient, periodo: string) =>
   sin(await db.from("hon_ipc_estimado").select("*").eq("periodo", periodo).returns<Estimacion[]>()) ?? [];

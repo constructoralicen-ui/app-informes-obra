@@ -240,6 +240,10 @@ export function repartir(total: number, pesos: { id: string; peso: number }[], p
 /** Actividad de cada obra: lo que se pagó en el mes. */
 export const pesosDeActividad = (actividad: Actividad[]) => new Map(actividad.map((a) => [a.obra_id, Math.max(0, a.monto)]));
 
+/** Por nombre ("OBRA 2" antes que "OBRA 10"), con la oficina siempre al final. */
+export const ordenarObras = <T extends Pick<ObraHon, "nombre" | "oficina">>(obras: T[]) =>
+  [...obras].sort((a, b) => Number(!!a.oficina) - Number(!!b.oficina) || a.nombre.trim().localeCompare(b.nombre.trim(), "es", { numeric: true }));
+
 /** Las que están todos los meses en la planilla, tengan o no pagos. */
 export const siempreVisible = (o: Pick<ObraHon, "fija" | "iva" | "oficina">) => o.fija || !!o.iva || !!o.oficina;
 
