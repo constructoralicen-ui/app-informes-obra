@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { BotonInicio } from "@/components/BotonInicio";
-import { BuscadorPrecios, type Sugerencia } from "@/components/presupuestos/BuscadorPrecios";
+import { BuscadorPrecios } from "@/components/presupuestos/BuscadorPrecios";
 import { puedeBackPresupuestos, requerirSector, requerirSesion } from "@/lib/auth";
 import { coincide } from "@/lib/presupuestos/busqueda";
+import { buscadorConsulta, type Consultable } from "@/lib/presupuestos/consulta";
 import { cargarConsumos, cargarMadre, todasLasFilas } from "@/lib/presupuestos/datos";
 import { sumarIva } from "@/lib/presupuestos/iva";
 import { pesos } from "@/lib/presupuestos/formato";
 import { EdicionBase, EditarBase } from "@/components/presupuestos/EditarBase";
-import { claveTexto } from "@/lib/presupuestos/texto";
 
 type Vista = "mdo" | "materiales" | "ambos";
 const VISTAS: Record<Vista, { nombre: string; titulo: string; buscar: string }> = {
@@ -20,6 +20,8 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
   const { supabase } = await requerirSesion();
   const parametros = await searchParams;
   const q = String(parametros.q ?? "").trim();
+  /** Se eligió una sugerencia: se muestra eso, sin sumar los parecidos. */
+  const exacta = !!parametros.exacta;
   const vista: Vista = parametros.ver === "mdo" || parametros.ver === "materiales" ? parametros.ver : "ambos";
   const conMateriales = vista !== "mdo";
   const conManoDeObra = vista !== "materiales";
@@ -35,39 +37,31 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
       supabase.from("pres_materiales").select("id, nombre, unidad, precio, proveedor, pres_rubros_materiales(prefijo, nombre, orden)").eq("activo", true).order("nombre").order("id").range(a, b),
     ),
   ]);
-  const yaSugeridos = new Set<string>();
-  const sugerencias: Sugerencia[] = [];
-  const sugerir = (tipo: Sugerencia["tipo"], texto: string) => {
-    const clave = `${tipo}|${claveTexto(texto)}`;
-    if (yaSugeridos.has(clave)) return;
-    yaSugeridos.add(clave);
-    sugerencias.push({ tipo, texto });
-  };
-
   // Cada opción muestra solo lo suyo: las tareas no van en Materiales, y en Mano de obra no van las que son solo la compra
   // de un material ("Provisión de bañeras"). "Ambos" muestra todo.
   const materialesDe = (tareaId: string) => consumos.filter((c) => c.tarea_id === tareaId);
   type Rubro = (typeof rubros)[number];
   const corresponde = (t: Rubro["tareas"][number]) => vista === "ambos" || t.precio_mano_obra > 0 || !/^provisión de /i.test(t.nombre);
-  const encontrada = (r: Rubro, t: Rubro["tareas"][number]) =>
-    !q || coincide(`${t.nombre} ${t.subtitulo ?? ""} ${r.nombre} ${r.codigo}`, q) || materialesDe(t.id).some((c) => coincide(c.material, q));
   const visibles = conManoDeObra ? rubros.map((r) => ({ r, tareas: r.tareas.filter(corresponde) })).filter((x) => x.tareas.length) : [];
-  for (const { r, tareas } of visibles) {
-    sugerir("Rubro", r.nombre);
-    for (const t of tareas) sugerir("Tarea", t.nombre);
-  }
-  const resultados = visibles.map(({ r, tareas }) => ({ r, tareas: tareas.filter((t) => encontrada(r, t)) })).filter((x) => x.tareas.length);
+  const lista: Consultable[] = [
+    ...visibles.flatMap(({ r, tareas }) =>
+      tareas.map((t) => {
+        const precio = t.precio_mano_obra + (vista === "ambos" ? t.precio_material : 0);
+        return { id: t.id, tipo: "Tarea" as const, nombre: t.nombre, rubro: r.nombre, extra: `${r.codigo} ${t.subtitulo ?? ""}`, unidad: t.unidad, precio: precio || null };
+      }),
+    ),
+    ...preciario.map((m) => {
+      const r = m.pres_rubros_materiales;
+      return { id: m.id, tipo: "Material" as const, nombre: m.nombre, rubro: r?.nombre ?? "SIN RUBRO", extra: `${r?.prefijo ?? ""} ${m.proveedor ?? ""}`, unidad: m.unidad, precio: m.precio };
+    }),
+  ];
+  const encontradas = new Set((!q ? [] : exacta ? lista.filter((x) => coincide(`${x.nombre} ${x.rubro} ${x.extra}`, q)) : buscadorConsulta(lista)(q)).map((x) => x.id));
+  const encontrada = (id: string) => !q || encontradas.has(id) || materialesDe(id).some((c) => coincide(c.material, q));
+  const resultados = visibles.map(({ r, tareas }) => ({ r, tareas: tareas.filter((t) => encontrada(t.id)) })).filter((x) => x.tareas.length);
   const cantidad = resultados.reduce((a, x) => a + x.tareas.length, 0);
 
   // En la vista de materiales el preciario se ve entero aunque no se busque nada
-  for (const m of preciario) {
-    if (m.pres_rubros_materiales) sugerir("Rubro", m.pres_rubros_materiales.nombre);
-    sugerir("Material", m.nombre);
-  }
-  const materiales =
-    q || vista === "materiales"
-      ? preciario.filter(({ pres_rubros_materiales: r, ...m }) => !q || coincide(`${m.nombre} ${m.proveedor ?? ""} ${r?.nombre ?? ""} ${r?.prefijo ?? ""}`, q))
-      : [];
+  const materiales = q ? preciario.filter((m) => encontradas.has(m.id)) : vista === "materiales" ? preciario : [];
   const encontrados = [conManoDeObra && `${cantidad} ${cantidad === 1 ? "tarea" : "tareas"}`, conMateriales && `${materiales.length} ${materiales.length === 1 ? "material" : "materiales"}`].filter(Boolean).join(" y ");
   const porRubro = new Map<string, { prefijo: string; nombre: string; orden: number; lista: typeof materiales }>();
   for (const m of materiales) {
@@ -104,7 +98,7 @@ export default async function ConsultarPreciosPage({ searchParams }: PageProps<"
         ))}
       </div>
 
-      <BuscadorPrecios key={`${vista}|${q}`} inicial={q} ver={vista === "ambos" ? null : vista} placeholder={VISTAS[vista].buscar} sugerencias={sugerencias} />
+      <BuscadorPrecios key={`${vista}|${q}`} inicial={q} ver={vista === "ambos" ? null : vista} placeholder={VISTAS[vista].buscar} lista={lista} />
 
       {q && <p className="text-sm text-slate-500">Encontré {encontrados}.</p>}
 
